@@ -18,6 +18,15 @@
 
 ---
 
+## ✨ 2026-11-19 업데이트 기록 (Branch: `phb261119`)
+
+- **3-in-1 홈 포털 및 UI 통일**: 촬영·AI 화보 변신·크리에이티브 공방 3단 포털(`template/components/start.portal_cards.php`)과 하프톤 로더(`assets/js/capture-loader.js`)를 적용하고 버튼/카드 라운드(`16px`)를 통일했으며 구버전 `login/` 모듈을 정리했습니다.
+- **배경 인식 리라이팅 및 누끼 단계 분리**: `bin/relight_core.py`(`dpr_lightweight` / `lbm_relighting` / `ic_light`) 및 16종 배경 템플릿(`scene_*`)을 추가하고, 누끼 후 흰 배경 유지·옵션 체크 기반 리라이팅 적용·재진입 백화 현상 및 CPU/GPU 상태 HUD를 개선했습니다.
+- **60FPS 광학 흐름 뷰티 추적 및 ROI 가속**: `72×40` 서브픽셀 블록 매칭(`assets/js/faceBeautyTracker.js`)으로 이동 시 미백 지연을 해소하고, 자연스러운 피부 게이트 및 `bin/beauty_core.py` ROI 한정 연산으로 CPU 미리보기 속도를 개선했습니다.
+- **CPU 추론 가속 및 안경 감지**: ONNX CPU 그래프 최적화·타임아웃 보강과 BiSeNet 안경 착용 사전 감지(`api/glassesCheck.php`)를 추가했습니다.
+
+---
+
 ## 📖 프로젝트 개요
 
 Photobooth AI는 무인 셀프 포토 스튜디오, 쇼핑몰 포토부스, 팝업 이벤트, 한복/웨딩 테마 사진관을 위해 제작된 **산업용 듀얼 모드 스마트 포토부스 시스템**입니다. 현대적인 **PHP 8 비즈니스 코어**와 독립 **Python AI/CV 마이크로서비스**를 융합하여 다음 기능을 제공합니다:
