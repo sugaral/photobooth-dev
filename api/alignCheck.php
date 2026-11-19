@@ -21,14 +21,27 @@ if (empty($rawInput)) {
     exit;
 }
 
-$ch = curl_init('http://127.0.0.1:8001/align');
+$aiBaseUrl = rtrim((string)(getenv('PHOTOBOOTH_AI_URL') ?: ''), '/');
+if ($aiBaseUrl === '') {
+    $envPort = trim((string)(getenv('PHOTOBOOTH_AI_PORT') ?: ''));
+    if (ctype_digit($envPort)) {
+        $aiBaseUrl = 'http://127.0.0.1:' . $envPort;
+    } else {
+        $portFile = dirname(__DIR__) . '/var/run/ai-port.txt';
+        $filePort = is_file($portFile) ? trim((string)@file_get_contents($portFile)) : '';
+        $aiBaseUrl = (ctype_digit($filePort) && (int)$filePort > 0) ? ('http://127.0.0.1:' . $filePort) : 'http://127.0.0.1:8001';
+    }
+}
+$ch = curl_init($aiBaseUrl . '/align');
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_POST => true,
     CURLOPT_POSTFIELDS => $rawInput,
     CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-    CURLOPT_CONNECTTIMEOUT_MS => 500,
-    CURLOPT_TIMEOUT_MS => 2500,
+    CURLOPT_CONNECTTIMEOUT_MS => 300,
+    CURLOPT_TIMEOUT_MS => 2000,
+    CURLOPT_PROXY => '',
+    CURLOPT_FORBID_REUSE => false,
 ]);
 
 $response = curl_exec($ch);

@@ -1,42 +1,3 @@
-/* Allow .mode-portal__cards--stacked full flex layout control */
-.mode-portal__cards:has(.mode-card--workshop) {
-  /* No grid override */
-}
-
-.mode-card--workshop {
-  background: #eff8f5;
-}
-
-.mode-card--workshop .mode-card__icon-box {
-  background: #d2eee2;
-  color: #17614c;
-}
-
-.mode-card--workshop .mode-action-btn {
-  background: #17614c;
-  color: #fff;
-}
-
-.workshop-portal-preview {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 5px;
-  width: 84px;
-  padding: 7px;
-  margin: 14px 0;
-  background: #fff;
-  border: 2px solid #151515;
-  transform: rotate(-5deg);
-}
-
-.workshop-portal-preview span {
-  background: #cbe9dd;
-  color: #17614c;
-  text-align: center;
-  padding: 5px;
-  font-weight: 800;
-}
-
 .workshop {
   --workshop-ink: #182b25;
   --workshop-accent: #17614c;
@@ -365,9 +326,6 @@
 }
 
 @media (max-width: 1000px) {
-  .mode-card--workshop .mode-card__heading {
-    font-size: 1.3rem;
-  }
   .workshop__selection {
     gap: 24px;
     grid-template-columns: minmax(0, 1fr) 280px;
@@ -399,9 +357,9 @@
   }
   .workshop__selection-preview {
     order: -1;
-    position: relative;
-    top: 0;
-    z-index: 1;
+    position: sticky;
+    top: -16px;
+    z-index: 2;
     padding: 14px;
     gap: 4px;
     text-align: left;

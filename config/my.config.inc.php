@@ -24,9 +24,8 @@ return [
     ],
     'rembg' => [
         'enabled' => true,
-        'engine' => 'birefnet',
         'alpha_matting' => false,
-        'gpu_mode' => 'cuda',
+        'gpu_mode' => 'cpu',
         'cpu_threads' => 12,
     ],
     'picture' => [
@@ -60,13 +59,12 @@ return [
         'wifi_password' => '88888888',
     ],
     'beauty' => [
-        'enabled' => true,
-        'auto_apply' => true,
         'default_eye' => 20,
         'default_slim' => 20,
         'default_smooth' => 35,
         'default_white' => 30,
         'default_rosy' => 22,
-        'default_clarity' => 15,
+        'enabled' => false,
+        'auto_apply' => false,
     ],
 ];

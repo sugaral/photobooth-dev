@@ -363,6 +363,7 @@
     "magic_greenscreen:rembg_enabled": "Remove background",
     "magic_greenscreen:rembg_model": "AI model",
     "magic_greenscreen:rembg_post_processing": "Post-processing",
+    "magic_greenscreen:rembg_relight_model": "Portrait Relighting Model",
     "mail": "E-Mail",
     "mail:mail_alt_text": "Alternative text",
     "mail:mail_enabled": "Use E-Mail",

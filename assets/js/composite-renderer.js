@@ -31,7 +31,9 @@
         });
     }
     async function render(state, context) {
-        const { signal, check } = context;
+        const ctxOpts = context || {};
+        const signal = ctxOpts.signal || (typeof AbortController !== 'undefined' ? new AbortController().signal : { aborted: false, addEventListener: function () {}, removeEventListener: function () {} });
+        const check = typeof ctxOpts.check === 'function' ? ctxOpts.check : function () {};
         const images = await Promise.all([
             loadImage(state.baseUrl, signal),
             state.frameUrl ? loadImage(state.frameUrl, signal) : null
@@ -63,13 +65,18 @@
             if (!ctx) {
                 throw new Error('浏览器无法初始化绘图引擎');
             }
-            if (state.filterCss !== 'none' && !('filter' in ctx)) {
+            if (state.filterCss !== 'none' && !('filter' in ctx) && !(root.PhotoboothCatalog && root.PhotoboothCatalog.applyCanvasFilter)) {
                 throw new Error('当前浏览器不支持所选滤镜导出');
             }
-            ctx.filter = state.filterCss.replace(
-                /([\d.]+)px/g,
-                (match, value) => (Number(value) * height) / state.previewHeight + 'px'
-            );
+            const rawFilterCss = state.filterCss || 'none';
+            const hasSvgMatrix = Boolean(/#pb-flt-/.test(rawFilterCss) && root.PhotoboothCatalog && typeof root.PhotoboothCatalog.applyCanvasFilter === 'function');
+            const cssNonUrl = hasSvgMatrix
+                ? (String(rawFilterCss).replace(/url\([^)]*#pb-flt-[a-z0-9_]+[^)]*\)/gi, '').trim() || 'none')
+                : rawFilterCss.replace(
+                    /([\d.]+)px/g,
+                    (match, value) => (Number(value) * height) / state.previewHeight + 'px'
+                );
+            ctx.filter = cssNonUrl;
             let frameId = state.frame;
             if (!frameId && state.frameUrl && state.frameUrl.includes('frame-')) {
                 const match = state.frameUrl.match(/frame-\d+/);
@@ -81,6 +88,9 @@
 
             ctx.drawImage(base, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight);
             ctx.filter = 'none';
+            if (hasSvgMatrix) {
+                root.PhotoboothCatalog.applyCanvasFilter(ctx, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight, rawFilterCss);
+            }
             if (images[1]) {
                 const frame = images[1];
                 ctx.drawImage(frame, 0, 0, width, height);

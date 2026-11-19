@@ -1352,11 +1352,23 @@ return [
             'data-theme-field' => 'true',
             'value' => $config['rembg']['enabled'],
         ],
-                 'rembg_engine' => [
+        'rembg_engine' => [
              'view' => 'basic', 'type' => 'select', 'name' => 'rembg[engine]',
              'placeholder' => $defaultConfig['rembg']['engine'],
              'options' => ['rembg' => 'Rembg (fast)', 'feynobg' => 'FeyNoBg (high quality)'],
              'value' => $config['rembg']['engine'],
+         ],
+         'rembg_relight_model' => [
+             'view' => 'basic',
+             'type' => 'select',
+             'name' => 'rembg[relight_model]',
+             'placeholder' => $defaultConfig['rembg']['relight_model'] ?? 'dpr_lightweight',
+             'options' => [
+                 'dpr_lightweight' => 'CPU 轻量重打光 (DPR · 默认 <10秒)',
+                 'lbm_relighting' => 'LBM Relighting (潜空间桥匹配快速重打光)',
+                 'ic_light' => 'IC-Light (背景光影一致性扩散重建)',
+             ],
+             'value' => $config['rembg']['relight_model'] ?? 'dpr_lightweight',
          ],
          'rembg_gpu_mode' => [
              'view' => 'advanced', 'type' => 'select', 'name' => 'rembg[gpu_mode]',
@@ -2982,61 +2994,7 @@ return [
         ],
     ],
     'authentication' => [
-        'view' => 'basic',
-        'login_enabled' => [
-            'view' => 'basic',
-            'type' => 'checkbox',
-            'name' => 'login[enabled]',
-            'value' => $config['login']['enabled'],
-        ],
-        'login_username' => [
-            'view' => 'basic',
-            'type' => 'input',
-            'placeholder' => 'Photo',
-            'name' => 'login[username]',
-            'value' => $config['login']['username'],
-        ],
-        'login_password' => [
-            'view' => 'basic',
-            'type' => 'input',
-            'placeholder' => null,
-            'name' => 'login[password]',
-            'value' => '',
-        ],
-        'login_keypad' => [
-            'view' => 'basic',
-            'type' => 'checkbox',
-            'name' => 'login[keypad]',
-            'value' => $config['login']['keypad'],
-        ],
-        'login_pin' => [
-            'view' => 'basic',
-            'type'       => 'input',
-            'placeholder' => '5555',
-            'name' => 'login[pin]',
-            'value'      => '',
-            'attributes' => [
-                'inputmode' => 'numeric',
-                'pattern'   => '[0-9]*',
-            ],
-        ],
-        'login_rental_keypad' => [
-            'view' => 'basic',
-            'type' => 'checkbox',
-            'name' => 'login[rental_keypad]',
-            'value' => $config['login']['rental_keypad'],
-        ],
-        'login_rental_pin' => [
-            'view' => 'basic',
-            'type'       => 'input',
-            'placeholder' => '0815',
-            'name' => 'login[rental_pin]',
-            'value'      => '',
-            'attributes' => [
-                'inputmode' => 'numeric',
-                'pattern'   => '[0-9]*',
-            ],
-        ],
+        'view' => 'advanced',
         'protect_admin' => [
             'view' => 'advanced',
             'type' => 'checkbox',
@@ -3065,7 +3023,6 @@ return [
             'view' => 'advanced',
             'type' => 'select',
             'options' => [
-                'login' => 'Login',
                 'gallery' => 'Standalone Gallery',
                 'slideshow' => 'Standalone Slideshow',
                 'private' => 'Private (private/index.php)',

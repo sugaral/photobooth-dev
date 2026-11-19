@@ -11,7 +11,7 @@ function countreset() {
 function adminsettings() {
   var rootPath = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : '';
   if (admincount == 5) {
-    window.location.href = rootPath + 'login';
+    window.location.href = rootPath + 'admin';
   }
   photoboothTools.console.log(admincount);
   admincount++;

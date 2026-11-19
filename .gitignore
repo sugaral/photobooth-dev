@@ -1,0 +1,31 @@
+# Runtime & dependencies
+.runtime/
+.venv-ai/
+node_modules/
+vendor/
+composer.lock
+
+# Models, generated user data, caches & logs
+models/
+data/
+var/
+output/
+tmp/
+picture/
+
+# Test suites, plans & archives
+tools/phpunit/
+phpunit.xml
+tests/
+test/
+*plan*.md
+*.plan.*
+*.rar
+*.zip
+*.7z
+*.tar.gz
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini

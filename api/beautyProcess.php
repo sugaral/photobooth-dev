@@ -17,6 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 checkCsrfOrFail($_POST);
 $rawFile = isset($_POST['file']) ? trim($_POST['file']) : '';
 $sourceFileParam = isset($_POST['source_file']) ? trim($_POST['source_file']) : '';
+$origFileParam = isset($_POST['orig_file']) ? basename(trim($_POST['orig_file'])) : '';
+$preferOrig = isset($_POST['prefer_orig']) && ($_POST['prefer_orig'] === '1' || $_POST['prefer_orig'] === 'true');
 $action = isset($_POST['action']) ? trim($_POST['action']) : 'apply'; // 'preview' | 'apply' | 'reset'
 
 $imagesDir = realpath(FolderEnum::IMAGES->absolute()) ?: FolderEnum::IMAGES->absolute();
@@ -70,6 +72,15 @@ $origBackupFile = $tmpDir . DIRECTORY_SEPARATOR . 'orig_' . $baseName;
 $imageFile = $imagesDir . DIRECTORY_SEPARATOR . $baseName;
 $tmpFile = $tmpDir . DIRECTORY_SEPARATOR . $baseName;
 
+$origCandidate = $origBackupFile;
+if ($origFileParam !== '' && preg_match('/^[A-Za-z0-9._-]+$/', $origFileParam)) {
+    $cleanOrigParam = strpos($origFileParam, 'orig_') === 0 ? substr($origFileParam, 5) : $origFileParam;
+    $anchoredOrig = $tmpDir . DIRECTORY_SEPARATOR . 'orig_' . $cleanOrigParam;
+    if (is_file($anchoredOrig) && filesize($anchoredOrig) > 0) {
+        $origCandidate = $anchoredOrig;
+    }
+}
+
 $sourceCandidates = [
     $imagesDir . DIRECTORY_SEPARATOR . $sourceFilename,
     $tmpDir . DIRECTORY_SEPARATOR . $sourceFilename,
@@ -84,7 +95,9 @@ foreach ($sourceCandidates as $candidate) {
 
 // Ensure pristine raw original backup exists
 if (!file_exists($origBackupFile) || filesize($origBackupFile) === 0) {
-    if (file_exists($tmpFile) && filesize($tmpFile) > 0) {
+    if (file_exists($origCandidate) && filesize($origCandidate) > 0) {
+        @copy($origCandidate, $origBackupFile);
+    } elseif (file_exists($tmpFile) && filesize($tmpFile) > 0) {
         @copy($tmpFile, $origBackupFile);
     } elseif (file_exists($imageFile) && filesize($imageFile) > 0) {
         @copy($imageFile, $origBackupFile);
@@ -103,6 +116,12 @@ if (!file_exists($sourceInput)) {
     echo json_encode(['error' => 'Base image file not found: ' . $baseName]);
     exit;
 }
+
+// Non-destructive beauty: when editing a uncomposited capture/beauty image and orig_ exists,
+// process directly from the raw un-beautified backup so beauty never doubles up.
+$beautySource = ($preferOrig && is_file($origCandidate) && filesize($origCandidate) > 0)
+    ? $origCandidate
+    : $sourceInput;
 
 // 1. Handle Reset Action
 if ($action === 'reset') {
@@ -154,7 +173,7 @@ $isPreview = ($action === 'preview');
 
 if ($isPreview) {
     // Generate fast preview file
-    $previewFileName = 'beauty_prev_' . md5($baseName . '_' . $eye . '_' . $slim . '_' . $smooth . '_' . $white . '_' . $rosy . '_' . $clarity) . '.jpg';
+    $previewFileName = 'beauty_prev_' . md5(basename($beautySource) . '_' . $eye . '_' . $slim . '_' . $smooth . '_' . $white . '_' . $rosy . '_' . $clarity) . '.jpg';
     $outputPath = $tmpDir . DIRECTORY_SEPARATOR . $previewFileName;
 } else {
     // Each result gets a new name; never overwrite a base used by an editor/save.
@@ -165,7 +184,7 @@ if ($isPreview) {
 
 $serviceUrl = rtrim((string)($beautyCfg['service_url'] ?? 'http://127.0.0.1:8001'), '/') . '/beauty';
 $postData = json_encode([
-    'input' => $sourceInput,
+    'input' => $beautySource,
     'output' => $outputPath,
     'eye' => $eye,
     'slim' => $slim,
@@ -174,7 +193,7 @@ $postData = json_encode([
     'rosy' => $rosy,
     'clarity' => $clarity,
     'preview' => $isPreview,
-    'preview_max' => 960,
+    'preview_max' => 720,
 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
 $resultJson = null;
@@ -191,6 +210,7 @@ if (function_exists('curl_init')) {
         curl_setopt($ch, CURLOPT_TIMEOUT_MS, 15000);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, 1500);
         curl_setopt($ch, CURLOPT_NOSIGNAL, 1);
+        curl_setopt($ch, CURLOPT_PROXY, '');
         $response = curl_exec($ch);
         $curlErr = curl_errno($ch);
         curl_close($ch);
@@ -208,15 +228,21 @@ if (function_exists('curl_init')) {
 if ($returnCode !== 0) {
     $script = realpath(__DIR__ . '/../bin/beauty_core.py');
     if ($script) {
+        $venvWin = realpath(__DIR__ . '/../.venv-ai/Scripts/python.exe');
+        $venvUnix = realpath(__DIR__ . '/../.venv-ai/bin/python');
+        $pythonBin = $venvWin ?: ($venvUnix ?: 'python');
         $cmd = sprintf(
-            'python -X utf8 %s --input %s --output %s --eye %f --slim %f --smooth %f --white %f%s',
+            '%s -X utf8 %s --input %s --output %s --eye %f --slim %f --smooth %f --white %f --rosy %f --clarity %f%s',
+            escapeshellarg($pythonBin),
             escapeshellarg($script),
-            escapeshellarg($sourceInput),
+            escapeshellarg($beautySource),
             escapeshellarg($outputPath),
             $eye,
             $slim,
             $smooth,
             $white,
+            $rosy,
+            $clarity,
             $isPreview ? ' --preview' : ''
         );
         exec($cmd, $cliOutput, $cliCode);
@@ -254,6 +280,14 @@ if ($isPreview) {
         ]
     ], JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+// Preserve raw orig backup link for newly baked beauty_<hex>.jpg so re-opening beauty stays single-pass
+if ($preferOrig && is_file($origCandidate) && filesize($origCandidate) > 0) {
+    $newOrigLink = $tmpDir . DIRECTORY_SEPARATOR . 'orig_' . $baseName;
+    if (!file_exists($newOrigLink)) {
+        @copy($origCandidate, $newOrigLink);
+    }
 }
 
 // Final bake: regenerate thumbnail and return updated image info

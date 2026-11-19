@@ -18,6 +18,15 @@
 
 ---
 
+## ✨ 2026-11-19 Changelog (Branch: `phb261119`)
+
+- **3-in-1 Portal & Unified UI**: Refactored the landing view into a data-driven 3-in-1 portal (`拍摄 / AI 魔法变身照 / 创意工坊`) with `stage.loader` halftone transition (`assets/js/capture-loader.js`), unified `16px` rounded controls, and legacy `login/` keypad cleanup.
+- **Background-Aware Portrait Relighting & Decoupled Matting**: Added `bin/relight_core.py` (`dpr_lightweight`, `lbm_relighting`, `ic_light`) and 16 `scene_*` templates; decoupled extraction (white canvas default) from background switching with an explicit opt-in relighting checkbox next to confirm-merge, dynamic CPU/GPU HUD labels, and fix for blank white flash when re-opening cutout mode.
+- **60FPS Live Optical Tracking Beauty & ROI Acceleration**: Added subpixel `72×40` block-motion compensation (`assets/js/faceBeautyTracker.js`), `25ms` align polling without local proxy overhead, smooth halo-free skin whitening across face & narrow neck corridor (`assets/js/beautyGl.js`), XHR abort/debounce (`assets/js/beauty.js`), and ROI-cropped CPU retouching (`bin/beauty_core.py`).
+- **CPU Inference Optimization & Glasses Check**: Enabled ONNX Runtime `ORT_ENABLE_ALL` + thread tuning in `bin/faceswap_core.py` / `bin/matting_core.py`, skipped blocking CPU cold warmup, raised CPU timeouts, and added BiSeNet eyeglass detection (`api/glassesCheck.php`).
+
+---
+
 ## 📖 Overview
 
 Photobooth AI is an industrial-grade dual-mode interactive photography and photobooth system engineered for commercial kiosks, shopping mall selfie booths, tourist photography pop-ups, wedding receptions, and exhibitions. Built with a high-performance **PHP 8 modern dispatch core** and a standalone **Python AI/CV microservice engine**, the system provides:

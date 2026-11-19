@@ -110,13 +110,14 @@ class FaceSwapEngine:
             cls._instance = cls(prefer_cpu=prefer_cpu)
         return cls._instance
 
-    def __init__(self, prefer_cpu=False, device_mode=None, profile_dir=None):
+    def __init__(self, prefer_cpu=False, device_mode=None, profile_dir=None, threads=None):
         self.prefer_cpu = prefer_cpu
         self.device_mode = str(device_mode or ("cpu" if prefer_cpu else "auto")).lower()
         if self.device_mode == "gpu":
             self.device_mode = "auto"
         if self.device_mode not in ("auto", "cpu", "cuda", "directml"):
             raise ValueError("Unknown inference device: " + self.device_mode)
+        self.threads = max(1, min(32, int(threads or min(12, os.cpu_count() or 8))))
         self.profile_dir = profile_dir
         self.session_diagnostics = {}
         self.cuda_preload_attempted = False
@@ -174,12 +175,18 @@ class FaceSwapEngine:
                     self.cuda_preload_error = str(exc)
                     print(f"[FaceSwapEngine] CUDA DLL preload failed: {exc}", flush=True)
         opts = ort.SessionOptions()
-        # DirectML stability: disable shader rewrite crashes
-        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
         if "DmlExecutionProvider" in providers:
-            # DirectML does not support memory patterns or parallel execution.
+            # DirectML stability: disable shader rewrite crashes, memory patterns, and parallel execution.
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
             opts.enable_mem_pattern = False
             opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        else:
+            # Enable full ONNX graph optimizations (Conv+BN fusion, constant folding) for CPU/CUDA speed.
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            if providers[0] == "CPUExecutionProvider":
+                opts.intra_op_num_threads = self.threads
+                opts.inter_op_num_threads = 1
+                opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         if self.profile_dir:
             os.makedirs(self.profile_dir, exist_ok=True)
             opts.enable_profiling = True

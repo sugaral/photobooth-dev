@@ -34,6 +34,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var captureTools = ['workshopPreviewSlot', 'workshopCropGuide', 'workshopCountdown', 'workshopFlash', 'workshopProgress'];
   var countdownSounds = new Map();
   var audioReady = false;
+  var audioPromise = null;
   var countdownSeconds = 3;
   var backgroundTemplate = '';
   var sharedStudioMounted = false;
@@ -47,102 +48,141 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _prepareAudio.apply(this, arguments);
   }
   function _prepareAudio() {
-    _prepareAudio = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2(id) {
-      var response;
-      return _regenerator().w(function (_context2) {
-        while (1) switch (_context2.n) {
+    _prepareAudio = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3(id) {
+      var maxCount,
+        _args3 = arguments;
+      return _regenerator().w(function (_context3) {
+        while (1) switch (_context3.n) {
           case 0:
-            audioReady = false;
-            syncCaptureButton();
-            if (!(config.sound.enabled && config.sound.countdown_enabled)) {
-              _context2.n = 5;
+            maxCount = _args3.length > 1 && _args3[1] !== undefined ? _args3[1] : 3;
+            if (!audioReady) {
+              _context3.n = 1;
               break;
             }
-            if (photoboothTools.sounds) {
-              _context2.n = 4;
-              break;
-            }
-            _context2.n = 1;
-            return fetch("".concat(environment.publicFolders.api, "/sounds.php"), {
-              cache: 'no-store'
-            });
+            return _context3.a(2);
           case 1:
-            response = _context2.v;
-            if (response.ok) {
-              _context2.n = 2;
+            if (!audioPromise) {
+              _context3.n = 2;
               break;
             }
-            throw new Error('倒数语音加载失败，请重试。');
+            return _context3.a(2, audioPromise);
           case 2:
-            _context2.n = 3;
-            return response.json();
-          case 3:
-            photoboothTools.sounds = _context2.v;
-          case 4:
-            check(id);
-            _context2.n = 5;
-            return Promise.all(Array.from({
-              length: 10
-            }, /*#__PURE__*/function () {
-              var _ref3 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(_, index) {
-                var _countdownSounds$get;
-                var count, sound, audio;
-                return _regenerator().w(function (_context) {
-                  while (1) switch (_context.n) {
-                    case 0:
-                      count = index + 1;
-                      sound = photoboothTools.getSound("counter-".concat(count));
-                      if (sound) {
-                        _context.n = 1;
-                        break;
-                      }
-                      throw new Error('倒数语音缺失，请检查声音设置后重试。');
-                    case 1:
-                      if (!(((_countdownSounds$get = countdownSounds.get(count)) === null || _countdownSounds$get === void 0 ? void 0 : _countdownSounds$get.readyState) >= 3)) {
-                        _context.n = 2;
-                        break;
-                      }
-                      return _context.a(2);
-                    case 2:
-                      audio = new Audio();
-                      audio.preload = 'auto';
-                      countdownSounds.set(count, audio);
-                      _context.n = 3;
-                      return new Promise(function (resolve, reject) {
-                        var finish = function finish(error) {
-                          clearTimeout(timer);
-                          audio.oncanplaythrough = audio.onerror = null;
-                          if (error) reject(new Error('倒数语音加载失败，请重试。'));else resolve();
-                        };
-                        var timer = setTimeout(function () {
-                          return finish(true);
-                        }, 15000);
-                        audio.oncanplaythrough = function () {
-                          return finish(false);
-                        };
-                        audio.onerror = function () {
-                          return finish(true);
-                        };
-                        audio.src = sound;
-                        audio.load();
-                      });
-                    case 3:
-                      return _context.a(2);
-                  }
-                }, _callee);
-              }));
-              return function (_x5, _x6) {
-                return _ref3.apply(this, arguments);
-              };
-            }()));
-          case 5:
-            check(id);
-            audioReady = true;
-            syncCaptureButton();
-          case 6:
-            return _context2.a(2);
+            audioPromise = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2() {
+              var response, total, _t;
+              return _regenerator().w(function (_context2) {
+                while (1) switch (_context2.p = _context2.n) {
+                  case 0:
+                    _context2.p = 0;
+                    if (!(config.sound.enabled && config.sound.countdown_enabled)) {
+                      _context2.n = 4;
+                      break;
+                    }
+                    if (photoboothTools.sounds) {
+                      _context2.n = 3;
+                      break;
+                    }
+                    _context2.n = 1;
+                    return fetch("".concat(environment.publicFolders.api, "/sounds.php"), {
+                      cache: 'no-store'
+                    });
+                  case 1:
+                    response = _context2.v;
+                    if (!response.ok) {
+                      _context2.n = 3;
+                      break;
+                    }
+                    _context2.n = 2;
+                    return response.json();
+                  case 2:
+                    photoboothTools.sounds = _context2.v;
+                  case 3:
+                    check(id);
+                    total = Math.max(1, Math.min(10, maxCount));
+                    _context2.n = 4;
+                    return Promise.all(Array.from({
+                      length: total
+                    }, /*#__PURE__*/function () {
+                      var _ref4 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(_, index) {
+                        var count, sound, existing, audio;
+                        return _regenerator().w(function (_context) {
+                          while (1) switch (_context.n) {
+                            case 0:
+                              count = index + 1;
+                              sound = typeof photoboothTools.getSound === 'function' ? photoboothTools.getSound("counter-".concat(count)) : null;
+                              if (sound) {
+                                _context.n = 1;
+                                break;
+                              }
+                              return _context.a(2);
+                            case 1:
+                              existing = countdownSounds.get(count);
+                              if (!(existing && existing.readyState >= 2)) {
+                                _context.n = 2;
+                                break;
+                              }
+                              return _context.a(2);
+                            case 2:
+                              audio = existing || new Audio();
+                              audio.preload = 'auto';
+                              countdownSounds.set(count, audio);
+                              _context.n = 3;
+                              return new Promise(function (resolve) {
+                                var settled = false;
+                                var finish = function finish() {
+                                  if (settled) return;
+                                  settled = true;
+                                  clearTimeout(timer);
+                                  audio.oncanplaythrough = audio.oncanplay = audio.onloadeddata = audio.onerror = null;
+                                  resolve();
+                                };
+                                var timer = setTimeout(finish, 2500);
+                                audio.oncanplaythrough = finish;
+                                audio.oncanplay = finish;
+                                audio.onloadeddata = finish;
+                                audio.onerror = finish;
+                                if (!existing) {
+                                  audio.src = sound;
+                                  audio.load();
+                                }
+                              });
+                            case 3:
+                              return _context.a(2);
+                          }
+                        }, _callee);
+                      }));
+                      return function (_x5, _x6) {
+                        return _ref4.apply(this, arguments);
+                      };
+                    }()));
+                  case 4:
+                    _context2.n = 7;
+                    break;
+                  case 5:
+                    _context2.p = 5;
+                    _t = _context2.v;
+                    if (!(_t && _t.message === 'WORKSHOP_CANCELLED')) {
+                      _context2.n = 6;
+                      break;
+                    }
+                    throw _t;
+                  case 6:
+                    photoboothTools.console.log('Workshop audio preload skipped: ' + ((_t === null || _t === void 0 ? void 0 : _t.message) || _t));
+                  case 7:
+                    _context2.p = 7;
+                    audioPromise = null;
+                    return _context2.f(7);
+                  case 8:
+                    check(id);
+                    audioReady = true;
+                    syncCaptureButton();
+                  case 9:
+                    return _context2.a(2);
+                }
+              }, _callee2, null, [[0, 5, 7, 8]]);
+            }))();
+            return _context3.a(2, audioPromise);
         }
-      }, _callee2);
+      }, _callee3);
     }));
     return _prepareAudio.apply(this, arguments);
   }
@@ -150,13 +190,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (!config.sound.enabled || !config.sound.countdown_enabled) return;
     stopCountdownAudio();
     var audio = countdownSounds.get(count);
+    if (!audio && photoboothTools.sounds) {
+      var sound = photoboothTools.getSound("counter-".concat(count));
+      if (sound) {
+        audio = new Audio(sound);
+        countdownSounds.set(count, audio);
+      }
+    }
     if (audio) audio.play()["catch"](function (error) {
       return photoboothTools.console.log('Countdown audio: ' + error.message);
     });
   }
   function syncCaptureButton() {
-    el('btnStudioDoneCapture').disabled = running || !cameraReady || !audioReady;
-    el('btnStudioDoneCapture').querySelector('.wb-capture-text').textContent = running ? '正在连续拍摄…' : "\u5B8C\u6210 \xB7 \u5F00\u59CB ".concat(layout.cells.length, " \u8FDE\u62CD");
+    var doneBtn = el('btnStudioDoneCapture');
+    if (doneBtn) {
+      doneBtn.disabled = running || !cameraReady;
+      doneBtn.querySelector('.wb-capture-text').textContent = running ? '正在连续拍摄…' : "\u5B8C\u6210 \xB7 \u5F00\u59CB ".concat(layout.cells.length, " \u8FDE\u62CD");
+    }
+    var directShoot = el('workshopDirectShoot');
+    if (directShoot) {
+      directShoot.disabled = running || !cameraReady;
+      directShoot.innerHTML = running ? '<i class="fa fa-spinner fa-spin"></i> 正在拍摄…' : cameraReady ? '<i class="fa fa-camera"></i> 开始拍摄' : '<i class="fa fa-spinner fa-spin"></i> 正在准备摄像头…';
+    }
     // Freeze settings throughout a series; retry retains the selected look.
     var hasStarted = running || photos.length > 0;
     el('studioWorkbench').querySelector('.workbench-body').inert = hasStarted;
@@ -339,11 +394,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _prepareCamera.apply(this, arguments);
   }
   function _prepareCamera() {
-    _prepareCamera = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3(id) {
+    _prepareCamera = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee4(id) {
       var _navigator$mediaDevic, _cameraStream2;
-      var preferred, constraints, incoming, attempt, _cameraStream;
-      return _regenerator().w(function (_context3) {
-        while (1) switch (_context3.n) {
+      var preferred, incoming, primaryConstraints, attempt, _cameraStream, _t2;
+      return _regenerator().w(function (_context4) {
+        while (1) switch (_context4.p = _context4.n) {
           case 0:
             cameraReady = false;
             syncCaptureButton();
@@ -351,17 +406,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             status('正在准备摄像头…');
             // The capture API retains support for configured command cameras. This view needs a live device preview.
             if (!commandCapture()) {
-              _context3.n = 1;
+              _context4.n = 1;
               break;
             }
             cameraReady = true;
             syncCaptureButton();
             el('workshopCameraStatus').textContent = config.dev.demo_images ? '当前为演示模式，准备使用演示照片。' : '已使用系统配置的相机，准备开始连拍。';
             status(config.dev.demo_images ? '演示模式已就绪。' : '每张照片前都会倒数 3、2、1。');
-            return _context3.a(2);
+            return _context4.a(2);
           case 1:
             if ((_navigator$mediaDevic = navigator.mediaDevices) !== null && _navigator$mediaDevic !== void 0 && _navigator$mediaDevic.getUserMedia) {
-              _context3.n = 2;
+              _context4.n = 2;
               break;
             }
             throw new Error('浏览器无法使用摄像头，请在本机 localhost 或 HTTPS 页面打开。');
@@ -370,72 +425,101 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             // framing, mirror direction and WebGL retouching stay identical to normal capture.
             if (previewContainer && previewSlot) previewSlot.appendChild(previewContainer);
             $(previewContainer).show();
-            _context3.n = 3;
+            _context4.n = 3;
             return photoboothPreview.resolveTargetDeviceId();
           case 3:
-            preferred = _context3.v;
+            preferred = _context4.v;
             check(id);
-            constraints = preferred ? {
+            primaryConstraints = preferred ? {
               deviceId: {
                 exact: preferred
               }
             } : {
               facingMode: config.preview.camera_mode || 'user'
             };
-            _context3.n = 4;
+            _context4.p = 4;
+            _context4.n = 5;
             return navigator.mediaDevices.getUserMedia({
               audio: false,
-              video: constraints
+              video: primaryConstraints
             });
-          case 4:
-            incoming = _context3.v;
+          case 5:
+            incoming = _context4.v;
+            _context4.n = 9;
+            break;
+          case 6:
+            _context4.p = 6;
+            _t2 = _context4.v;
+            if (!(preferred && (_t2.name === 'OverconstrainedError' || _t2.name === 'NotFoundError'))) {
+              _context4.n = 8;
+              break;
+            }
+            _context4.n = 7;
+            return navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: {
+                facingMode: config.preview.camera_mode || 'user'
+              }
+            })["catch"](function () {
+              return navigator.mediaDevices.getUserMedia({
+                audio: false,
+                video: true
+              });
+            });
+          case 7:
+            incoming = _context4.v;
+            _context4.n = 9;
+            break;
+          case 8:
+            throw _t2;
+          case 9:
             if (!(!active || id !== generation)) {
-              _context3.n = 5;
+              _context4.n = 10;
               break;
             }
             incoming.getTracks().forEach(function (track) {
               return track.stop();
             });
-            return _context3.a(2);
-          case 5:
+            return _context4.a(2);
+          case 10:
             cameraStream = incoming;
             ownsCamera = true;
             previewVideo.srcObject = cameraStream;
-            _context3.n = 6;
+            _context4.n = 11;
             return previewVideo.play();
-          case 6:
+          case 11:
             if (typeof photoBooth.startFacePoseAlignmentLoop === 'function') photoBooth.startFacePoseAlignmentLoop();
             attempt = 0;
-          case 7:
+          case 12:
             if (!((!((_cameraStream = cameraStream) !== null && _cameraStream !== void 0 && _cameraStream.active) || !previewVideo.videoWidth || previewVideo.readyState < 2) && attempt < 100)) {
-              _context3.n = 10;
+              _context4.n = 15;
               break;
             }
-            _context3.n = 8;
+            _context4.n = 13;
             return wait(100);
-          case 8:
+          case 13:
             check(id);
-          case 9:
+          case 14:
             attempt++;
-            _context3.n = 7;
+            _context4.n = 12;
             break;
-          case 10:
+          case 15:
             check(id);
             if (!(!((_cameraStream2 = cameraStream) !== null && _cameraStream2 !== void 0 && _cameraStream2.active) || !previewVideo.videoWidth || previewVideo.readyState < 2)) {
-              _context3.n = 11;
+              _context4.n = 16;
               break;
             }
             throw new Error('摄像头还没有画面，请检查连接后重试。');
-          case 11:
+          case 16:
             cameraReady = true;
             syncCaptureButton();
             fitViewfinder();
             el('workshopCameraStatus').textContent = '摄像头已就绪 · 与普通拍照使用同一套美颜与镜像设置';
             status('对准取景框，准备好后开始连拍。');
-          case 12:
-            return _context3.a(2);
+          case 17:
+            return _context4.a(2);
         }
-      }, _callee3);
+      }, _callee4, null, [[4, 6]]);
     }));
     return _prepareCamera.apply(this, arguments);
   }
@@ -465,10 +549,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _enterCapture.apply(this, arguments);
   }
   function _enterCapture() {
-    _enterCapture = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee4() {
-      var id, _t;
-      return _regenerator().w(function (_context4) {
-        while (1) switch (_context4.p = _context4.n) {
+    _enterCapture = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee5() {
+      var _el;
+      var id, selectedCnt, _t3;
+      return _regenerator().w(function (_context5) {
+        while (1) switch (_context5.p = _context5.n) {
           case 0:
             cancelSession();
             id = generation;
@@ -485,20 +570,22 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             el('workshopNoticeText').textContent = '先调整美颜、滤镜和背景，再点击右下角开始连拍。默认每张都会语音倒数 3、2、1，拍完一张后自动开始下一张。';
             syncCaptureButton();
             notice.showModal();
-            _context4.p = 1;
-            _context4.n = 2;
-            return Promise.all([prepareCamera(id), prepareAudio(id)]);
+            selectedCnt = Math.max(1, Math.min(10, parseInt((_el = el('studioCountdownSelect')) === null || _el === void 0 ? void 0 : _el.value, 10) || 3));
+            prepareAudio(id, selectedCnt)["catch"](function () {});
+            _context5.p = 1;
+            _context5.n = 2;
+            return prepareCamera(id);
           case 2:
-            _context4.n = 4;
+            _context5.n = 4;
             break;
           case 3:
-            _context4.p = 3;
-            _t = _context4.v;
-            if (id === generation) fail(_t, enterCapture);
+            _context5.p = 3;
+            _t3 = _context5.v;
+            if (id === generation) fail(_t3, enterCapture);
           case 4:
-            return _context4.a(2);
+            return _context5.a(2);
         }
-      }, _callee4, null, [[1, 3]]);
+      }, _callee5, null, [[1, 3]]);
     }));
     return _enterCapture.apply(this, arguments);
   }
@@ -515,74 +602,108 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }).fail(function (xhr, state) {
         var _xhr$responseJSON;
         return reject(new Error(((_xhr$responseJSON = xhr.responseJSON) === null || _xhr$responseJSON === void 0 ? void 0 : _xhr$responseJSON.error) || (state === 'abort' ? 'WORKSHOP_CANCELLED' : '连接失败，已拍照片保留，请重试。')));
+      }).always(function () {
+        request = null;
       });
     });
+  }
+  function pauseFaceTracker(paused) {
+    if (!window.faceBeautyTracker) return;
+    if (paused && typeof window.faceBeautyTracker.pause === 'function') window.faceBeautyTracker.pause();else if (!paused && typeof window.faceBeautyTracker.resume === 'function') window.faceBeautyTracker.resume();
   }
   function shoot(_x3) {
     return _shoot.apply(this, arguments);
   }
   function _shoot() {
-    _shoot = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee5(id) {
+    _shoot = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee6(id) {
       var _cameraStream3;
-      var canvas, source, ctx, configuredFlip, flipX, flipY, response;
-      return _regenerator().w(function (_context5) {
-        while (1) switch (_context5.n) {
+      var _response, canvas, source, ctx, rawCssFilter, hasSvgFlt, configuredFlip, flipX, flipY, canvasImg, response;
+      return _regenerator().w(function (_context6) {
+        while (1) switch (_context6.p = _context6.n) {
           case 0:
             check(id);
             if (!commandCapture()) {
-              _context5.n = 1;
+              _context6.n = 5;
               break;
             }
-            return _context5.a(2, post('capture.php', {
+            pauseFaceTracker(true);
+            _context6.p = 1;
+            _context6.n = 2;
+            return post('capture.php', {
               style: 'photo'
-            }).then(function (response) {
-              check(id);
-              if (!response.capture_token || !response.file) throw new Error('未取得本次照片，请重试。');
-              return {
-                token: response.capture_token,
-                url: "".concat(environment.publicFolders.tmp, "/").concat(encodeURIComponent(response.file))
-              };
-            }));
-          case 1:
+            });
+          case 2:
+            _response = _context6.v;
+            check(id);
+            if (!(!_response.capture_token || !_response.file)) {
+              _context6.n = 3;
+              break;
+            }
+            throw new Error('未取得本次照片，请重试。');
+          case 3:
+            return _context6.a(2, {
+              token: _response.capture_token,
+              url: "".concat(environment.publicFolders.tmp, "/").concat(encodeURIComponent(_response.file))
+            });
+          case 4:
+            _context6.p = 4;
+            pauseFaceTracker(false);
+            return _context6.f(4);
+          case 5:
             if (!(!cameraReady || !((_cameraStream3 = cameraStream) !== null && _cameraStream3 !== void 0 && _cameraStream3.active) || previewVideo.readyState < 2 || !previewVideo.videoWidth)) {
-              _context5.n = 2;
+              _context6.n = 6;
               break;
             }
             throw new Error('摄像头已断开，请重新连接后继续拍摄。');
-          case 2:
+          case 6:
             canvas = document.createElement('canvas');
             source = beautyCanvas && beautyCanvas.style.display !== 'none' && beautyCanvas.width > 0 ? beautyCanvas : previewVideo;
             canvas.width = source.videoWidth || source.width;
             canvas.height = source.videoHeight || source.height;
             ctx = canvas.getContext('2d'); // CSS preview filters are not included by drawImage; bake the same
             // filter into each photo. Compensate for capture.php's configured flip.
-            ctx.filter = getComputedStyle(source).filter || 'none';
+            rawCssFilter = getComputedStyle(source).filter || 'none';
+            hasSvgFlt = /#pb-flt-/.test(rawCssFilter) && window.PhotoboothCatalog && typeof window.PhotoboothCatalog.applyCanvasFilter === 'function';
+            ctx.filter = hasSvgFlt ? rawCssFilter.replace(/url\([^)]*#pb-flt-[a-z0-9_]+[^)]*\)/gi, '').trim() || 'none' : rawCssFilter;
             configuredFlip = config.preview.flip || 'off';
             flipX = previewVideo.classList.contains('flip-horizontal') !== ['flip-horizontal', 'flip-both'].includes(configuredFlip);
             flipY = previewVideo.classList.contains('flip-vertical') !== ['flip-vertical', 'flip-both'].includes(configuredFlip);
             ctx.translate(flipX ? canvas.width : 0, flipY ? canvas.height : 0);
             ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
             ctx.drawImage(source, 0, 0);
-            _context5.n = 3;
+            ctx.filter = 'none';
+            if (hasSvgFlt) {
+              ctx.setTransform(1, 0, 0, 1, 0, 0);
+              window.PhotoboothCatalog.applyCanvasFilter(ctx, 0, 0, canvas.width, canvas.height, rawCssFilter);
+            }
+            canvasImg = canvas.toDataURL('image/jpeg', 0.96);
+            pauseFaceTracker(true);
+            _context6.p = 7;
+            _context6.n = 8;
             return post('capture.php', {
               style: 'photo',
-              canvasimg: canvas.toDataURL('image/jpeg', 0.96)
+              canvasimg: canvasImg
             });
-          case 3:
-            response = _context5.v;
+          case 8:
+            response = _context6.v;
+          case 9:
+            _context6.p = 9;
+            if (photos.length + 1 < layout.cells.length) pauseFaceTracker(false);
+            return _context6.f(9);
+          case 10:
             check(id);
             if (!(!response.capture_token || !response.file)) {
-              _context5.n = 4;
+              _context6.n = 11;
               break;
             }
             throw new Error('未取得本次照片，请重试。');
-          case 4:
-            return _context5.a(2, {
+          case 11:
+            return _context6.a(2, {
               token: response.capture_token,
               url: "".concat(environment.publicFolders.tmp, "/").concat(encodeURIComponent(response.file))
             });
         }
-      }, _callee5);
+      }, _callee6, null, [[7,, 9, 10], [1,, 4, 5]]);
     }));
     return _shoot.apply(this, arguments);
   }
@@ -590,14 +711,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _save.apply(this, arguments);
   }
   function _save() {
-    _save = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee6(id) {
-      var response, completed;
-      return _regenerator().w(function (_context6) {
-        while (1) switch (_context6.n) {
+    _save = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee7(id) {
+      var response, completed, _t4;
+      return _regenerator().w(function (_context7) {
+        while (1) switch (_context7.p = _context7.n) {
           case 0:
+            pauseFaceTracker(true);
             status('全部拍好了，正在拼成一张完整照片…');
             el('workshopShotTitle').textContent = '正在生成成片';
-            _context6.n = 1;
+            _context7.p = 1;
+            _context7.n = 2;
             return post('createWorkshop.php', {
               layout: layout.id,
               tokens: photos.map(function (photo) {
@@ -605,15 +728,23 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               }),
               template: ''
             });
-          case 1:
-            response = _context6.v;
+          case 2:
+            response = _context7.v;
+            _context7.n = 4;
+            break;
+          case 3:
+            _context7.p = 3;
+            _t4 = _context7.v;
+            photoboothTools.console.log('Workshop create error: ' + _t4.message);
+            throw new Error(_t4.message || '成片未保存成功，请重试。');
+          case 4:
             check(id);
             if (!(!response.success || !response.file)) {
-              _context6.n = 2;
+              _context7.n = 5;
               break;
             }
             throw new Error('成片未保存成功，请重试。');
-          case 2:
+          case 5:
             completed = layout;
             close(false);
             resultLayout = completed;
@@ -624,10 +755,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             window.burstModeActive = false;
             window.burstActive = false;
             photoBooth.renderPic(response.file, response.images, null, null, 'plain');
-          case 3:
-            return _context6.a(2);
+          case 6:
+            return _context7.a(2);
         }
-      }, _callee6);
+      }, _callee7, null, [[1, 3]]);
     }));
     return _save.apply(this, arguments);
   }
@@ -635,16 +766,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _run.apply(this, arguments);
   }
   function _run() {
-    _run = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee7() {
-      var _window$selectedClass, _window$selectedClass2, id, _cameraStream4, number, count, captured, _t2;
-      return _regenerator().w(function (_context7) {
-        while (1) switch (_context7.p = _context7.n) {
+    _run = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee8() {
+      var id, _cameraStream4, number, count, captured, _t5;
+      return _regenerator().w(function (_context8) {
+        while (1) switch (_context8.p = _context8.n) {
           case 0:
             if (!(running || !active)) {
-              _context7.n = 1;
+              _context8.n = 1;
               break;
             }
-            return _context7.a(2);
+            return _context8.a(2);
           case 1:
             if (!photos.length) {
               countdownSeconds = Math.max(1, Math.min(10, parseInt(el('studioCountdownSelect').value, 10) || 3));
@@ -652,28 +783,29 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             running = true;
             syncCaptureButton();
+            status('正在准备拍摄，请稍候…');
             photoBooth.stopStudioPoseCarousel();
             id = generation;
             if (notice.open) notice.close();
             el('workshopRetry').hidden = true;
-            _context7.p = 2;
+            _context8.p = 2;
             if (audioReady) {
-              _context7.n = 3;
+              _context8.n = 3;
               break;
             }
-            _context7.n = 3;
-            return prepareAudio(id);
+            _context8.n = 3;
+            return prepareAudio(id, countdownSeconds);
           case 3:
             if (!(photos.length < layout.cells.length && (!cameraReady || !((_cameraStream4 = cameraStream) !== null && _cameraStream4 !== void 0 && _cameraStream4.active)))) {
-              _context7.n = 4;
+              _context8.n = 4;
               break;
             }
             stopCamera();
-            _context7.n = 4;
+            _context8.n = 4;
             return prepareCamera(id);
           case 4:
             if (!(photos.length < layout.cells.length)) {
-              _context7.n = 11;
+              _context8.n = 11;
               break;
             }
             check(id);
@@ -685,70 +817,70 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             count = countdownSeconds;
           case 5:
             if (!(count >= 1)) {
-              _context7.n = 7;
+              _context8.n = 7;
               break;
             }
             check(id);
             el('workshopCountdown').textContent = count;
             el('workshopCountdown').hidden = false;
             playCountdown(count);
-            _context7.n = 6;
+            _context8.n = 6;
             return wait(1000);
           case 6:
             count--;
-            _context7.n = 5;
+            _context8.n = 5;
             break;
           case 7:
             check(id);
             el('workshopCountdown').hidden = true;
             stopCountdownAudio();
             status("\u6B63\u5728\u4FDD\u5B58\u7B2C ".concat(number, " \u5F20\uFF0C\u8BF7\u7A0D\u5019\u2026"));
-            _context7.n = 8;
+            _context8.n = 8;
             return shoot(id);
           case 8:
-            captured = _context7.v;
+            captured = _context8.v;
             photos.push(captured);
             el('workshopFlash').hidden = false;
             paper(el('workshopProgressPaper'), layout, photos);
             el('workshopCounter').textContent = "".concat(photos.length, " / ").concat(layout.cells.length);
             el('workshopProgressText').textContent = "\u5DF2\u5B8C\u6210 ".concat(photos.length, " \u5F20\uFF0C\u8FD8\u5269 ").concat(layout.cells.length - photos.length, " \u5F20");
             status(photos.length < layout.cells.length ? "\u7B2C ".concat(number, " \u5F20\u62CD\u597D\u4E86\uFF01\u6362\u4E2A\u59FF\u52BF\uFF0C\u4E0B\u4E00\u5F20\u5373\u5C06\u5F00\u59CB\u3002") : '全部拍好了！');
-            _context7.n = 9;
+            _context8.n = 9;
             return wait(160);
           case 9:
             check(id);
             el('workshopFlash').hidden = true;
             if (!(photos.length < layout.cells.length)) {
-              _context7.n = 10;
+              _context8.n = 10;
               break;
             }
-            _context7.n = 10;
+            _context8.n = 10;
             return wait(700);
           case 10:
-            _context7.n = 4;
+            _context8.n = 4;
             break;
           case 11:
             check(id);
-            _context7.n = 12;
+            _context8.n = 12;
             return save(id);
           case 12:
-            _context7.n = 14;
+            _context8.n = 14;
             break;
           case 13:
-            _context7.p = 13;
-            _t2 = _context7.v;
-            if (id === generation) fail(_t2, run);
+            _context8.p = 13;
+            _t5 = _context8.v;
+            if (id === generation) fail(_t5, run);
           case 14:
-            _context7.p = 14;
+            _context8.p = 14;
             if (id === generation) {
               running = false;
               if (active) syncCaptureButton();
             }
-            return _context7.f(14);
+            return _context8.f(14);
           case 15:
-            return _context7.a(2);
+            return _context8.a(2);
         }
-      }, _callee7, null, [[2, 13, 14, 15]]);
+      }, _callee8, null, [[2, 13, 14, 15]]);
     }));
     return _run.apply(this, arguments);
   }
@@ -781,7 +913,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (home) {
       resultLayout = null;
       photoBooth.init();
-      el('btnWorkshopStart').focus();
+      var _btnWorkshop = document.getElementById('btnWorkshopStart');
+      if (_btnWorkshop) _btnWorkshop.focus();
     }
   }
   catalog.layouts.forEach(function (item) {
@@ -804,18 +937,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     el('workshopLayouts').append(button);
   });
-  el('cardModeWorkshop').addEventListener('click', open);
   var btnWorkshop = document.getElementById('btnWorkshopStart');
-  if (btnWorkshop) btnWorkshop.addEventListener('click', function (e) { e.stopPropagation(); open(); });
-  el('cardModeWorkshop').addEventListener('keydown', function (event) {
-    if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
-      event.preventDefault();
+  if (btnWorkshop) {
+    btnWorkshop.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
       open();
-    }
-  });
+    });
+  }
+  var cardWorkshop = document.getElementById('cardModeWorkshop');
+  if (cardWorkshop) {
+    cardWorkshop.addEventListener('click', function (e) {
+      if (e.target.closest('button')) return;
+      open();
+    });
+  }
   el('workshopChoose').addEventListener('click', enterCapture);
   var directShoot = document.getElementById('workshopDirectShoot');
-  if (directShoot) directShoot.addEventListener('click', function () { notice.close(); run(); });
+  if (directShoot) directShoot.addEventListener('click', function () {
+    if (!cameraReady || running) return;
+    notice.close();
+    run();
+  });
   el('workshopStart').addEventListener('click', function () {
     notice.close();
     el('studioSmoothSlider').focus();

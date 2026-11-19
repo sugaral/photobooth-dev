@@ -8,8 +8,11 @@
   // State variables
   var currentPreviewUrl = '';
   var currentBaseFile = '';
+  var origAnchorFile = '';
+  var preferOrigSource = true;
   var isDrawerOpen = false;
   var previewRequestId = 0;
+  var previewRequest = null;
   var previewDebounceTimer = null;
   var configDebounceTimer = null;
   var isApplyingBake = false;
@@ -107,7 +110,8 @@
     if (typeof config === 'object' && config !== null) {
       config.beauty = $.extend(config.beauty || {}, cfg);
     }
-    var isEnabled = cfg.enabled !== false;
+    var isAiSwapMode = (window.photoboothMode === 'ai_swap');
+    var isEnabled = !isAiSwapMode && cfg.enabled !== false;
     var isAuto = isEnabled && cfg.auto_apply !== false;
     var eye = isAuto ? (cfg.default_eye !== undefined ? parseInt(cfg.default_eye, 10) : 15) : 0;
     var slim = isAuto ? (cfg.default_slim !== undefined ? parseInt(cfg.default_slim, 10) : 15) : 0;
@@ -124,8 +128,11 @@
       studioSliders.prop('disabled', true);
       studioPresets.prop('disabled', true);
       beautySection.addClass('is-disabled');
+      var disabledBadgeText = isAiSwapMode ? 'AI换脸已自动禁用' : '已停用';
       if (!$('#badgeBeautyDisabled').length) {
-        $('.wb-section--beauty .wb-section-title').append('<span id="badgeBeautyDisabled" class="wb-beauty-disabled-badge"><i class="fa fa-ban"></i> 已停用</span>');
+        $('.wb-section--beauty .wb-section-title').append('<span id="badgeBeautyDisabled" class="wb-beauty-disabled-badge"><i class="fa fa-ban"></i> ' + disabledBadgeText + '</span>');
+      } else {
+        $('#badgeBeautyDisabled').html('<i class="fa fa-ban"></i> ' + disabledBadgeText);
       }
     } else {
       studioSliders.prop('disabled', false);
@@ -342,6 +349,13 @@
      Part 2: Real-time Beauty Drawer on Result Screen
   ---------------------------------------------------- */
   function openBeautyDrawer() {
+    var activeMode = window.sessionPhotoboothMode || window.photoboothMode;
+    if (activeMode === 'ai_swap') {
+      if (window.photoboothTools && window.photoboothTools.showNotification) {
+        photoboothTools.showNotification('info', 'AI 换脸模式下已自动禁用美颜功能');
+      }
+      return;
+    }
     console.log('[Beauty] openBeautyDrawer invoked');
     var modal = $('#beautyModal');
     if (!modal.length) {
@@ -363,41 +377,46 @@
       $('#filternav').removeClass('sidenav--open active');
     }
 
-    // Initialize slider values with current defaults
-    $('#sliderBeautyEye').val(defaultBeautyConfig.default_eye || 15);
-    $('#lblBeautyEye').text((defaultBeautyConfig.default_eye || 15) + '%');
-    $('#sliderBeautySlim').val(defaultBeautyConfig.default_slim || 15);
-    $('#lblBeautySlim').text((defaultBeautyConfig.default_slim || 15) + '%');
-    $('#sliderBeautySmooth').val(defaultBeautyConfig.default_smooth || 20);
-    $('#lblBeautySmooth').text((defaultBeautyConfig.default_smooth || 20) + '%');
-    $('#sliderBeautyWhite').val(defaultBeautyConfig.default_white || 15);
-    $('#lblBeautyWhite').text((defaultBeautyConfig.default_white || 15) + '%');
-
-    // Resolve active photo
+    // Resolve active photo before initializing sliders so we never double-apply beauty
     currentBaseFile = resolveCurrentFile();
     if (!currentBaseFile) {
       photoboothTools.showNotification('error', '没有可编辑的照片');
       return;
     }
+    var isComposite = /^(rembg|chroma|workshop|ai)_/i.test(currentBaseFile) || resultPage.hasClass('cutout-mode-active');
+    preferOrigSource = !isComposite;
     if (window.photoBooth) window.photoBooth.invalidateComposite();
     if (window.photoEditState) {
       window.photoEditState.sync(resultPage[0]);
       if (currentBaseFile) window.photoEditState.setCurrent(currentBaseFile);
     }
-    console.log('[Beauty] Active file resolved for beauty:', currentBaseFile);
+    console.log('[Beauty] Active file resolved for beauty:', currentBaseFile, 'preferOrig=', preferOrigSource);
     if (currentBaseFile && currentBaseFile !== 'latest') {
       if (!resultPage.attr('data-original-img')) {
         resultPage.attr('data-original-img', currentBaseFile);
       }
       currentPreviewUrl = getImagesFolder() + '/' + currentBaseFile + '?v=' + Date.now();
     }
+    origAnchorFile = preferOrigSource ? (resultPage.attr('data-original-img') || currentBaseFile) : '';
 
-    // Open the drawer with silky smooth sliding animation
+    var activeSaved = window.photoEditState && window.photoEditState.beauty;
+    var initEye = preferOrigSource ? (activeSaved ? activeSaved.eye : (defaultBeautyConfig.default_eye || 15)) : 0;
+    var initSlim = preferOrigSource ? (activeSaved ? activeSaved.slim : (defaultBeautyConfig.default_slim || 15)) : 0;
+    var initSmooth = preferOrigSource ? (activeSaved ? activeSaved.smooth : (defaultBeautyConfig.default_smooth || 20)) : 0;
+    var initWhite = preferOrigSource ? (activeSaved ? activeSaved.white : (defaultBeautyConfig.default_white || 15)) : 0;
+
+    $('#sliderBeautyEye').val(initEye);
+    $('#lblBeautyEye').text(initEye + '%');
+    $('#sliderBeautySlim').val(initSlim);
+    $('#lblBeautySlim').text(initSlim + '%');
+    $('#sliderBeautySmooth').val(initSmooth);
+    $('#lblBeautySmooth').text(initSmooth + '%');
+    $('#sliderBeautyWhite').val(initWhite);
+    $('#lblBeautyWhite').text(initWhite + '%');
+
+    // Open the drawer with silky smooth sliding animation (no redundant re-apply on open)
     modal.show().css('display', 'flex').attr('aria-hidden', 'false').addClass('active sidenav--open');
     isDrawerOpen = true;
-
-    // Trigger immediate preview
-    triggerBeautyPreview(true);
   }
   function closeBeautyDrawer() {
     console.log('[Beauty] closeBeautyDrawer invoked');
@@ -423,9 +442,13 @@
     if (isApplyingBake) return;
     var curRequestId = ++previewRequestId;
     var editRevision = window.photoEditState ? window.photoEditState.begin('beauty-preview') : 0;
-    var delay = immediate ? 0 : 75;
+    var delay = immediate ? 0 : 90;
     if (previewDebounceTimer) {
       clearTimeout(previewDebounceTimer);
+    }
+    if (previewRequest && typeof previewRequest.abort === 'function') {
+      try { previewRequest.abort(); } catch (e) {}
+      previewRequest = null;
     }
     previewDebounceTimer = setTimeout(function () {
       previewDebounceTimer = null;
@@ -437,28 +460,31 @@
       var whiteVal = parseFloat($('#sliderBeautyWhite').val()) || 0;
       var postData = {
         file: targetFile,
+        source_file: targetFile,
+        prefer_orig: preferOrigSource ? '1' : '0',
+        orig_file: origAnchorFile,
         action: 'preview',
         eye: eyeVal,
         slim: slimVal,
         smooth: smoothVal,
-        white: whiteVal
+        white: whiteVal,
+        rosy: preferOrigSource ? (defaultBeautyConfig.default_rosy || 22) : 0,
+        clarity: preferOrigSource ? (defaultBeautyConfig.default_clarity || 15) : 0
       };
-      photoboothTools.ajaxWithCsrf({
+      previewRequest = photoboothTools.ajaxWithCsrf({
         url: getApiUrl('beautyProcess.php'),
         method: 'POST',
         data: postData,
         dataType: 'json',
         timeout: 10000
       }).done(function (res) {
+        previewRequest = null;
         if (curRequestId !== previewRequestId) {
           return; // Stale response discarded
         }
         if (window.photoEditState && !window.photoEditState.isCurrent(editRevision)) return;
         if (res && res.success && res.preview_url) {
           currentPreviewUrl = res.preview_url;
-          if (res.file && res.file !== currentBaseFile) {
-            currentBaseFile = res.file;
-          }
 
           // In-memory preloader: zero screen flash
           var preloader = new Image();
@@ -469,7 +495,10 @@
           preloader.src = currentPreviewUrl;
         }
       }).fail(function (xhr, status) {
-        console.warn('[Beauty] Preview request failed:', status);
+        previewRequest = null;
+        if (status !== 'abort') {
+          console.warn('[Beauty] Preview request failed:', status);
+        }
       });
     }, delay);
   }
@@ -496,11 +525,15 @@
       data: {
         file: targetFile,
         source_file: targetFile,
+        prefer_orig: preferOrigSource ? '1' : '0',
+        orig_file: origAnchorFile,
         action: 'apply',
         eye: eyeVal,
         slim: slimVal,
         smooth: smoothVal,
-        white: whiteVal
+        white: whiteVal,
+        rosy: preferOrigSource ? (defaultBeautyConfig.default_rosy || 22) : 0,
+        clarity: preferOrigSource ? (defaultBeautyConfig.default_clarity || 15) : 0
       },
       dataType: 'json',
       timeout: 25000
@@ -569,21 +602,33 @@
     });
   }
   function resetBeautyToDefault() {
-    $('#sliderBeautyEye').val(defaultBeautyConfig.default_eye || 15);
-    $('#lblBeautyEye').text((defaultBeautyConfig.default_eye || 15) + '%');
-    $('#sliderBeautySlim').val(defaultBeautyConfig.default_slim || 15);
-    $('#lblBeautySlim').text((defaultBeautyConfig.default_slim || 15) + '%');
-    $('#sliderBeautySmooth').val(defaultBeautyConfig.default_smooth || 20);
-    $('#lblBeautySmooth').text((defaultBeautyConfig.default_smooth || 20) + '%');
-    $('#sliderBeautyWhite').val(defaultBeautyConfig.default_white || 15);
-    $('#lblBeautyWhite').text((defaultBeautyConfig.default_white || 15) + '%');
-    triggerBeautyPreview(true);
+    var eyeVal = preferOrigSource ? (defaultBeautyConfig.default_eye || 15) : 0;
+    var slimVal = preferOrigSource ? (defaultBeautyConfig.default_slim || 15) : 0;
+    var smoothVal = preferOrigSource ? (defaultBeautyConfig.default_smooth || 20) : 0;
+    var whiteVal = preferOrigSource ? (defaultBeautyConfig.default_white || 15) : 0;
+    $('#sliderBeautyEye').val(eyeVal);
+    $('#lblBeautyEye').text(eyeVal + '%');
+    $('#sliderBeautySlim').val(slimVal);
+    $('#lblBeautySlim').text(slimVal + '%');
+    $('#sliderBeautySmooth').val(smoothVal);
+    $('#lblBeautySmooth').text(smoothVal + '%');
+    $('#sliderBeautyWhite').val(whiteVal);
+    $('#lblBeautyWhite').text(whiteVal + '%');
+    if (preferOrigSource) {
+      triggerBeautyPreview(true);
+    } else if (currentBaseFile) {
+      clearTimeout(previewDebounceTimer);
+      previewRequestId++;
+      setStageImage(getImagesFolder() + '/' + currentBaseFile + '?v=' + Date.now());
+    }
   }
 
   // Global reset/control hooks
   window.beautyReset = function () {
     closeBeautyDrawer();
     currentBaseFile = '';
+    origAnchorFile = '';
+    preferOrigSource = true;
     currentPreviewUrl = '';
     isApplyingBake = false;
   };

@@ -50,52 +50,52 @@ $classicTemplates = [
         'thumb' => 'resources/img/templates/icon_natural.png',
     ],
     [
-        'id' => 'studio_light',
-        'title' => '极简影棚',
-        'tag' => '柔和质感',
-        'thumb' => 'resources/img/templates/studio_light.jpg',
+        'id' => 'scene_minimal_gallery',
+        'title' => '极简美术馆',
+        'tag' => '建筑光影',
+        'thumb' => 'resources/img/templates/scene_minimal_gallery.jpg',
     ],
     [
-        'id' => 'id_white',
-        'title' => '珍珠纯白',
-        'tag' => '高级影棚',
-        'thumb' => 'resources/img/templates/id_white.png',
+        'id' => 'scene_paris_cafe',
+        'title' => '巴黎咖啡馆',
+        'tag' => '法式暖阳',
+        'thumb' => 'resources/img/templates/scene_paris_cafe.jpg',
     ],
     [
-        'id' => 'id_blue',
-        'title' => '商务雅蓝',
-        'tag' => '商务证件',
-        'thumb' => 'resources/img/templates/id_blue.png',
+        'id' => 'scene_sakura_kyoto',
+        'title' => '京都樱花巷',
+        'tag' => '春日浪漫',
+        'thumb' => 'resources/img/templates/scene_sakura_kyoto.jpg',
     ],
     [
-        'id' => 'id_red',
-        'title' => '喜庆红韵',
-        'tag' => '元气节日',
-        'thumb' => 'resources/img/templates/id_red.png',
+        'id' => 'scene_tropical_coast',
+        'title' => '海滨日落湾',
+        'tag' => '海岸晚霞',
+        'thumb' => 'resources/img/templates/scene_tropical_coast.jpg',
     ],
     [
-        'id' => 'beach_sunset',
-        'title' => '日落海滩',
-        'tag' => '海边晚霞',
-        'thumb' => 'resources/img/templates/beach_sunset.jpg',
+        'id' => 'scene_neon_tokyo',
+        'title' => '东京霓虹夜',
+        'tag' => '赛博氛围',
+        'thumb' => 'resources/img/templates/scene_neon_tokyo.jpg',
     ],
     [
-        'id' => 'cyberpunk_neon',
-        'title' => '赛博霓虹',
-        'tag' => '未来光影',
-        'thumb' => 'resources/img/templates/cyberpunk_neon.jpg',
+        'id' => 'scene_nordic_forest',
+        'title' => '北欧雾森林',
+        'tag' => '森系晨曦',
+        'thumb' => 'resources/img/templates/scene_nordic_forest.jpg',
     ],
     [
-        'id' => 'cosmic_space',
-        'title' => '梦幻星空',
-        'tag' => '浩瀚银河',
-        'thumb' => 'resources/img/templates/cosmic_space.jpg',
+        'id' => 'scene_vintage_library',
+        'title' => '复古暖书屋',
+        'tag' => '学院书香',
+        'thumb' => 'resources/img/templates/scene_vintage_library.jpg',
     ],
     [
-        'id' => 'nature_forest',
-        'title' => '绿野森林',
-        'tag' => '自然清新',
-        'thumb' => 'resources/img/templates/nature_forest.jpg',
+        'id' => 'scene_iceland_aurora',
+        'title' => '冰岛极光夜',
+        'tag' => '梦幻星空',
+        'thumb' => 'resources/img/templates/scene_iceland_aurora.jpg',
     ],
 ];
 ?>
@@ -127,6 +127,10 @@ $classicTemplates = [
             </div>
 
             <div class="studio-hud-actions">
+                <button type="button" class="studio-top-btn" id="btnStudioAlignGrid" aria-pressed="false" title="构图辅助对齐线（仅当前会话生效，不保存到设置）">
+                    <i class="fa fa-table-cells"></i>
+                    <span>对齐线</span>
+                </button>
                 <button type="button" class="studio-top-btn" id="btnStudioFlip" title="镜像翻转摄像头画面">
                     <i class="fa fa-arrows-left-right"></i>
                     <span>镜像</span>
@@ -134,12 +138,15 @@ $classicTemplates = [
             </div>
         </div>
 
-        <!-- 装饰性取景辅助线与焦点方框 -->
+        <!-- 构图辅助对齐线（由顶部对齐线按钮控制开关，不持久化保存） -->
         <div class="studio-viewfinder-overlay" aria-hidden="true">
-            <div class="studio-corner studio-corner--tl"></div>
-            <div class="studio-corner studio-corner--tr"></div>
-            <div class="studio-corner studio-corner--bl"></div>
-            <div class="studio-corner studio-corner--br"></div>
+            <div class="studio-align-guides" id="studioAlignGuides">
+                <span class="guide-line guide-line--v1"></span>
+                <span class="guide-line guide-line--v2"></span>
+                <span class="guide-line guide-line--h1"></span>
+                <span class="guide-line guide-line--h2"></span>
+                <span class="guide-center-cross"></span>
+            </div>
         </div>
 
         <!-- 实时相纸版式规格辅助体型框线 (Physical Paper Layout Guides) -->
@@ -376,7 +383,7 @@ $classicTemplates = [
                                  <?= $isCustom ? 'data-custom="1"' : '' ?>
                                  role="button" tabindex="0">
                                 <div class="wb-tpl-thumb-box">
-                                    <img src="<?= $tpl['thumb'] ?>" alt="<?= htmlspecialchars($tpl['title']) ?>" class="wb-tpl-img" onerror="this.onerror=null;this.src='resources/img/templates/studio_light.jpg';">
+                                    <img src="<?= $tpl['thumb'] ?>" alt="<?= htmlspecialchars($tpl['title']) ?>" class="wb-tpl-img" onerror="this.onerror=null;this.src='resources/img/templates/scene_minimal_gallery.jpg';">
                                     <span class="wb-tpl-chip"><?= htmlspecialchars($tpl['tag']) ?></span>
                                     <div class="wb-tpl-check"><i class="fa fa-circle-check"></i></div>
                                     <?php if ($isCustom): ?>
@@ -418,20 +425,20 @@ $classicTemplates = [
                         </button>
                     </div>
 
-                    <!-- 人生四格经典定制相框底色 -->
+                    <!-- 统一浅色系美术馆级卡纸底色 -->
                     <div class="wb-frame-bar" id="studioFrameBar">
-                        <span class="wb-layout-label"><i class="fa fa-palette"></i> 相框底色:</span>
-                        <button type="button" class="wb-frame-chip active" data-color="#111827" data-name="曜石黑">
-                            <span class="frame-dot" style="background:#111827;border:1px solid #4b5563;"></span> 曜石黑
+                        <span class="wb-layout-label"><i class="fa fa-palette"></i> 相框卡纸:</span>
+                        <button type="button" class="wb-frame-chip active" data-color="#FAF7F0" data-name="博物馆象牙">
+                            <span class="frame-dot" style="background:#FAF7F0;border:1px solid #d6cfc0;"></span> 博物馆象牙
                         </button>
-                        <button type="button" class="wb-frame-chip" data-color="#F9FAFB" data-name="纯净白">
-                            <span class="frame-dot" style="background:#F9FAFB;border:1px solid #d1d5db;"></span> 纯净白
+                        <button type="button" class="wb-frame-chip" data-color="#FFFFFF" data-name="美术馆纯白">
+                            <span class="frame-dot" style="background:#FFFFFF;border:1px solid #d1d5db;"></span> 美术馆纯白
                         </button>
-                        <button type="button" class="wb-frame-chip" data-color="#64748B" data-name="高级灰">
-                            <span class="frame-dot" style="background:#64748B;"></span> 高级灰
+                        <button type="button" class="wb-frame-chip" data-color="#F2ECE1" data-name="亚麻暖白">
+                            <span class="frame-dot" style="background:#F2ECE1;border:1px solid #d2c6b2;"></span> 亚麻暖白
                         </button>
-                        <button type="button" class="wb-frame-chip" data-color="#78350F" data-name="复古咖">
-                            <span class="frame-dot" style="background:#78350F;"></span> 复古咖
+                        <button type="button" class="wb-frame-chip" data-color="#EDF1F7" data-name="晨雾淡灰">
+                            <span class="frame-dot" style="background:#EDF1F7;border:1px solid #cbd5e1;"></span> 晨雾淡灰
                         </button>
                     </div>
 

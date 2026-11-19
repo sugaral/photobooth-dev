@@ -208,7 +208,9 @@ function saveImage(filename, cb) {
         needsReload = true;
         photoBooth.chromaimage = resp.filename;
         clearCanvasAndLoadImage(environment.publicFolders.images + '/' + resp.filename);
-        if (config.picture.allow_delete) {
+
+        // Delete photo button globally removed.
+        if (false && config.picture.allow_delete) {
           $('[data-command="deletebtn"]').off('click').on('click', /*#__PURE__*/function () {
             var _ref = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(ev) {
               var msg, really, _t;

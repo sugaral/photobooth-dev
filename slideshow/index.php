@@ -5,7 +5,6 @@ require_once '../lib/boot.php';
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\AssetService;
 use Photobooth\Service\LanguageService;
-use Photobooth\Utility\LoginMenuUtility;
 use Photobooth\Utility\PathUtility;
 
 $languageService = LanguageService::getInstance();
@@ -19,7 +18,7 @@ $pageTitle = 'Slideshow - ' . ApplicationService::getInstance()->getTitle();
 $photoswipe = true;
 $randomImage = $config['slideshow']['randomPicture'];
 $remoteBuzzer = false;
-$standaloneReturnUrl = LoginMenuUtility::isMenuSessionActive($_SESSION) ? PathUtility::getPublicPath('login') : null;
+$standaloneReturnUrl = null;
 
 include PathUtility::getAbsolutePath('template/components/main.head.php');
 

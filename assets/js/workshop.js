@@ -19,6 +19,7 @@
     const captureTools = ['workshopPreviewSlot', 'workshopCropGuide', 'workshopCountdown', 'workshopFlash', 'workshopProgress'];
     const countdownSounds = new Map();
     let audioReady = false;
+    let audioPromise = null;
     let countdownSeconds = 3;
     let backgroundTemplate = '';
     let sharedStudioMounted = false;
@@ -27,54 +28,90 @@
         countdownSounds.forEach(audio => { audio.pause(); audio.currentTime = 0; });
     }
 
-    async function prepareAudio(id) {
-        audioReady = false;
-        syncCaptureButton();
-        if (config.sound.enabled && config.sound.countdown_enabled) {
-            if (!photoboothTools.sounds) {
-                const response = await fetch(`${environment.publicFolders.api}/sounds.php`, { cache: 'no-store' });
-                if (!response.ok) throw new Error('倒数语音加载失败，请重试。');
-                photoboothTools.sounds = await response.json();
+    async function prepareAudio(id, maxCount = 3) {
+        if (audioReady) return;
+        if (audioPromise) return audioPromise;
+        audioPromise = (async () => {
+            try {
+                if (config.sound.enabled && config.sound.countdown_enabled) {
+                    if (!photoboothTools.sounds) {
+                        const response = await fetch(`${environment.publicFolders.api}/sounds.php`, { cache: 'no-store' });
+                        if (response.ok) photoboothTools.sounds = await response.json();
+                    }
+                    check(id);
+                    const total = Math.max(1, Math.min(10, maxCount));
+                    await Promise.all(Array.from({ length: total }, async (_, index) => {
+                        const count = index + 1;
+                        const sound = typeof photoboothTools.getSound === 'function' ? photoboothTools.getSound(`counter-${count}`) : null;
+                        if (!sound) return;
+                        const existing = countdownSounds.get(count);
+                        if (existing && existing.readyState >= 2) return;
+                        const audio = existing || new Audio();
+                        audio.preload = 'auto';
+                        countdownSounds.set(count, audio);
+                        await new Promise(resolve => {
+                            let settled = false;
+                            const finish = () => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(timer);
+                                audio.oncanplaythrough = audio.oncanplay = audio.onloadeddata = audio.onerror = null;
+                                resolve();
+                            };
+                            const timer = setTimeout(finish, 2500);
+                            audio.oncanplaythrough = finish;
+                            audio.oncanplay = finish;
+                            audio.onloadeddata = finish;
+                            audio.onerror = finish;
+                            if (!existing) {
+                                audio.src = sound;
+                                audio.load();
+                            }
+                        });
+                    }));
+                }
+            } catch (error) {
+                if (error && error.message === 'WORKSHOP_CANCELLED') throw error;
+                photoboothTools.console.log('Workshop audio preload skipped: ' + (error?.message || error));
+            } finally {
+                audioPromise = null;
             }
             check(id);
-            await Promise.all(Array.from({ length: 10 }, async (_, index) => {
-                const count = index + 1;
-                const sound = photoboothTools.getSound(`counter-${count}`);
-                if (!sound) throw new Error('倒数语音缺失，请检查声音设置后重试。');
-                if (countdownSounds.get(count)?.readyState >= 3) return;
-                const audio = new Audio();
-                audio.preload = 'auto';
-                countdownSounds.set(count, audio);
-                await new Promise((resolve, reject) => {
-                    const finish = error => {
-                        clearTimeout(timer);
-                        audio.oncanplaythrough = audio.onerror = null;
-                        if (error) reject(new Error('倒数语音加载失败，请重试。'));
-                        else resolve();
-                    };
-                    const timer = setTimeout(() => finish(true), 15000);
-                    audio.oncanplaythrough = () => finish(false);
-                    audio.onerror = () => finish(true);
-                    audio.src = sound;
-                    audio.load();
-                });
-            }));
-        }
-        check(id);
-        audioReady = true;
-        syncCaptureButton();
+            audioReady = true;
+            syncCaptureButton();
+        })();
+        return audioPromise;
     }
 
     function playCountdown(count) {
         if (!config.sound.enabled || !config.sound.countdown_enabled) return;
         stopCountdownAudio();
-        const audio = countdownSounds.get(count);
+        let audio = countdownSounds.get(count);
+        if (!audio && photoboothTools.sounds) {
+            const sound = photoboothTools.getSound(`counter-${count}`);
+            if (sound) {
+                audio = new Audio(sound);
+                countdownSounds.set(count, audio);
+            }
+        }
         if (audio) audio.play().catch(error => photoboothTools.console.log('Countdown audio: ' + error.message));
     }
 
     function syncCaptureButton() {
-        el('btnStudioDoneCapture').disabled = running || !cameraReady || !audioReady;
-        el('btnStudioDoneCapture').querySelector('.wb-capture-text').textContent = running ? '正在连续拍摄…' : `完成 · 开始 ${layout.cells.length} 连拍`;
+        const doneBtn = el('btnStudioDoneCapture');
+        if (doneBtn) {
+            doneBtn.disabled = running || !cameraReady;
+            doneBtn.querySelector('.wb-capture-text').textContent = running ? '正在连续拍摄…' : `完成 · 开始 ${layout.cells.length} 连拍`;
+        }
+        const directShoot = el('workshopDirectShoot');
+        if (directShoot) {
+            directShoot.disabled = running || !cameraReady;
+            directShoot.innerHTML = running
+                ? '<i class="fa fa-spinner fa-spin"></i> 正在拍摄…'
+                : cameraReady
+                    ? '<i class="fa fa-camera"></i> 开始拍摄'
+                    : '<i class="fa fa-spinner fa-spin"></i> 正在准备摄像头…';
+        }
         // Freeze settings throughout a series; retry retains the selected look.
         const hasStarted = running || photos.length > 0;
         el('studioWorkbench').querySelector('.workbench-body').inert = hasStarted;
@@ -251,8 +288,18 @@
         $(previewContainer).show();
         const preferred = await photoboothPreview.resolveTargetDeviceId();
         check(id);
-        const constraints = preferred ? { deviceId: { exact: preferred } } : { facingMode: config.preview.camera_mode || 'user' };
-        const incoming = await navigator.mediaDevices.getUserMedia({ audio: false, video: constraints });
+        let incoming;
+        const primaryConstraints = preferred ? { deviceId: { exact: preferred } } : { facingMode: config.preview.camera_mode || 'user' };
+        try {
+            incoming = await navigator.mediaDevices.getUserMedia({ audio: false, video: primaryConstraints });
+        } catch (err) {
+            if (preferred && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
+                incoming = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: config.preview.camera_mode || 'user' } })
+                    .catch(() => navigator.mediaDevices.getUserMedia({ audio: false, video: true }));
+            } else {
+                throw err;
+            }
+        }
         if (!active || id !== generation) {
             incoming.getTracks().forEach(track => track.stop());
             return;
@@ -314,8 +361,10 @@
         el('workshopNoticeText').textContent = '先调整美颜、滤镜和背景，再点击右下角开始连拍。默认每张都会语音倒数 3、2、1，拍完一张后自动开始下一张。';
         syncCaptureButton();
         notice.showModal();
+        const selectedCnt = Math.max(1, Math.min(10, parseInt(el('studioCountdownSelect')?.value, 10) || 3));
+        prepareAudio(id, selectedCnt).catch(() => {});
         try {
-            await Promise.all([prepareCamera(id), prepareAudio(id)]);
+            await prepareCamera(id);
         } catch (error) {
             if (id === generation) fail(error, enterCapture);
         }
@@ -328,18 +377,29 @@
             }).done(response => {
                 if (!response || response.error) reject(new Error(response?.error || '服务返回了无效结果，请重试。'));
                 else resolve(response);
-            }).fail((xhr, state) => reject(new Error(xhr.responseJSON?.error || (state === 'abort' ? 'WORKSHOP_CANCELLED' : '连接失败，已拍照片保留，请重试。'))));
+            }).fail((xhr, state) => reject(new Error(xhr.responseJSON?.error || (state === 'abort' ? 'WORKSHOP_CANCELLED' : '连接失败，已拍照片保留，请重试。'))))
+              .always(() => { request = null; });
         });
+    }
+
+    function pauseFaceTracker(paused) {
+        if (!window.faceBeautyTracker) return;
+        if (paused && typeof window.faceBeautyTracker.pause === 'function') window.faceBeautyTracker.pause();
+        else if (!paused && typeof window.faceBeautyTracker.resume === 'function') window.faceBeautyTracker.resume();
     }
 
     async function shoot(id) {
         check(id);
         if (commandCapture()) {
-            return post('capture.php', { style: 'photo' }).then(response => {
+            pauseFaceTracker(true);
+            try {
+                const response = await post('capture.php', { style: 'photo' });
                 check(id);
                 if (!response.capture_token || !response.file) throw new Error('未取得本次照片，请重试。');
                 return { token: response.capture_token, url: `${environment.publicFolders.tmp}/${encodeURIComponent(response.file)}` };
-            });
+            } finally {
+                pauseFaceTracker(false);
+            }
         }
         if (!cameraReady || !cameraStream?.active || previewVideo.readyState < 2 || !previewVideo.videoWidth) {
             throw new Error('摄像头已断开，请重新连接后继续拍摄。');
@@ -351,20 +411,37 @@
         const ctx = canvas.getContext('2d');
         // CSS preview filters are not included by drawImage; bake the same
         // filter into each photo. Compensate for capture.php's configured flip.
-        ctx.filter = getComputedStyle(source).filter || 'none';
+        const rawCssFilter = getComputedStyle(source).filter || 'none';
+        const hasSvgFlt = /#pb-flt-/.test(rawCssFilter) && window.PhotoboothCatalog && typeof window.PhotoboothCatalog.applyCanvasFilter === 'function';
+        ctx.filter = hasSvgFlt
+            ? (rawCssFilter.replace(/url\([^)]*#pb-flt-[a-z0-9_]+[^)]*\)/gi, '').trim() || 'none')
+            : rawCssFilter;
         const configuredFlip = config.preview.flip || 'off';
         const flipX = previewVideo.classList.contains('flip-horizontal') !== ['flip-horizontal', 'flip-both'].includes(configuredFlip);
         const flipY = previewVideo.classList.contains('flip-vertical') !== ['flip-vertical', 'flip-both'].includes(configuredFlip);
         ctx.translate(flipX ? canvas.width : 0, flipY ? canvas.height : 0);
         ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
         ctx.drawImage(source, 0, 0);
-        const response = await post('capture.php', { style: 'photo', canvasimg: canvas.toDataURL('image/jpeg', 0.96) });
+        ctx.filter = 'none';
+        if (hasSvgFlt) {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            window.PhotoboothCatalog.applyCanvasFilter(ctx, 0, 0, canvas.width, canvas.height, rawCssFilter);
+        }
+        const canvasImg = canvas.toDataURL('image/jpeg', 0.96);
+        pauseFaceTracker(true);
+        let response;
+        try {
+            response = await post('capture.php', { style: 'photo', canvasimg: canvasImg });
+        } finally {
+            if (photos.length + 1 < layout.cells.length) pauseFaceTracker(false);
+        }
         check(id);
         if (!response.capture_token || !response.file) throw new Error('未取得本次照片，请重试。');
         return { token: response.capture_token, url: `${environment.publicFolders.tmp}/${encodeURIComponent(response.file)}` };
     }
 
     async function save(id) {
+        pauseFaceTracker(true);
         status('全部拍好了，正在拼成一张完整照片…');
         el('workshopShotTitle').textContent = '正在生成成片';
         let response;
@@ -396,12 +473,13 @@
         }
         running = true;
         syncCaptureButton();
+        status('正在准备拍摄，请稍候…');
         photoBooth.stopStudioPoseCarousel();
         const id = generation;
         if (notice.open) notice.close();
         el('workshopRetry').hidden = true;
         try {
-            if (!audioReady) await prepareAudio(id);
+            if (!audioReady) await prepareAudio(id, countdownSeconds);
             if (photos.length < layout.cells.length && (!cameraReady || !cameraStream?.active)) {
                 stopCamera();
                 await prepareCamera(id);
@@ -473,7 +551,8 @@
         if (home) {
             resultLayout = null;
             photoBooth.init();
-            el('btnWorkshopStart').focus();
+            const btnWorkshop = document.getElementById('btnWorkshopStart');
+            if (btnWorkshop) btnWorkshop.focus();
         }
     }
 
@@ -495,18 +574,28 @@
         button.addEventListener('click', () => select(item.id));
         el('workshopLayouts').append(button);
     });
-    el('cardModeWorkshop').addEventListener('click', open);
     const btnWorkshop = document.getElementById('btnWorkshopStart');
-    if (btnWorkshop) btnWorkshop.addEventListener('click', (e) => { e.stopPropagation(); open(); });
-    el('cardModeWorkshop').addEventListener('keydown', event => {
-        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
-            event.preventDefault();
+    if (btnWorkshop) {
+        btnWorkshop.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
             open();
-        }
-    });
+        });
+    }
+    const cardWorkshop = document.getElementById('cardModeWorkshop');
+    if (cardWorkshop) {
+        cardWorkshop.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            open();
+        });
+    }
     el('workshopChoose').addEventListener('click', enterCapture);
     const directShoot = document.getElementById('workshopDirectShoot');
-    if (directShoot) directShoot.addEventListener('click', () => { notice.close(); run(); });
+    if (directShoot) directShoot.addEventListener('click', () => {
+        if (!cameraReady || running) return;
+        notice.close();
+        run();
+    });
     el('workshopStart').addEventListener('click', () => { notice.close(); el('studioSmoothSlider').focus(); });
     el('workshopChangeLayout').addEventListener('click', back);
     el('workshopRetry').addEventListener('click', () => { if (!running && retryAction) retryAction(); });

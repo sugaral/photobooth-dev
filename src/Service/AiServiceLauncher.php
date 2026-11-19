@@ -76,12 +76,28 @@ class AiServiceLauncher
         return PHP_OS_FAMILY === 'Windows' ? strtolower($path) : $path;
     }
 
+    private function aiPort(): int
+    {
+        $envPort = getenv('PHOTOBOOTH_AI_PORT');
+        if (is_string($envPort) && ctype_digit(trim($envPort))) {
+            return (int)trim($envPort);
+        }
+        $portFile = $this->root . '/var/run/ai-port.txt';
+        if (is_file($portFile)) {
+            $raw = trim((string)@file_get_contents($portFile));
+            if (ctype_digit($raw) && (int)$raw > 0) {
+                return (int)$raw;
+            }
+        }
+        return 8001;
+    }
+
     protected function probe(): ?array
     {
         if (!function_exists('curl_init')) {
             throw new \RuntimeException('PHP 缺少 cURL 扩展，无法连接 AI 服务');
         }
-        $handle = curl_init('http://127.0.0.1:8001/ready');
+        $handle = curl_init('http://127.0.0.1:' . $this->aiPort() . '/ready');
         curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 400,
             CURLOPT_CONNECTTIMEOUT_MS => 200, CURLOPT_PROXY => '', CURLOPT_NOSIGNAL => 1]);
         $response = curl_exec($handle);
@@ -93,7 +109,7 @@ class AiServiceLauncher
 
     protected function portInUse(): bool
     {
-        $socket = @fsockopen('127.0.0.1', 8001, $errno, $error, 0.1);
+        $socket = @fsockopen('127.0.0.1', $this->aiPort(), $errno, $error, 0.1);
         if (!$socket) return false;
         fclose($socket);
         return true;
@@ -119,13 +135,14 @@ class AiServiceLauncher
             // EncodedCommand avoids cmd/PowerShell nested quote and Unicode corruption.
             $quote = static fn(string $value): string => "'" . str_replace("'", "''", $value) . "'";
             $command = '$ErrorActionPreference = \'Stop\'; $ProgressPreference = \'SilentlyContinue\'; Start-Process -FilePath ' . $quote($python)
-                . ' -ArgumentList @(\'-X\', \'utf8\', ' . $quote('"' . $script . '"') . ')'
+                . ' -ArgumentList @(\'-X\', \'utf8\', ' . $quote('"' . $script . '"') . ', \'--port\', ' . $quote((string)$this->aiPort()) . ')'
                 . ' -WorkingDirectory ' . $quote($this->root) . ' -WindowStyle Hidden'
                 . ' -RedirectStandardOutput ' . $quote($stdout) . ' -RedirectStandardError ' . $quote($stderr);
             $encoded = base64_encode(mb_convert_encoding($command, 'UTF-16LE', 'UTF-8'));
             $command = ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded];
         } else {
             $command = 'nohup ' . escapeshellarg($python) . ' -X utf8 ' . escapeshellarg($script)
+                . ' --port ' . $this->aiPort()
                 . ' > ' . escapeshellarg($stdout) . ' 2> ' . escapeshellarg($stderr) . ' < /dev/null &';
         }
         // No PHP pipes: the detached worker can inherit pipe handles and keep exec() blocked.

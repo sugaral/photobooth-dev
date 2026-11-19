@@ -59,8 +59,12 @@ $outputThumb = $thumbsDir . DIRECTORY_SEPARATOR . $outputFilename;
 // Release the PHP session lock before waiting on the inference queue.
 session_write_close();
 
+$gpuMode = strtolower(trim((string)($config['rembg']['gpu_mode'] ?? 'auto')));
+$isCpuMode = ($gpuMode === 'cpu');
+$swapTimeoutMs = $isCpuMode ? 150000 : 120000;
+
 // Startup has its own bounded wait; never race dependency imports or reuse another project.
-@set_time_limit(60);
+@set_time_limit(180);
 try {
     (new AiServiceLauncher())->ensureReady();
 } catch (\RuntimeException $error) {
@@ -71,7 +75,8 @@ try {
 
 $fidelity = 0.90; // Restoration strength; CodeFormer high-fidelity
 $faceMode = in_array(($_POST['mode'] ?? 'neural'), ['neural', 'full_face', 'fast', 'preserve_identity'], true) ? (string)($_POST['mode'] ?? 'neural') : 'neural';
-$serviceUrl = 'http://127.0.0.1:8001/faceswap';
+$aiBaseUrl = function_exists('photoboothAiServiceBaseUrl') ? photoboothAiServiceBaseUrl($config ?? null) : 'http://127.0.0.1:8001';
+$serviceUrl = $aiBaseUrl . '/faceswap';
 $postData = json_encode([
     'source' => $swapSource,
     'target' => $templatePath,
@@ -82,6 +87,7 @@ $postData = json_encode([
 
 $resultJson = null;
 $returnCode = -1;
+$lastCurlErr = 0;
 
 if (function_exists('curl_init')) {
     $ch = curl_init($serviceUrl);
@@ -90,12 +96,13 @@ if (function_exists('curl_init')) {
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $postData);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json; charset=utf-8']);
-        curl_setopt($ch, CURLOPT_TIMEOUT_MS, 30000);
+        curl_setopt($ch, CURLOPT_TIMEOUT_MS, $swapTimeoutMs);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, 2000);
         curl_setopt($ch, CURLOPT_NOSIGNAL, 1);
         curl_setopt($ch, CURLOPT_PROXY, '');
         $response = curl_exec($ch);
         $curlErr = curl_errno($ch);
+        $lastCurlErr = $curlErr;
         curl_close($ch);
         if (!$curlErr && $response) {
             $parsed = json_decode($response, true);
@@ -112,7 +119,15 @@ if (function_exists('curl_init')) {
 // A timed-out request may still be running: never launch a second CLI inference.
 if ($returnCode !== 0 || !is_file($outputPath) || !@getimagesize($outputPath)) {
     http_response_code(200);
-    $errorMsg = isset($resultJson['error']) ? $resultJson['error'] : 'AI 服务未就绪或处理超时，本次未生成成片，请检查服务状态后重试';
+    if (isset($resultJson['error'])) {
+        $errorMsg = $resultJson['error'];
+    } elseif ($lastCurlErr === 28) {
+        $errorMsg = $isCpuMode
+            ? 'AI 换脸在 CPU 模式下处理超时，请稍后重试（可在设置中增加 CPU 核心数）'
+            : 'AI 换脸处理超时，请检查服务负载后重试';
+    } else {
+        $errorMsg = 'AI 服务未就绪或处理超时，本次未生成成片，请检查服务状态后重试';
+    }
     echo json_encode([
         'success' => false,
         'error' => $errorMsg,
@@ -143,7 +158,7 @@ if ($smooth > 0 || $white > 0 || $rosy > 0 || $clarity > 0 || $eye > 0 || $slim 
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
     if (function_exists('curl_init')) {
-        $bCh = curl_init('http://127.0.0.1:8001/beauty');
+        $bCh = curl_init($aiBaseUrl . '/beauty');
         if ($bCh) {
             curl_setopt_array($bCh, [
                 CURLOPT_RETURNTRANSFER => true,

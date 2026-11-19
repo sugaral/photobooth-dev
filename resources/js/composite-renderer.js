@@ -51,11 +51,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _render() {
     _render = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(state, context) {
-      var signal, check, images, layerImages, base, width, height, canvas, ctx, frameId, match, geom, frame, _iterator, _step, _step$value, index, layer, h, w, fontSize, bw, bh, radius, _t;
+      var ctxOpts, signal, check, images, layerImages, base, width, height, canvas, ctx, rawFilterCss, hasSvgMatrix, cssNonUrl, frameId, match, geom, frame, _iterator, _step, _step$value, index, layer, h, w, fontSize, bw, bh, radius, _t;
       return _regenerator().w(function (_context) {
         while (1) switch (_context.p = _context.n) {
           case 0:
-            signal = context.signal, check = context.check;
+            ctxOpts = context || {};
+            signal = ctxOpts.signal || (typeof AbortController !== 'undefined' ? new AbortController().signal : {
+              aborted: false,
+              addEventListener: function addEventListener() {},
+              removeEventListener: function removeEventListener() {}
+            });
+            check = typeof ctxOpts.check === 'function' ? ctxOpts.check : function () {};
             _context.n = 1;
             return Promise.all([loadImage(state.baseUrl, signal), state.frameUrl ? loadImage(state.frameUrl, signal) : null]);
           case 1:
@@ -100,15 +106,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             throw new Error('浏览器无法初始化绘图引擎');
           case 7:
-            if (!(state.filterCss !== 'none' && !('filter' in ctx))) {
+            if (!(state.filterCss !== 'none' && !('filter' in ctx) && !(root.PhotoboothCatalog && root.PhotoboothCatalog.applyCanvasFilter))) {
               _context.n = 8;
               break;
             }
             throw new Error('当前浏览器不支持所选滤镜导出');
           case 8:
-            ctx.filter = state.filterCss.replace(/([\d.]+)px/g, function (match, value) {
+            rawFilterCss = state.filterCss || 'none';
+            hasSvgMatrix = Boolean(/#pb-flt-/.test(rawFilterCss) && root.PhotoboothCatalog && typeof root.PhotoboothCatalog.applyCanvasFilter === 'function');
+            cssNonUrl = hasSvgMatrix ? String(rawFilterCss).replace(/url\([^)]*#pb-flt-[a-z0-9_]+[^)]*\)/gi, '').trim() || 'none' : rawFilterCss.replace(/([\d.]+)px/g, function (match, value) {
               return Number(value) * height / state.previewHeight + 'px';
             });
+            ctx.filter = cssNonUrl;
             frameId = state.frame;
             if (!frameId && state.frameUrl && state.frameUrl.includes('frame-')) {
               match = state.frameUrl.match(/frame-\d+/);
@@ -122,6 +131,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             };
             ctx.drawImage(base, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight);
             ctx.filter = 'none';
+            if (hasSvgMatrix) {
+              root.PhotoboothCatalog.applyCanvasFilter(ctx, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight, rawFilterCss);
+            }
             if (images[1]) {
               frame = images[1];
               ctx.drawImage(frame, 0, 0, width, height);

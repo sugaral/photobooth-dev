@@ -24,7 +24,6 @@ use Photobooth\Configuration\Section\IconsConfiguration;
 use Photobooth\Configuration\Section\ScreensaverConfiguration;
 use Photobooth\Configuration\Section\FontsConfiguration;
 use Photobooth\Configuration\Section\KeyingConfiguration;
-use Photobooth\Configuration\Section\LoginConfiguration;
 use Photobooth\Configuration\Section\LogoConfiguration;
 use Photobooth\Configuration\Section\MailConfiguration;
 use Photobooth\Configuration\Section\PhotoSwipeConfiguration;
@@ -83,7 +82,6 @@ class PhotoboothConfiguration implements ConfigurationInterface
                 ->append(CollageConfiguration::getNode())
                 ->append(TextOnCollageConfiguration::getNode())
                 ->append(QualityConfiguration::getNode())
-                ->append(LoginConfiguration::getNode())
                 ->append(FtpConfiguration::getNode())
                 ->append(PhotoSwipeConfiguration::getNode())
                 ->append(VideoConfiguration::getNode())

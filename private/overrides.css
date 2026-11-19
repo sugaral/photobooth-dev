@@ -1820,8 +1820,22 @@ body .stage--result {
 .rembg-template-card.is-loading .rembg-badge {
   display: flex !important;
   background: var(--pg-accent) !important;
-  color: #FFFFFF !important;
-  animation: pgSpin 1s linear infinite !important;
+  color: transparent !important;
+  border-color: rgba(255, 255, 255, 0.85) !important;
+  animation: none !important;
+}
+.rembg-template-card.is-loading .rembg-badge i {
+  display: none !important;
+}
+.rembg-template-card.is-loading .rembg-badge::after {
+  content: "" !important;
+  width: 11px !important;
+  height: 11px !important;
+  border-radius: 50% !important;
+  border: 2px solid rgba(255, 255, 255, 0.32) !important;
+  border-top-color: #FFFFFF !important;
+  box-sizing: border-box !important;
+  animation: pgSpin 0.75s linear infinite !important;
 }
 @keyframes pgSpin {
   from { transform: rotate(0deg); }

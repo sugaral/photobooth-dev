@@ -102,11 +102,6 @@ if (!function_exists('checkCsrfOrFail')) {
     }
 }
 
-// Ensure login attempt tracking structure exists to avoid notices on fresh sessions
-if (!isset($_SESSION['login_attempts']) || !is_array($_SESSION['login_attempts'])) {
-    $_SESSION['login_attempts'] = ['count' => 0, 'window' => time()];
-}
-
 // Basic security headers
 header('X-Frame-Options: SAMEORIGIN');
 header('X-Content-Type-Options: nosniff');
@@ -176,6 +171,50 @@ $GLOBALS[ProcessService::class] = new ProcessService();
 $GLOBALS[RemoteStorageService::class] = new RemoteStorageService();
 
 $config = ConfigurationService::getInstance()->getConfiguration();
+
+if (!function_exists('photoboothAiServiceBaseUrl')) {
+    function photoboothAiServiceBaseUrl(?array $cfg = null): string
+    {
+        $envUrl = getenv('PHOTOBOOTH_AI_URL');
+        if (is_string($envUrl) && trim($envUrl) !== '') {
+            return rtrim(trim($envUrl), '/');
+        }
+        $envPort = getenv('PHOTOBOOTH_AI_PORT');
+        if (is_string($envPort) && ctype_digit(trim($envPort))) {
+            return 'http://127.0.0.1:' . trim($envPort);
+        }
+        $portFile = dirname(__DIR__) . '/var/run/ai-port.txt';
+        if (is_file($portFile)) {
+            $rawPort = trim((string)@file_get_contents($portFile));
+            if (ctype_digit($rawPort) && (int)$rawPort >= 1 && (int)$rawPort <= 65535) {
+                return 'http://127.0.0.1:' . $rawPort;
+            }
+        }
+        $cfgUrl = (string)($cfg['rembg']['service_url'] ?? 'http://127.0.0.1:8001');
+        return rtrim($cfgUrl !== '' ? $cfgUrl : 'http://127.0.0.1:8001', '/');
+    }
+}
+if (!function_exists('photoboothAiServicePort')) {
+    function photoboothAiServicePort(?array $cfg = null): int
+    {
+        $parsed = parse_url(photoboothAiServiceBaseUrl($cfg));
+        return isset($parsed['port']) ? (int)$parsed['port'] : 8001;
+    }
+}
+
+$activeAiUrl = photoboothAiServiceBaseUrl($config);
+if (!isset($config['rembg']) || !is_array($config['rembg'])) {
+    $config['rembg'] = [];
+}
+if (empty($config['rembg']['service_url']) || rtrim((string)$config['rembg']['service_url'], '/') === 'http://127.0.0.1:8001') {
+    $config['rembg']['service_url'] = $activeAiUrl;
+}
+if (!isset($config['beauty']) || !is_array($config['beauty'])) {
+    $config['beauty'] = [];
+}
+if (empty($config['beauty']['service_url']) || rtrim((string)$config['beauty']['service_url'], '/') === 'http://127.0.0.1:8001') {
+    $config['beauty']['service_url'] = $activeAiUrl;
+}
 // Collect errors; only display when dev loglevel > 0
 if ($config['dev']['loglevel'] > 0) {
     error_reporting(E_ALL);

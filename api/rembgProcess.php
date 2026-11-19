@@ -1,6 +1,6 @@
 <?php
 
-@set_time_limit(120);
+@set_time_limit(180);
 require_once __DIR__ . '/../lib/boot.php';
 
 use Photobooth\Service\LanguageService;
@@ -46,9 +46,13 @@ $autoFallback = filter_var(
     FILTER_NULL_ON_FAILURE
 );
 $autoFallback = $autoFallback ?? true;
-$serviceUrl = rtrim((string)($configRembg['service_url'] ?? 'http://127.0.0.1:8001'), '/') . '/process';
+$serviceBaseUrl = rtrim((string)($configRembg['service_url'] ?? (function_exists('photoboothAiServiceBaseUrl') ? photoboothAiServiceBaseUrl($config ?? null) : 'http://127.0.0.1:8001')), '/');
+$serviceParsed = parse_url($serviceBaseUrl);
+$serviceHost = (string)($serviceParsed['host'] ?? '127.0.0.1');
+$servicePort = isset($serviceParsed['port']) ? (int)$serviceParsed['port'] : 8001;
+$serviceUrl = $serviceBaseUrl . '/process';
 $connectTimeoutMs = max(100, (int)($configRembg['connect_timeout_ms'] ?? 3000));
-$requestTimeoutMs = max($connectTimeoutMs, (int)($configRembg['request_timeout_ms'] ?? 90000));
+$requestTimeoutMs = max($connectTimeoutMs, (int)($configRembg['request_timeout_ms'] ?? 150000));
 $cmd = null;
 $stderr = '';
 $fallbackUsed = false;
@@ -135,7 +139,29 @@ $personScale = isset($_POST['person_scale']) ? max(0.1, min(5.0, (float)$_POST['
 $personOffsetX = isset($_POST['person_offset_x']) ? (float)$_POST['person_offset_x'] : 0.0;
 $personOffsetY = isset($_POST['person_offset_y']) ? (float)$_POST['person_offset_y'] : 0.0;
 
-$serviceUrl = rtrim((string)($configRembg['service_url'] ?? 'http://127.0.0.1:8001'), '/') . '/process';
+$allowedRelightModels = ['dpr_lightweight', 'lbm_relighting', 'ic_light'];
+$configRelightModel = strtolower(trim((string)($configRembg['relight_model'] ?? 'dpr_lightweight')));
+if (!in_array($configRelightModel, $allowedRelightModels, true)) {
+    $configRelightModel = 'dpr_lightweight';
+}
+$requestedRelightModel = isset($_POST['relight_model']) ? strtolower(trim((string)$_POST['relight_model'])) : $configRelightModel;
+if (!in_array($requestedRelightModel, $allowedRelightModels, true)) {
+    $requestedRelightModel = $configRelightModel;
+}
+$relightEnabled = filter_var($_POST['relight'] ?? false, FILTER_VALIDATE_BOOLEAN);
+if ($template === '' || $template === 'transparent') {
+    $relightEnabled = false;
+}
+if ($relightEnabled && $requestedRelightModel !== 'dpr_lightweight') {
+    @set_time_limit(300);
+    $requestTimeoutMs = max($requestTimeoutMs, 260000);
+}
+
+$serviceBaseUrl = rtrim((string)($configRembg['service_url'] ?? (function_exists('photoboothAiServiceBaseUrl') ? photoboothAiServiceBaseUrl($config ?? null) : 'http://127.0.0.1:8001')), '/');
+$serviceParsed = parse_url($serviceBaseUrl);
+$serviceHost = (string)($serviceParsed['host'] ?? '127.0.0.1');
+$servicePort = isset($serviceParsed['port']) ? (int)$serviceParsed['port'] : 8001;
+$serviceUrl = $serviceBaseUrl . '/process';
 $postData = json_encode([
     'input' => $inputPath,
     'output' => $outputPath,
@@ -148,10 +174,18 @@ $postData = json_encode([
     'person_scale' => $personScale,
     'person_offset_x' => $personOffsetX,
     'person_offset_y' => $personOffsetY,
+    'relight' => $relightEnabled,
+    'relight_model' => $requestedRelightModel,
 ], JSON_UNESCAPED_SLASHES);
+
+if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 $resultJson = null;
 $returnCode = 1;
+$daemonListening = false;
+$serviceError = null;
 
 // 1. Try ultra-fast resident GPU microservice first (30ms - 80ms)
 if (function_exists('curl_init')) {
@@ -161,42 +195,53 @@ if (function_exists('curl_init')) {
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $postData);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-         curl_setopt($ch, CURLOPT_TIMEOUT_MS, $requestTimeoutMs);
-         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, $connectTimeoutMs);
+        curl_setopt($ch, CURLOPT_TIMEOUT_MS, $requestTimeoutMs);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, $connectTimeoutMs);
         curl_setopt($ch, CURLOPT_NOSIGNAL, 1);
         $response = curl_exec($ch);
         $curlErr = curl_errno($ch);
         curl_close($ch);
         if (!$curlErr && $response) {
+            $daemonListening = true;
             $parsed = json_decode($response, true);
             if ($parsed && !empty($parsed['success'])) {
                 $resultJson = $parsed;
                 $returnCode = 0;
+            } elseif ($parsed && !empty($parsed['error'])) {
+                $serviceError = (string)$parsed['error'];
+            }
+        } elseif ($curlErr === 28 /* CURLE_OPERATION_TIMEDOUT */) {
+            $fpCheck = @fsockopen($serviceHost, $servicePort, $errno, $errstr, 0.2);
+            if ($fpCheck) {
+                fclose($fpCheck);
+                $daemonListening = true;
+                $serviceError = 'AI 抠图服务繁忙或超时，请稍后重试';
             }
         }
     }
 }
 
-// 2. Fallback to resident GPU service auto-startup or CLI runner
-if ($returnCode !== 0) {
+// 2. Fallback to resident GPU service auto-startup (never spawn concurrent GPU CLI if daemon is already listening)
+if ($returnCode !== 0 && !$daemonListening) {
     $daemonScript = realpath(__DIR__ . '/../bin/rembg_service.py');
     if ($daemonScript) {
-        $fp = @fsockopen('127.0.0.1', 8001, $errno, $errstr, 0.1);
+        $fp = @fsockopen($serviceHost, $servicePort, $errno, $errstr, 0.15);
         if ($fp) {
             fclose($fp);
+            $daemonListening = true;
         } else {
             // Awaken resident daemon
             if (strncasecmp(PHP_OS, 'WIN', 3) === 0) {
-                $psCmd = sprintf('powershell -NoProfile -NonInteractive -Command "Start-Process \'%s\' -ArgumentList \'%s\' -WindowStyle Hidden"', addslashes($pythonExecutable), addslashes($daemonScript));
+                $psCmd = sprintf('powershell -NoProfile -NonInteractive -Command "Start-Process \'%s\' -ArgumentList \'%s\',\'--port\',\'%d\' -WindowStyle Hidden"', addslashes($pythonExecutable), addslashes($daemonScript), $servicePort);
                 @pclose(@popen('start "" /min ' . $psCmd, 'r'));
             } else {
-                @exec(escapeshellarg($pythonExecutable) . ' ' . escapeshellarg($daemonScript) . ' > /dev/null 2>&1 &');
+                @exec(escapeshellarg($pythonExecutable) . ' ' . escapeshellarg($daemonScript) . ' --port ' . $servicePort . ' > /dev/null 2>&1 &');
             }
 
             // Wait up to 3.5s for resident service to become ready, avoiding dual GPU session thrashing
             for ($attempt = 0; $attempt < 7; $attempt++) {
                 usleep(500000);
-                $chReady = curl_init('http://127.0.0.1:8001/ready');
+                $chReady = curl_init($serviceBaseUrl . '/ready');
                 if ($chReady) {
                     curl_setopt($chReady, CURLOPT_RETURNTRANSFER, true);
                     curl_setopt($chReady, CURLOPT_TIMEOUT_MS, 500);
@@ -205,6 +250,7 @@ if ($returnCode !== 0) {
                     $readyErr = curl_errno($chReady);
                     curl_close($chReady);
                     if (!$readyErr && $readyResp) {
+                        $daemonListening = true;
                         // Resident service is up! Send request directly to resident daemon
                         $chProc = curl_init($serviceUrl);
                         if ($chProc) {
@@ -224,9 +270,14 @@ if ($returnCode !== 0) {
                                     $resultJson = $parsed;
                                     $returnCode = 0;
                                     break;
+                                } elseif ($parsed && !empty($parsed['error'])) {
+                                    $serviceError = (string)$parsed['error'];
                                 }
+                            } elseif ($curlErr === 28) {
+                                $serviceError = 'AI 抠图服务繁忙或超时，请稍后重试';
                             }
                         }
+                        break;
                     }
                 }
             }
@@ -234,8 +285,9 @@ if ($returnCode !== 0) {
     }
 }
 
-// 3. Fallback to CLI GPU runner only if daemon cannot be reached
-if ($returnCode !== 0) {
+// 3. Fallback to CLI runner ONLY when resident daemon is genuinely unreachable;
+// if 8001 is already listening, launching another GPU Python process causes VRAM exhaustion & timeouts.
+if ($returnCode !== 0 && !$daemonListening) {
     $fallbackUsed = $requestedEngine !== 'birefnet';
     $fallbackReason = $fallbackUsed ? 'matting_service_unavailable' : null;
 
@@ -266,8 +318,9 @@ if ($returnCode !== 0) {
         $cmd .= ' --template ' . escapeshellarg($templatePath);
     }
     $cmd .= sprintf(
-        ' --scale %F --offset-x %F --offset-y %F --person-scale %F --person-offset-x %F --person-offset-y %F',
-        $templateScale, $offsetX, $offsetY, $personScale, $personOffsetX, $personOffsetY
+        ' --scale %F --offset-x %F --offset-y %F --person-scale %F --person-offset-x %F --person-offset-y %F%s',
+        $templateScale, $offsetX, $offsetY, $personScale, $personOffsetX, $personOffsetY,
+        $relightEnabled ? (' --relight --relight-model ' . escapeshellarg($requestedRelightModel)) : ''
     );
 
     $descriptors = [
@@ -337,6 +390,9 @@ if ($returnCode === 0 && $resultJson && !empty($resultJson['success']) && is_fil
     if (isset($resultJson['time_ms']) && is_numeric($resultJson['time_ms'])) {
         $metadata['time_ms'] = (float)$resultJson['time_ms'];
     }
+    if (!empty($resultJson['relight']) && is_array($resultJson['relight'])) {
+        $metadata['relight'] = $resultJson['relight'];
+    }
 
     echo json_encode([
         'success' => true,
@@ -345,9 +401,10 @@ if ($returnCode === 0 && $resultJson && !empty($resultJson['success']) && is_fil
         'url' => ($action === 'apply' ? 'data/images/' : 'data/tmp/') . $outFilename,
         'original' => $filename,
         'matting' => $metadata,
+        'relight' => $resultJson['relight'] ?? null,
     ], JSON_UNESCAPED_SLASHES);
 } else {
-    $errorMsg = ($resultJson && isset($resultJson['error'])) ? (string)$resultJson['error'] : ($stderr ?: 'Processing failed');
+    $errorMsg = ($resultJson && isset($resultJson['error'])) ? (string)$resultJson['error'] : ($serviceError ?: ($stderr ?: 'Processing failed'));
     $errorResponse = ['error' => $errorMsg, 'requested_engine' => $requestedEngine];
     if ($autoFallback) {
         $errorResponse['auto_fallback'] = true;

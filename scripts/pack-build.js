@@ -55,7 +55,6 @@ function createArchive(fileName, archive) {
     archive.directory('docs');
     archive.directory('gallery');
     archive.directory('lib');
-    archive.directory('login');
     archive.directory('manual');
     archive.directory('resources');
     archive.directory('slideshow');

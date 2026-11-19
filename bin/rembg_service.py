@@ -1,15 +1,53 @@
+import errno
+import os
 import socket
 import sys
+
+
+def _resolve_service_port():
+    for i, arg in enumerate(sys.argv[1:], start=1):
+        if arg == "--port" and i + 1 < len(sys.argv):
+            try:
+                p = int(sys.argv[i + 1])
+                if 1 <= p <= 65535:
+                    return p
+            except Exception:
+                pass
+        elif arg.startswith("--port="):
+            try:
+                p = int(arg.split("=", 1)[1])
+                if 1 <= p <= 65535:
+                    return p
+            except Exception:
+                pass
+    env_port = os.environ.get("PHOTOBOOTH_AI_PORT", "").strip()
+    if env_port:
+        try:
+            p = int(env_port)
+            if 1 <= p <= 65535:
+                return p
+        except Exception:
+            pass
+    return 8001
+
+
+SERVICE_PORT = _resolve_service_port()
 
 if __name__ == '__main__':
     # Immediate port probe: prevent duplicate processes from launching heavy AI models
     _probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         _probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 0)
-        _probe.bind(("127.0.0.1", 8001))
+        _probe.bind(("127.0.0.1", SERVICE_PORT))
         _probe.close()
-    except OSError:
-        print("[MattingService] Port 8001 is already in use by another running instance. Exiting immediately.")
+    except PermissionError as exc:
+        print(f"[MattingService] Port {SERVICE_PORT} is blocked by OS/WinNAT reserved port range ({exc}).", file=sys.stderr)
+        sys.exit(1)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 10013 or exc.errno == errno.EACCES:
+            print(f"[MattingService] Port {SERVICE_PORT} is blocked by OS/WinNAT reserved port range ({exc}).", file=sys.stderr)
+            sys.exit(1)
+        print(f"[MattingService] Port {SERVICE_PORT} is already in use by another running instance. Exiting immediately.")
         sys.exit(0)
     except Exception:
         try:
@@ -41,6 +79,7 @@ os.environ["OMP_WAIT_POLICY"] = "PASSIVE"
 os.environ["KMP_BLOCKTIME"] = "0"
 
 import json
+import gc
 import threading
 import time
 import base64
@@ -67,7 +106,7 @@ except ImportError:
         FaceSwapEngine = None
 
 HOST = "127.0.0.1"
-PORT = 8001
+PORT = SERVICE_PORT
 MANAGER = MattingEngineManager(
     default_engine=DEFAULT_ENGINE,
     prefer_cpu=None,
@@ -78,19 +117,24 @@ BEAUTY_ENGINE = None
 BEAUTY_LOCK = threading.Lock()
 FACESWAP_ENGINE = None
 FACESWAP_LOCK = threading.Lock()
+GPU_LOCK = threading.Lock()
+CURRENT_RELIGHT_MODEL = "dpr_lightweight"
 
 
 class RembgHandler(BaseHTTPRequestHandler):
     def _json(self, payload, status=200):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -128,6 +172,7 @@ class RembgHandler(BaseHTTPRequestHandler):
             with MANAGER_LOCK:
                 dev_status = MANAGER.get_device_status()
                 dev_status["max_threads"] = os.cpu_count() or 4
+                dev_status["relight_model"] = CURRENT_RELIGHT_MODEL
                 self._json({
                     "status": "ok",
                     "success": True,
@@ -137,14 +182,14 @@ class RembgHandler(BaseHTTPRequestHandler):
             self._json({"error": "Not Found"}, 404)
 
     def do_POST(self):
-        global BEAUTY_ENGINE, FACESWAP_ENGINE
+        global BEAUTY_ENGINE, FACESWAP_ENGINE, CURRENT_RELIGHT_MODEL
         if self.path in ("/device", "/threads", "/cpu"):
             try:
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
-                # Match the swap path's lock order; device changes wait for any
-                # running swap before replacing its sessions.
-                with FACESWAP_LOCK, MANAGER_LOCK:
+                relight_changed_only = False
+                # Match lock order GPU_LOCK -> FACESWAP_LOCK -> MANAGER_LOCK everywhere.
+                with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
                     if "device" in data or "prefer_cpu" in data or "gpu_mode" in data:
                         dev = str(data.get("device") or data.get("gpu_mode") or "").lower().strip()
                         if dev == "gpu": dev = "auto"
@@ -157,17 +202,40 @@ class RembgHandler(BaseHTTPRequestHandler):
                     if "threads" in data:
                         threads = int(data.get("threads", 4))
                         threads = max(1, min(32, threads))
+                        if MANAGER.threads != threads and MANAGER.device_mode == "cpu":
+                            FACESWAP_ENGINE = None
                         MANAGER.set_threads(threads)
+                    if "relight_model" in data and data.get("relight_model"):
+                        next_relight = str(data.get("relight_model")).strip().lower()
+                        if next_relight in ("dpr_lightweight", "lbm_relighting", "ic_light"):
+                            if next_relight != CURRENT_RELIGHT_MODEL:
+                                try:
+                                    try:
+                                        from relight_core import release_heavy_relighters
+                                    except ImportError:
+                                        from bin.relight_core import release_heavy_relighters
+                                    if release_heavy_relighters():
+                                        print(f"[MattingService] Released cached heavy relighter for switch -> {next_relight}")
+                                except Exception:
+                                    pass
+                                CURRENT_RELIGHT_MODEL = next_relight
+                            relight_changed_only = ("device" not in data and "prefer_cpu" not in data and "gpu_mode" not in data and "threads" not in data)
                     status = MANAGER.get_device_status()
-                def _bg_warmup():
-                    with MANAGER_LOCK:
-                        try:
-                            MANAGER.warmup()
-                        except Exception:
-                            pass
-                threading.Thread(target=_bg_warmup, daemon=True).start()
+                    status["relight_model"] = CURRENT_RELIGHT_MODEL
+                if not relight_changed_only and status.get("device_mode") != "cpu":
+                    def _bg_warmup():
+                        with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
+                            if FACESWAP_ENGINE is not None:
+                                return
+                            try:
+                                MANAGER.warmup()
+                            except Exception:
+                                pass
+                    threading.Thread(target=_bg_warmup, daemon=True).start()
 
-                if not status.get("session_initialized"):
+                if relight_changed_only:
+                    msg = f"光影重建模型已切换为 {CURRENT_RELIGHT_MODEL}"
+                elif not status.get("session_initialized"):
                     msg = f"AI 抠图已配置为 {status.get('device_mode')}，模型将在首次使用时加载"
                 elif status.get("is_gpu_active"):
                     msg = "AI 抠图设备设置已应用"
@@ -181,6 +249,36 @@ class RembgHandler(BaseHTTPRequestHandler):
                 })
             except Exception as exc:
                 self._json({"success": False, "error": str(exc)}, 500)
+            return
+
+        if self.path == "/glasses":
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                img_data = data.get("input") or data.get("image") or data.get("data")
+                if not img_data:
+                    self._json({"success": False, "has_glasses": False, "error": "Missing image/input"}, 400)
+                    return
+
+                img = None
+                if isinstance(img_data, str) and os.path.isfile(img_data):
+                    img = cv_read_image(img_data)
+                elif isinstance(img_data, str) and (img_data.startswith("data:") or len(img_data) > 500):
+                    raw_b64 = img_data.split(",", 1)[1] if "," in img_data else img_data
+                    nparr = np.frombuffer(base64.b64decode(raw_b64), np.uint8)
+                    img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+                if img is None:
+                    self._json({"success": False, "has_glasses": False, "error": "Failed to read image"}, 400)
+                    return
+
+                with BEAUTY_LOCK:
+                    if BEAUTY_ENGINE is None:
+                        BEAUTY_ENGINE = BeautyEngine()
+                    result = BEAUTY_ENGINE.detect_glasses(img)
+                self._json(result, 200 if result.get("success") else 500)
+            except Exception as exc:
+                self._json({"success": False, "has_glasses": False, "error": str(exc)}, 500)
             return
 
         if self.path == "/beauty":
@@ -211,13 +309,18 @@ class RembgHandler(BaseHTTPRequestHandler):
             try:
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
-                with FACESWAP_LOCK:
+                with GPU_LOCK, FACESWAP_LOCK:
+                    with MANAGER_LOCK:
+                        # Release resident matting GPU sessions (~4.5-5.5 GiB) before running FaceSwap
+                        # so 8 GB GPUs do not spill into WDDM shared memory or OOM.
+                        if MANAGER.release_gpu_sessions():
+                            print("[MattingService] Released inactive matting GPU sessions for FaceSwap.")
+                        device_status = MANAGER.get_device_status()
+                        device_mode = device_status.get("device_mode") or device_status.get("device") or "auto"
+                        prefer_cpu = (device_mode == "cpu")
+                        configured_threads = int(device_status.get("threads") or 8)
                     if FACESWAP_ENGINE is None and FaceSwapEngine is not None:
-                        with MANAGER_LOCK:
-                            device_status = MANAGER.get_device_status()
-                            device_mode = device_status.get("device_mode") or device_status.get("device") or "auto"
-                            prefer_cpu = (device_mode == "cpu")
-                        FACESWAP_ENGINE = FaceSwapEngine(prefer_cpu=prefer_cpu, device_mode=device_mode)
+                        FACESWAP_ENGINE = FaceSwapEngine(prefer_cpu=prefer_cpu, device_mode=device_mode, threads=configured_threads)
                     
                     if FACESWAP_ENGINE is None:
                         result = {"success": False, "error": "AI 换脸引擎组件未就绪"}
@@ -231,6 +334,7 @@ class RembgHandler(BaseHTTPRequestHandler):
                             fidelity=fidelity,
                             mode=mode
                         )
+                print(f"[MattingService] /faceswap finished (device={device_mode}, success={result.get('success')}, duration={result.get('duration')}s)")
                 self._json(result, 200 if result.get("success") else 500)
             except Exception as exc:
                 self._json({"success": False, "error": str(exc)}, 500)
@@ -368,6 +472,8 @@ class RembgHandler(BaseHTTPRequestHandler):
                             "right": point(397),
                             "chin": point(152),
                         },
+                        "nose": [point(index) for index in [168, 6, 197, 195, 5, 4, 1]],
+                        "nose_base": [point(index) for index in [98, 2, 327]],
                     }
 
                 face_payloads = [build_face_payload(face_points) for face_points in landmarks_list]
@@ -411,24 +517,42 @@ class RembgHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             t0 = time.time()
-            with MANAGER_LOCK:
-                result = process_with_manager(
-                    MANAGER,
-                    data.get("input"),
-                    data.get("output"),
-                    data.get("template"),
-                    data.get("engine", DEFAULT_ENGINE),
-                    bool(data.get("auto_fallback", True)),
-                    template_scale=float(data.get("template_scale", 1.0)),
-                    offset_x=float(data.get("offset_x", 0.0)),
-                    offset_y=float(data.get("offset_y", 0.0)),
-                    person_scale=float(data.get("person_scale", 1.0)),
-                    person_offset_x=float(data.get("person_offset_x", 0.0)),
-                    person_offset_y=float(data.get("person_offset_y", 0.0)),
-                    harmonize=bool(data.get("harmonize", True)),
-                )
+            with GPU_LOCK:
+                with FACESWAP_LOCK:
+                    if FACESWAP_ENGINE is not None:
+                        FACESWAP_ENGINE = None
+                        gc.collect()
+                        print("[MattingService] Released inactive FaceSwap GPU sessions for matting.")
+                with MANAGER_LOCK:
+                    req_relight = bool(data.get("relight", False))
+                    req_relight_model = str(data.get("relight_model", "dpr_lightweight")).strip().lower()
+                    cutout_cb = (
+                        MANAGER.release_gpu_sessions
+                        if (req_relight and req_relight_model in ("ic_light", "lbm_relighting"))
+                        else None
+                    )
+                    result = process_with_manager(
+                        MANAGER,
+                        data.get("input"),
+                        data.get("output"),
+                        data.get("template"),
+                        data.get("engine", DEFAULT_ENGINE),
+                        bool(data.get("auto_fallback", True)),
+                        template_scale=float(data.get("template_scale", 1.0)),
+                        offset_x=float(data.get("offset_x", 0.0)),
+                        offset_y=float(data.get("offset_y", 0.0)),
+                        person_scale=float(data.get("person_scale", 1.0)),
+                        person_offset_x=float(data.get("person_offset_x", 0.0)),
+                        person_offset_y=float(data.get("person_offset_y", 0.0)),
+                        harmonize=bool(data.get("harmonize", True)),
+                        relight=req_relight,
+                        relight_model=req_relight_model,
+                        on_cutout_ready=cutout_cb,
+                    )
             dur = round((time.time() - t0) * 1000, 1)
-            print(f"[MattingService] /process finished in {dur}ms (engine={result.get('used_engine')}, cache={result.get('cache', False)})")
+            relight_info = result.get("relight") or {}
+            relight_tag = f", relight={relight_info.get('relight_used', 'none')}" if req_relight else ""
+            print(f"[MattingService] /process finished in {dur}ms (engine={result.get('used_engine')}, cache={result.get('cache', False)}{relight_tag})")
             self._json(result, 200 if result.get("success") else 500)
         except Exception as exc:
             import traceback
@@ -449,7 +573,12 @@ def run():
 
     def _initial_warmup():
         time.sleep(0.5)
-        with MANAGER_LOCK:
+        if MANAGER.device_mode == "cpu":
+            print(f"[MattingService] CPU mode configured ({MANAGER.threads} threads); lazy-loading models on first use.")
+            return
+        with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
+            if FACESWAP_ENGINE is not None:
+                return
             try:
                 MANAGER.warmup()
                 print("[MattingService] Warmup complete. SOTA GPU inference ready.")

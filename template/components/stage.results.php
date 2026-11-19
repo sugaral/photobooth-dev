@@ -2,34 +2,36 @@
 
 use Photobooth\Utility\ComponentUtility;
 
+$mattingGpuMode = strtolower(trim((string)($config['rembg']['gpu_mode'] ?? 'auto')));
+$mattingCpuThreads = (int)($config['rembg']['cpu_threads'] ?? 8);
+$mattingEngine = strtolower(trim((string)($config['rembg']['engine'] ?? 'birefnet')));
+$mattingStageTag = $mattingEngine === 'rmbg2' ? 'RMBG-2.0 · PRECISION MATTE' : 'BiRefNet · HAIRLINE ALPHA';
+$mattingDeviceTag = $mattingGpuMode === 'cpu'
+    ? ('CPU ' . $mattingCpuThreads . 'C · 4K COMPOSITE')
+    : 'GPU 4K COMPOSITE';
+
 echo '<div class="stage stage--result rotarygroup" data-stage="result">';
 
 // Dynamic Visual Cutout & Background Separation Layer
 echo '
 <div class="stage-cutout-viewport" id="stageCutoutViewport" style="display:none;">
-    <div class="stage-cutout-bg" id="stageCutoutBg"></div>
-    <div class="stage-cutout-person" id="stageCutoutPerson">
-        <img id="stagePersonImg" src="" alt="Person Cutout" />
+    <div class="stage-cutout-canvas-frame" id="stageCutoutCanvasFrame">
+        <div class="stage-cutout-bg" id="stageCutoutBg"></div>
+        <div class="stage-cutout-person" id="stageCutoutPerson">
+            <img id="stagePersonImg" src="" alt="Person Cutout" />
+        </div>
+        <canvas class="stage-cutout-composite-canvas" id="stageCutoutCompositeCanvas"></canvas>
+        <canvas class="stage-contour-canvas" id="stageContourCanvas"></canvas>
     </div>
-    <canvas class="stage-contour-canvas" id="stageContourCanvas"></canvas>
-    
-    <!-- Cutout Person Interactive Resizer & Selection Controls -->
+
+    <!-- Cutout Person Interactive Resizer & Selection Controls (Sibling above clip frame so handles never clip) -->
     <div class="stage-person-transform-box" id="stagePersonTransformBox" style="display:none;">
         <div class="person-transform-outline"></div>
         <div class="person-transform-handle handle-tl" data-handle="tl"></div>
         <div class="person-transform-handle handle-tr" data-handle="tr"></div>
         <div class="person-transform-handle handle-bl" data-handle="bl"></div>
         <div class="person-transform-handle handle-br" data-handle="br"></div>
-        <div class="person-transform-tip"><i class="fa fa-arrows-up-down-left-right"></i> 拖拽调整人像位置 · 四角缩放</div>
-    </div>
-    <div class="stage-person-resizer-bar" id="stagePersonResizerBar" style="display:none;">
-        <span class="resizer-label"><i class="fa fa-user"></i> 人像比例:</span>
-        <button type="button" class="resizer-btn" id="btnPersonScaleMinus" title="缩小人像"><i class="fa fa-minus"></i></button>
-        <span class="resizer-val" id="lblPersonScaleVal">100%</span>
-        <button type="button" class="resizer-btn" id="btnPersonScalePlus" title="放大人像"><i class="fa fa-plus"></i></button>
-        <button type="button" class="resizer-btn resizer-action" id="btnPersonReset" title="居中重置"><i class="fa fa-undo"></i> 居中重置</button>
-        <button type="button" class="resizer-btn resizer-action" id="btnResizerChangeBg" title="更换或上传自定义背景" style="display:none;"><i class="fa fa-images"></i> 自定义背景</button>
-        <button type="button" class="resizer-btn resizer-action resizer-confirm" id="btnPersonConfirm" title="确认调整并合层"><i class="fa fa-check"></i> 确认合层</button>
+        <div class="person-transform-tip"><i class="fa fa-arrows-up-down-left-right"></i> 拖拽移动人像 · 滚轮/四角缩放</div>
     </div>
 
     <!-- Custom Template Interactive Resizer & Transform Controls -->
@@ -41,6 +43,19 @@ echo '
         <div class="transform-handle handle-br" data-handle="br"></div>
         <div class="transform-move-tip"><i class="fa fa-arrows-up-down-left-right"></i> 拖动调整背景位置 · 四角缩放</div>
     </div>
+
+    <div class="stage-person-resizer-bar" id="stagePersonResizerBar" style="display:none;">
+        <span class="resizer-label"><i class="fa fa-user"></i> 人像比例:</span>
+        <button type="button" class="resizer-btn" id="btnPersonScaleMinus" title="缩小人像"><i class="fa fa-minus"></i></button>
+        <span class="resizer-val" id="lblPersonScaleVal">100%</span>
+        <button type="button" class="resizer-btn" id="btnPersonScalePlus" title="放大人像"><i class="fa fa-plus"></i></button>
+        <button type="button" class="resizer-btn resizer-action" id="btnPersonReset" title="居中重置"><i class="fa fa-undo"></i> 居中重置</button>
+        <label class="resizer-relight-toggle" title="开启后在确认合层时重新匹配背景光照">
+            <input type="checkbox" id="chkEnableRelightOnConfirm" class="js-relight-confirm-checkbox">
+            <span>是否开始重新匹配光照(cpu模式耗时较久)</span>
+        </label>
+        <button type="button" class="resizer-btn resizer-action resizer-confirm" id="btnPersonConfirm" title="确认调整并合层"><i class="fa fa-check"></i> 确认合层</button>
+    </div>
     <div class="stage-bg-resizer-bar" id="stageBgResizerBar" style="display:none;">
         <span class="resizer-label"><i class="fa fa-expand"></i> 模板尺寸:</span>
         <button type="button" class="resizer-btn" id="btnBgScaleMinus" title="缩小"><i class="fa fa-minus"></i></button>
@@ -48,22 +63,91 @@ echo '
         <button type="button" class="resizer-btn" id="btnBgScalePlus" title="放大"><i class="fa fa-plus"></i></button>
         <button type="button" class="resizer-btn resizer-action" id="btnBgScaleFit" title="铺满"><i class="fa fa-maximize"></i> 铺满</button>
         <button type="button" class="resizer-btn resizer-action" id="btnBgScaleReset" title="重置"><i class="fa fa-undo"></i> 重置</button>
+        <label class="resizer-relight-toggle" title="开启后在确认合层时重新匹配背景光照">
+            <input type="checkbox" id="chkBgEnableRelightOnConfirm" class="js-relight-confirm-checkbox">
+            <span>是否开始重新匹配光照(cpu模式耗时较久)</span>
+        </label>
         <button type="button" class="resizer-btn resizer-action resizer-confirm" id="btnBgConfirm" title="确认调整并合层"><i class="fa fa-check"></i> 确认合层</button>
     </div>
 </div>
 
-<!-- AI Matting Loading Feedback Overlay -->
+<!-- AI Matting Loading Feedback Overlay (Full-Stage Immersive Widescreen Studio Scanner) -->
 <div class="stage-matting-loader" id="stageMattingLoader" style="display:none;" aria-live="polite">
-    <div class="stage-matting-loader-backdrop"></div>
-    <div class="stage-matting-loader-card">
-        <div class="stage-matting-spinner">
-            <i class="fa fa-circle-notch fa-spin"></i>
+    <div class="stage-matting-loader-backdrop">
+        <div class="matting-aurora matting-aurora--a"></div>
+        <div class="matting-aurora matting-aurora--b"></div>
+        <div class="matting-aurora matting-aurora--c"></div>
+        <div class="matting-dot-grid"></div>
+    </div>
+    <div class="stage-matting-loader-card stage-matting-studio-hud">
+        <div class="matting-hud-stage">
+            <canvas id="stageMattingCanvas" class="matting-hud-canvas"></canvas>
+            <div class="matting-hud-reticles" aria-hidden="true">
+                <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
+            </div>
+            <div class="matting-hud-tag matting-hud-tag--tl">
+                <span class="matting-live-dot"></span>
+                <span id="stageMattingStageTag">' . htmlspecialchars($mattingStageTag, ENT_QUOTES, 'UTF-8') . '</span>
+            </div>
+            <div class="matting-hud-tag matting-hud-tag--br">
+                <span id="stageMattingGpuTag">' . htmlspecialchars($mattingDeviceTag, ENT_QUOTES, 'UTF-8') . '</span>
+            </div>
         </div>
-        <div class="stage-matting-title">AI 智能人像抠图中...</div>
-        <div class="stage-matting-desc">正在精确分离人像与发丝轮廓，请稍候</div>
-        <div class="stage-matting-engine-pill" id="stageMattingEnginePill">
-            <i class="fa fa-microchip"></i>
-            <span id="stageMattingEngineHint">AI 人像发丝级精细抠图进行中...</span>
+        <div class="matting-hud-panel">
+            <div class="matting-hud-badge">
+                <span class="matting-live-dot"></span>
+                <span id="stageMattingBadgeText">AI MATTING STUDIO · 实时图层分离</span>
+            </div>
+            <h2 class="stage-matting-title" id="stageMattingTitle">正在精修发丝级人像图层</h2>
+            <p class="stage-matting-desc" id="stageMattingEngineHint">正在精确分离人像主体轮廓与微米级发丝边缘…</p>
+
+            <div class="matting-steps" id="stageMattingSteps">
+                <div class="matting-step is-active" data-step="0">
+                    <span class="matting-step-idx">01</span>
+                    <div class="matting-step-copy">
+                        <strong>人像主体语义定位</strong>
+                        <span>Subject &amp; Pose Segmentation</span>
+                    </div>
+                    <i class="matting-step-state"></i>
+                </div>
+                <div class="matting-step" data-step="1">
+                    <span class="matting-step-idx">02</span>
+                    <div class="matting-step-copy">
+                        <strong>发丝级 Alpha 透明通道提取</strong>
+                        <span>Sub-pixel Hairline Alpha Matte</span>
+                    </div>
+                    <i class="matting-step-state"></i>
+                </div>
+                <div class="matting-step" data-step="2">
+                    <span class="matting-step-idx">03</span>
+                    <div class="matting-step-copy">
+                        <strong>边缘去溢色与色彩净化</strong>
+                        <span>Foreground Edge Decontamination</span>
+                    </div>
+                    <i class="matting-step-state"></i>
+                </div>
+                <div class="matting-step" data-step="3">
+                    <span class="matting-step-idx">04</span>
+                    <div class="matting-step-copy">
+                        <strong>场景光影匹配与自然合层</strong>
+                        <span>Optical Ambient Harmonization</span>
+                    </div>
+                    <i class="matting-step-state"></i>
+                </div>
+            </div>
+
+            <div class="matting-hud-meter">
+                <div class="matting-hud-meter-top">
+                    <div class="matting-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="matting-hud-stats">
+                        <span class="matting-hud-elapsed" id="stageMattingElapsed">00:00</span>
+                        <span class="matting-hud-pct" id="stageMattingPct">18%</span>
+                    </div>
+                </div>
+                <div class="matting-progress-track" aria-hidden="true">
+                    <i id="stageMattingProgressFill"></i>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -78,7 +162,7 @@ echo '<aside class="result-sidebar buttonbar buttonbar--sidebar" id="resultSideb
 echo '<div class="sidebar-section sidebar-section--edit">';
 echo '<div class="sidebar-section-title"><i class="fa fa-wand-magic-sparkles"></i> 创作修图</div>';
 echo '<div class="sidebar-section-buttons">';
-echo '<button type="button" class="button rotaryfocus classic-result-action rembgbtn" data-command="rembgbtn" id="btnClassicCustomBg" title="发丝抠图与自定义背景" style="display:none;"><span class="button--icon fa fa-scissors"></span><span class="button--label">自定义背景</span></button>';
+echo '<button type="button" class="button rotaryfocus classic-result-action rembgbtn" data-command="rembgbtn" id="btnClassicCustomBg" title="智能人像抠图与更换背景" style="display:none;"><span class="button--icon fa fa-scissors"></span><span class="button--label">抠图换景</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicToggleFilters" title="选择成片滤镜"><span class="button--icon fa fa-sliders"></span><span class="button--label">成片滤镜</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicToggleFrame" title="添加或移除潮流边框"><span class="button--icon fa fa-border-all"></span><span class="button--label">边框</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicAddSignature" title="添加手写签名"><span class="button--icon fa fa-signature"></span><span class="button--label">手写签名</span></button>';
@@ -126,9 +210,6 @@ if ($config['ui']['result_buttons'] && $config['gallery']['enabled']) {
 }
 if ($config['button']['homescreen']) {
     echo ComponentUtility::renderButton('home', $config['icons']['home'], 'homebtn');
-}
-if ($config['picture']['allow_delete']) {
-    echo ComponentUtility::renderButton('delete', $config['icons']['delete'], 'deletebtn');
 }
 echo '</div>'; // .sidebar-section-buttons
 echo '</div>'; // .sidebar-section--utility
@@ -192,13 +273,9 @@ echo '
     </div>
     
     <div class="rembg-drawer-footer">
-        <button type="button" class="rembg-btn-footer rembg-btn-revert" id="btnRembgRevert">
+        <button type="button" class="rembg-btn-footer rembg-btn-revert" id="btnRembgRevert" style="flex: 1;">
             <i class="fa fa-undo"></i>
             <span>还原原图</span>
-        </button>
-        <button type="button" class="rembg-btn-footer rembg-btn-done" id="btnRembgDone">
-            <i class="fa fa-check"></i>
-            <span>完成</span>
         </button>
     </div>
 </div>

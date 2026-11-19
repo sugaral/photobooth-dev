@@ -133,10 +133,6 @@ if (count($failedFiles) > 0) {
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 px-4 ">
             <?php
 echo getMenuBtn(PathUtility::getPublicPath('admin'), 'admin_panel', $config['icons']['admin']);
-
-if (isset($_SESSION['auth']) && $_SESSION['auth'] === true) {
-    echo getMenuBtn(PathUtility::getPublicPath('login/logout.php'), 'logout', $config['icons']['logout']);
-}
 ?>
             </div>
         </div>

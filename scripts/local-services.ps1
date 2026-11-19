@@ -8,9 +8,47 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $runDirectory = Join-Path $projectRoot 'var/run'
 $logDirectory = Join-Path $projectRoot 'var/log'
 $statePath = Join-Path $runDirectory 'local-services.json'
+$aiPortPath = Join-Path $runDirectory 'ai-port.txt'
+$webPortPath = Join-Path $runDirectory 'web-port.txt'
 $php = Join-Path $projectRoot '.runtime/php/php.exe'
 $python = Join-Path $projectRoot '.venv-ai/Scripts/python.exe'
 $localPythonHome = Join-Path $projectRoot '.runtime/python'
+
+function Get-SavedPort([string]$filePath, [int]$defaultPort) {
+    if (Test-Path -LiteralPath $filePath) {
+        $raw = (Get-Content -LiteralPath $filePath -Raw -ErrorAction SilentlyContinue)
+        if ($raw -and $raw.Trim() -match '^\d+$') {
+            return [int]$raw.Trim()
+        }
+    }
+    return $defaultPort
+}
+
+function Test-PortBindable([string]$bindIp, [int]$port) {
+    try {
+        $ipObj = [System.Net.IPAddress]::Parse($bindIp)
+        $listener = [System.Net.Sockets.TcpListener]::new($ipObj, $port)
+        $listener.Server.ExclusiveAddressUse = $true
+        $listener.Start()
+        $listener.Stop()
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Assert-FixedPortAvailable([string]$bindIp, [int]$port, [string]$serviceName) {
+    if (Test-PortBindable $bindIp $port) {
+        return
+    }
+    $listening = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($listening -and $listening.OwningProcess -gt 0) {
+        $proc = Get-Process -Id $listening.OwningProcess -ErrorAction SilentlyContinue
+        $procDesc = if ($proc) { "$($proc.ProcessName) (PID $($listening.OwningProcess))" } else { "PID $($listening.OwningProcess)" }
+        throw "$serviceName 所需端口 $port 已被其他进程占用: $procDesc。请先关闭该进程后重试。"
+    }
+    throw "$serviceName 所需端口 $port 被 Windows 系统保留/禁用 (常见原因: WinNAT/Hyper-V/WSL2 动态端口保留区间覆盖了 $port)。请以管理员身份运行 PowerShell 执行 'net stop winnat; net start winnat' (或恢复 TCP 动态端口起始为 49152 并重启) 后再启动。"
+}
 
 function Test-Runtime($executable) {
     # Checking that python.exe exists is insufficient: a venv launcher can point
@@ -84,8 +122,9 @@ function Stop-ServiceProcesses {
         Remove-Item -LiteralPath $statePath -Force -ErrorAction SilentlyContinue
     }
 
-    # 2. 释放 8000 和 8001 端口上的残留 PHP/Python 进程
-    foreach ($port in @(8000, 8001)) {
+    # 2. 释放默认及动态端口上的残留 PHP/Python 进程
+    $portsToFree = @([int]8000, [int]8001, (Get-SavedPort $webPortPath 8000), (Get-SavedPort $aiPortPath 8001)) | Select-Object -Unique
+    foreach ($port in $portsToFree) {
         try {
             $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
             foreach ($conn in $conns) {
@@ -100,6 +139,8 @@ function Stop-ServiceProcesses {
             }
         } catch {}
     }
+
+    Remove-Item -LiteralPath $aiPortPath, $webPortPath -Force -ErrorAction SilentlyContinue
 
     # 3. 彻底清理所有属于当前项目路径的 python.exe 与 php.exe 残留孤儿进程
     try {
@@ -134,14 +175,16 @@ function Stop-ServiceProcesses {
 }
 
 function Test-ServicesHealthy {
+    $aiPort = Get-SavedPort $aiPortPath 8001
+    $webPort = Get-SavedPort $webPortPath 8000
     $aiOk = $false
     $webOk = $false
     try {
-        $health = Invoke-RestMethod 'http://127.0.0.1:8001/ready' -TimeoutSec 2 -ErrorAction Stop
+        $health = Invoke-RestMethod "http://127.0.0.1:$aiPort/ready" -TimeoutSec 2 -ErrorAction Stop
         if ($health.status -eq 'ok') { $aiOk = $true }
     } catch {}
     try {
-        $page = Invoke-WebRequest 'http://127.0.0.1:8000/' -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+        $page = Invoke-WebRequest "http://127.0.0.1:$webPort/" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
         if ($page.StatusCode -eq 200) { $webOk = $true }
     } catch {}
     return ($aiOk -and $webOk)
@@ -149,6 +192,8 @@ function Test-ServicesHealthy {
 
 # --- 处理 status ---
 if ($Action -eq 'status') {
+    $aiPort = Get-SavedPort $aiPortPath 8001
+    $webPort = Get-SavedPort $webPortPath 8000
     $aiStatus = '未运行'
     $webStatus = '未运行'
     $aiHealth = '无法访问'
@@ -169,18 +214,18 @@ if ($Action -eq 'status') {
     }
 
     try {
-        $health = Invoke-RestMethod 'http://127.0.0.1:8001/ready' -TimeoutSec 2 -ErrorAction Stop
+        $health = Invoke-RestMethod "http://127.0.0.1:$aiPort/ready" -TimeoutSec 2 -ErrorAction Stop
         if ($health.status -eq 'ok') { $aiHealth = '健康就绪' }
     } catch {}
 
     try {
-        $page = Invoke-WebRequest 'http://127.0.0.1:8000/' -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+        $page = Invoke-WebRequest "http://127.0.0.1:$webPort/" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
         if ($page.StatusCode -eq 200) { $webHealth = '响应正常 (HTTP 200)' }
     } catch {}
 
     Write-Host "================ 服务状态 ================" -ForegroundColor Cyan
-    Write-Host "  AI 引擎  (端口 8001): $aiStatus [$aiHealth]"
-    Write-Host "  Web 网页 (端口 8000): $webStatus [$webHealth]"
+    Write-Host "  AI 引擎  (端口 $aiPort): $aiStatus [$aiHealth]"
+    Write-Host "  Web 网页 (端口 $webPort): $webStatus [$webHealth]"
     Write-Host "==========================================" -ForegroundColor Cyan
     exit 0
 }
@@ -208,11 +253,13 @@ if ($Action -eq 'restart') {
 # --- 处理 start ---
 # 1. 检查是否已经处于正常运行状态
 if (Test-ServicesHealthy) {
+    $activeWebPort = Get-SavedPort $webPortPath 8000
+    $activeAiPort = Get-SavedPort $aiPortPath 8001
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "[提示] Photobooth 服务已在正常运行中，无需重复启动。" -ForegroundColor Green
-    Write-Host "  Photobooth 首页:  http://127.0.0.1:8000/" -ForegroundColor Cyan
-    Write-Host "  管理后台:         http://127.0.0.1:8000/admin/" -ForegroundColor Cyan
-    Write-Host "  AI 引擎接口:      http://127.0.0.1:8001/ready" -ForegroundColor Cyan
+    Write-Host "  Photobooth 首页:  http://127.0.0.1:$activeWebPort/" -ForegroundColor Cyan
+    Write-Host "  管理后台:         http://127.0.0.1:$activeWebPort/admin/" -ForegroundColor Cyan
+    Write-Host "  AI 引擎接口:      http://127.0.0.1:$activeAiPort/ready" -ForegroundColor Cyan
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "提示: 如需重启服务，可运行 .\restart.ps1" -ForegroundColor Yellow
     Write-Host "      如需停止服务，可运行 .\stop.ps1" -ForegroundColor Yellow
@@ -220,20 +267,23 @@ if (Test-ServicesHealthy) {
 }
 
 # 2. 如果端口被占用或有残留记录但服务不健康，自动清理残留
-$port8000 = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
-$port8001 = Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue
-if ($port8000 -or $port8001 -or (Test-Path -LiteralPath $statePath)) {
+$prevWebPort = Get-SavedPort $webPortPath 8000
+$prevAiPort = Get-SavedPort $aiPortPath 8001
+$portCheck = @()
+foreach ($p in (@(8000, 8001, $prevWebPort, $prevAiPort) | Select-Object -Unique)) {
+    $c = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue
+    if ($c) { $portCheck += $c }
+}
+if ($portCheck.Count -gt 0 -or (Test-Path -LiteralPath $statePath)) {
     Write-Host "[提示] 检测到先前服务异常残留或端口占用，正在自动清理旧进程..." -ForegroundColor Yellow
     Stop-ServiceProcesses | Out-Null
 }
 
-# 再次检查端口是否仍被非 Photobooth 外部程序占用
-foreach ($port in @(8000, 8001)) {
-    $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
-    if ($conn) {
-        throw "端口 $port 仍被其他外部程序 (PID $($conn.OwningProcess)) 占用，请先退出占用端口的程序后再启动。"
-    }
-}
+# 固定使用项目默认端口 8000 (Web) 与 8001 (AI)
+$aiPort = 8001
+$webPort = 8000
+Assert-FixedPortAvailable '127.0.0.1' $aiPort 'AI 引擎'
+Assert-FixedPortAvailable '0.0.0.0' $webPort 'Web 服务'
 
 # 3. 校验运行环境
 foreach ($executable in @($php, $python)) {
@@ -246,6 +296,11 @@ $env:PHOTOBOOTH_FACE_MODELS_DIR = Join-Path $projectRoot 'models/faceswap'
 $env:PATH = "$(Split-Path -Parent $python);$(Split-Path -Parent $php);$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:PATH"
 $env:PYTHONUNBUFFERED = '1'
 $env:PYTHONUTF8 = '1'
+$env:PHOTOBOOTH_AI_PORT = "$aiPort"
+$env:PHOTOBOOTH_AI_URL = "http://127.0.0.1:$aiPort"
+$env:PHOTOBOOTH_WEB_PORT = "$webPort"
+[System.IO.File]::WriteAllText($aiPortPath, "$aiPort", (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText($webPortPath, "$webPort", (New-Object System.Text.UTF8Encoding($false)))
 
 # Keep the existing AI packages, but use the project's own matching Python
 # installation when supplied. This also repairs the path after moving the project.
@@ -266,12 +321,12 @@ Test-Runtime $php
 
 $startedProcesses = @()
 try {
-    Write-Host "正在启动 AI 抠图/换脸引擎 (端口 8001)..." -ForegroundColor Cyan
-    $ai = Start-Process -FilePath $python -ArgumentList '-u', 'bin/rembg_service.py' -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'ai.stdout.log') -RedirectStandardError (Join-Path $logDirectory 'ai.stderr.log')
+    Write-Host "正在启动 AI 抠图/换脸引擎 (端口 $aiPort)..." -ForegroundColor Cyan
+    $ai = Start-Process -FilePath $python -ArgumentList '-u', 'bin/rembg_service.py', '--port', "$aiPort" -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'ai.stdout.log') -RedirectStandardError (Join-Path $logDirectory 'ai.stderr.log')
     $startedProcesses += $ai
 
-    Write-Host "正在启动 Web 网页服务 (端口 8000)..." -ForegroundColor Cyan
-    $web = Start-Process -FilePath $php -ArgumentList '-d', 'max_execution_time=300', '-d', 'max_input_time=300', '-d', 'session.save_path=data/tmp', '-S', '0.0.0.0:8000', '-t', '.', 'scripts/local-router.php' -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'web.stdout.log') -RedirectStandardError (Join-Path $logDirectory 'web.stderr.log')
+    Write-Host "正在启动 Web 网页服务 (端口 $webPort)..." -ForegroundColor Cyan
+    $web = Start-Process -FilePath $php -ArgumentList '-d', 'max_execution_time=300', '-d', 'max_input_time=300', '-d', 'session.save_path=data/tmp', '-S', "0.0.0.0:$webPort", '-t', '.', 'scripts/local-router.php' -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'web.stdout.log') -RedirectStandardError (Join-Path $logDirectory 'web.stderr.log')
     $startedProcesses += $web
 
     $ready = $false
@@ -283,8 +338,8 @@ try {
         $failure = Get-ServiceFailure $web 'Web' (Join-Path $logDirectory 'web.stderr.log')
         if ($failure) { throw $failure }
         try {
-            $health = Invoke-RestMethod 'http://127.0.0.1:8001/ready' -TimeoutSec 2
-            $page = Invoke-WebRequest 'http://127.0.0.1:8000/' -UseBasicParsing -TimeoutSec 10
+            $health = Invoke-RestMethod "http://127.0.0.1:$aiPort/ready" -TimeoutSec 2
+            $page = Invoke-WebRequest "http://127.0.0.1:$webPort/" -UseBasicParsing -TimeoutSec 10
             if ($health.status -eq 'ok' -and $page.StatusCode -eq 200) { $ready = $true; break }
         } catch { $lastReadinessError = $_.Exception.Message }
         Start-Sleep -Milliseconds 500
@@ -296,17 +351,17 @@ try {
         @{ name = 'AI'; id = $ai.Id; started = $ai.StartTime.ToUniversalTime().ToString('o') },
         @{ name = 'Web'; id = $web.Id; started = $web.StartTime.ToUniversalTime().ToString('o') }
     )
-    $conn8001 = Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($conn8001 -and $conn8001.OwningProcess -and $conn8001.OwningProcess -ne $ai.Id) {
-        $records += @{ name = 'AI-Worker'; id = $conn8001.OwningProcess; started = '' }
+    $connAi = Get-NetTCPConnection -LocalPort $aiPort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($connAi -and $connAi.OwningProcess -and $connAi.OwningProcess -ne $ai.Id) {
+        $records += @{ name = 'AI-Worker'; id = $connAi.OwningProcess; started = '' }
     }
     $records | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding UTF8
 
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "Photobooth 本地服务启动成功！" -ForegroundColor Green
-    Write-Host "  Photobooth 首页:  http://127.0.0.1:8000/" -ForegroundColor Cyan
-    Write-Host "  管理后台:         http://127.0.0.1:8000/admin/" -ForegroundColor Cyan
-    Write-Host "  AI 引擎接口:      http://127.0.0.1:8001/ready" -ForegroundColor Cyan
+    Write-Host "  Photobooth 首页:  http://127.0.0.1:$webPort/" -ForegroundColor Cyan
+    Write-Host "  管理后台:         http://127.0.0.1:$webPort/admin/" -ForegroundColor Cyan
+    Write-Host "  AI 引擎接口:      http://127.0.0.1:$aiPort/ready" -ForegroundColor Cyan
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "提示: 如需停止服务，请运行 .\stop.ps1" -ForegroundColor Yellow
     Write-Host "      如需重启服务，请运行 .\restart.ps1" -ForegroundColor Yellow

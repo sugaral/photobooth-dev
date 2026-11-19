@@ -221,18 +221,53 @@ function _arrayLikeToArray(r, a) {
     $(drawerSelectors).stop(true, true).hide().attr('aria-hidden', 'true').removeClass('active sidenav--open is-open');
     $(drawerButtons).attr('aria-expanded', 'false').removeClass('active is-drawer-open');
     $('.classic-result-action, .rembgbtn, .beautybtn, [data-command="rembgbtn"], [data-command="beautybtn"], #btnClassicCustomBg').attr('aria-expanded', 'false').removeClass('active is-drawer-open');
+    $('.stage--result').removeClass('has-result-drawer-open');
+    $('body').removeClass('has-result-drawer-open');
+    var overlayEl = document.getElementById('stickerCanvasOverlay');
+    if (overlayEl && overlayEl.getBoundingClientRect().width > 20 && typeof api.layoutEditLayers === 'function') {
+      api.layoutEditLayers();
+    }
+    if (typeof window.rembgLayoutSync === 'function') window.rembgLayoutSync();
   };
   api.closeEditorDrawers = closeDrawers;
   var filterButtons = function filterButtons(className) {
     return catalog.filters.map(function (f) {
-      return "<button type=\"button\" class=\"".concat(className, "\" data-filter=\"").concat(f.id, "\" aria-label=\"").concat(f.name, "\"><img src=\"").concat(catalog.sample, "\" alt=\"\" style=\"filter:").concat(f.css, "\" loading=\"lazy\"><span>").concat(f.name, "</span></button>");
+      return "<button type=\"button\" class=\"".concat(className, "\" data-filter=\"").concat(f.id, "\" data-category=\"").concat(f.category || '', "\" aria-label=\"").concat(f.name, "\"><img src=\"").concat(catalog.sample, "\" alt=\"\" style=\"filter:").concat(f.css, "\" loading=\"lazy\"><span>").concat(f.name, "</span></button>");
     }).join('');
   };
-  $('#classicFilterQuickBar').addClass('editor-drawer').html('<div class="editor-drawer-heading"><h2><i class="fa fa-sliders"></i> 滤镜 · 36 款</h2><button type="button" id="btnClassicFilterClose" aria-label="关闭滤镜">×</button></div><div class="editor-filter-grid">' + filterButtons('classic-qfilter-chip') + '</div>');
-  $('#studioFiltersGallery').html(filterButtons('wb-filter-item'));
+  var filterCategories = [];
+  catalog.filters.forEach(function (f) {
+    if (f.category && f.category !== '基础' && filterCategories.indexOf(f.category) === -1) {
+      filterCategories.push(f.category);
+    }
+  });
+  var renderFilterCategoryBar = function renderFilterCategoryBar(targetSelector) {
+    return '<div class="editor-filter-cats" data-filter-target="' + targetSelector + '">' +
+      '<button type="button" class="editor-filter-cat-btn active" data-cat="all">全部 (' + (catalog.filters.length - 1) + ')</button>' +
+      '</div>';
+  };
+  var filterTotalCount = Math.max(0, catalog.filters.length - 1);
+  $('#classicFilterQuickBar').addClass('editor-drawer').html('<div class="editor-drawer-heading"><h2><i class="fa fa-sliders"></i> 滤镜 · ' + filterTotalCount + ' 款</h2><button type="button" id="btnClassicFilterClose" aria-label="关闭滤镜">×</button></div>' + renderFilterCategoryBar('#classicFilterQuickBar .editor-filter-grid') + '<div class="editor-filter-grid">' + filterButtons('classic-qfilter-chip') + '</div>');
+  $('#studioFiltersGallery').before(renderFilterCategoryBar('#studioFiltersGallery')).html(filterButtons('wb-filter-item'));
+  $(document).on('click', '.editor-filter-cat-btn', function (e) {
+    e.preventDefault();
+    var $btn = $(this);
+    var $bar = $btn.closest('.editor-filter-cats');
+    var cat = $btn.attr('data-cat') || 'all';
+    var target = $bar.attr('data-filter-target');
+    $bar.find('.editor-filter-cat-btn').removeClass('active');
+    $btn.addClass('active');
+    if (target) {
+      $(target).children('[data-filter]').each(function () {
+        var fCat = $(this).attr('data-category') || '';
+        var fId = $(this).attr('data-filter') || '';
+        $(this).toggle(cat === 'all' || fId === 'plain' || fCat === cat);
+      });
+    }
+  });
   // The legacy navigation uses the same catalog and fixed preview too.
   $('#filternav .filternav-scrollable-list').first().html(filterButtons('filter-card'));
-  $('body').append('<aside class="editor-drawer" id="frameDrawer" style="display:none" aria-label="选择边框"><div class="editor-drawer-heading"><h2><i class="fa fa-border-all"></i> 边框 · 24 款</h2><button type="button" data-close-editor aria-label="关闭边框">×</button></div><div class="editor-frame-grid"><button type="button" data-frame=""><div class="frame-none-box"><i class="fa fa-ban"></i></div><span>无边框</span></button>' + catalog.frames.map(function (f) {
+  $('body').append('<aside class="editor-drawer" id="frameDrawer" style="display:none" aria-label="选择边框"><div class="editor-drawer-heading"><h2><i class="fa fa-border-all"></i> 边框 · ' + catalog.frames.length + ' 款</h2><button type="button" data-close-editor aria-label="关闭边框">×</button></div><div class="editor-frame-grid"><button type="button" data-frame=""><div class="frame-none-box"><i class="fa fa-ban"></i></div><span>无边框</span></button>' + catalog.frames.map(function (f) {
     return "<button type=\"button\" data-frame=\"".concat(f.id, "\"><img src=\"").concat(catalog.svgUrl(catalog.frameSvg(f.id, 240, 180, true)), "\" alt=\"\"><span>").concat(f.name, "</span></button>");
   }).join('') + '</div></aside>');
   var stickers = window.PhotoboothStickers;
@@ -255,7 +290,7 @@ function _arrayLikeToArray(r, a) {
   $(document).on('pointerdown', function (e) {
     var $openDrawers = $(drawerSelectors).filter(':visible');
     if (!$openDrawers.length) return;
-    if ($(e.target).closest(drawerSelectors + ', ' + drawerButtons + ', .classic-result-action, .rembgbtn, .beautybtn, [data-command="rembgbtn"], [data-command="beautybtn"], .swal2-container, .placed-sticker, #handwritingStage, .sp-container').length) {
+    if ($(e.target).closest(drawerSelectors + ', ' + drawerButtons + ', .classic-result-action, .rembgbtn, .beautybtn, [data-command="rembgbtn"], [data-command="beautybtn"], #stagePersonTransformBox, #stagePersonResizerBar, #stageTransformBox, #stageBgResizerBar, #stageCutoutViewport, .swal2-container, .placed-sticker, #handwritingStage, .sp-container').length) {
       return;
     }
     closeDrawers();
@@ -289,14 +324,19 @@ function _arrayLikeToArray(r, a) {
     var target = drawerTargets[this.id];
     if (!target) return;
     var isCustomBg = (this.id === 'btnClassicCustomBg');
-    var visible = $(target).is(':visible') || (isCustomBg && ($('#stageCutoutViewport').is(':visible') || $('#rembgModal').hasClass('active')));
+    if (isCustomBg) {
+      e.stopImmediatePropagation();
+    }
+    var visible = $(target).is(':visible');
 
-    // If rembg or person adjustment is active and opening another tool, auto-finalize and merge layers first!
+    // Only close cutout stage if switching away while not using custom bg drawer; keep cutout edits non-destructive and skip slow relight
     if (!isCustomBg && typeof window.completeRembgAndApplyToStage === 'function' && ($('#stageCutoutViewport').is(':visible') || $('#stagePersonTransformBox').is(':visible'))) {
-      window.completeRembgAndApplyToStage();
+      window.completeRembgAndApplyToStage({ skipRelight: true });
     }
     closeDrawers();
     if (!visible) {
+      $('.stage--result').addClass('has-result-drawer-open');
+      $('body').addClass('has-result-drawer-open');
       if (isCustomBg) {
         $(this).attr('aria-expanded', 'true').addClass('active is-drawer-open');
         if (typeof window.startMattingAndFlow === 'function') {
@@ -309,11 +349,13 @@ function _arrayLikeToArray(r, a) {
         $(this).attr('aria-expanded', 'true').addClass('active is-drawer-open');
         if (this.id === 'btnClassicOpenStickers' || this.id === 'btnClassicInsertText') $('#stickerCanvasOverlay').show();
       }
+      if (typeof api.layoutEditLayers === 'function') api.layoutEditLayers();
+      if (typeof window.rembgLayoutSync === 'function') window.rembgLayoutSync();
     }
   });
   $(document).on('click', '.primary-delivery-btn, #btnCommercialPrintPreview, .qrbtn, .mailbtn', function () {
     if (typeof window.completeRembgAndApplyToStage === 'function' && ($('#stageCutoutViewport').is(':visible') || $('#stagePersonTransformBox').is(':visible'))) {
-      window.completeRembgAndApplyToStage();
+      window.completeRembgAndApplyToStage({ skipRelight: true });
     }
   });
   var pens = [{

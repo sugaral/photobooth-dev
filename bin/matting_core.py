@@ -154,7 +154,7 @@ def safe_exception_msg(exc):
             return "Internal Execution Exception"
 
 
-def get_best_providers(prefer_cpu=True, gpu_device_id=0, device_mode=None):
+def get_best_providers(prefer_cpu=True, gpu_device_id=0, device_mode=None, cudnn_conv_algo_search="HEURISTIC"):
     """Return optimal execution providers for ONNX Runtime."""
     mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
     if mode == "cpu":
@@ -164,8 +164,8 @@ def get_best_providers(prefer_cpu=True, gpu_device_id=0, device_mode=None):
         available = ort.get_available_providers()
         cuda_options = {
             "device_id": gpu_device_id,
-            "cudnn_conv_algo_search": "HEURISTIC",
-            "arena_extend_strategy": "kNextPowerOfTwo",
+            "cudnn_conv_algo_search": cudnn_conv_algo_search,
+            "arena_extend_strategy": "kSameAsRequested",
             "do_copy_in_default_stream": True,
         }
         if mode == "cuda":
@@ -206,9 +206,27 @@ def validate_device_mode(device_mode):
     return {"mode": mode, "available": True, "providers": available}
 
 
+def _guided_edge_feather(alpha_f, guide_gray_f, radius=4, eps=1e-3):
+    """Fast O(N) edge-preserving guided filter aligning alpha mattes to luminance edges."""
+    import cv2
+    ksize = (2 * radius + 1, 2 * radius + 1)
+    mean_I = cv2.boxFilter(guide_gray_f, cv2.CV_32F, ksize)
+    mean_p = cv2.boxFilter(alpha_f, cv2.CV_32F, ksize)
+    mean_Ip = cv2.boxFilter(guide_gray_f * alpha_f, cv2.CV_32F, ksize)
+    cov_Ip = mean_Ip - mean_I * mean_p
+    mean_II = cv2.boxFilter(guide_gray_f * guide_gray_f, cv2.CV_32F, ksize)
+    var_I = mean_II - mean_I * mean_I
+    a = cov_Ip / (var_I + eps)
+    b = mean_p - a * mean_I
+    mean_a = cv2.boxFilter(a, cv2.CV_32F, ksize)
+    mean_b = cv2.boxFilter(b, cv2.CV_32F, ksize)
+    return np.clip(mean_a * guide_gray_f + mean_b, 0.0, 1.0)
+
+
 def clean_cutout_defringe(cutout, orig_image=None):
-    """Accurately recover pure foreground colors for semi-transparent edge pixels (despill/unblending)
-    and cleanly prune spurious edge debris/corner artifacts.
+    """Accurately recover pure foreground colors for semi-transparent edge pixels via multi-scale
+    Gaussian foreground color bleed (zero TELEA hair smearing), sub-pixel edge-guided feathering,
+    and stray border debris/dust pruning.
     """
     try:
         import cv2
@@ -216,28 +234,22 @@ def clean_cutout_defringe(cutout, orig_image=None):
         alpha = arr[:, :, 3]
         h, w = alpha.shape
 
-        # 1. Clean small disconnected islands / floating noise (< 2% of main foreground)
+        # 1. Clean small disconnected islands / floating noise (< 1.5% of primary subject)
         bin_mask = (alpha > 16).astype(np.uint8)
-        num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(bin_mask, connectivity=8)
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(bin_mask, connectivity=8)
         if num_labels > 2:
             areas = stats[1:, cv2.CC_STAT_AREA]
             max_idx = np.argmax(areas) + 1
             max_area = areas[max_idx - 1]
             for lbl in range(1, num_labels):
-                if stats[lbl, cv2.CC_STAT_AREA] < max_area * 0.02:
+                if stats[lbl, cv2.CC_STAT_AREA] < max_area * 0.015:
                     alpha[labels == lbl] = 0
 
         # 2. Bottom corner edge-guided flare prune (removes shelf/props touching lower border)
-        src_for_edge = None
-        if orig_image is not None:
-            src_for_edge = np.array(orig_image.convert("RGB"))
-        else:
-            src_for_edge = arr[:, :, :3]
-
+        src_for_edge = np.array(orig_image.convert("RGB")) if orig_image is not None else arr[:, :, :3]
         if src_for_edge is not None:
             gray = cv2.cvtColor(src_for_edge, cv2.COLOR_RGB2GRAY)
             y_thresh = int(h * 0.88)
-            # Bottom-right corner check
             x_r_start = int(w * 0.65)
             patch_r = alpha[y_thresh:, x_r_start:]
             if np.any(patch_r > 30):
@@ -250,28 +262,44 @@ def clean_cutout_defringe(cutout, orig_image=None):
                         patch_r[:, edge_col + 2:] = 0
                         alpha[y_thresh:, x_r_start:] = patch_r
 
+        # 3. Tight edge-preserving guided refinement (no fuzzy Gaussian halo around hair/ears/shoulders)
+        alpha[alpha < 8] = 0
+        alpha_f = alpha.astype(np.float32) / 255.0
+        if src_for_edge is not None:
+            guide_gray = cv2.cvtColor(src_for_edge, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255.0
+            if guide_gray.shape != alpha_f.shape:
+                guide_gray = cv2.resize(guide_gray, (w, h), interpolation=cv2.INTER_LINEAR)
+            edge_seed = ((alpha_f > 0.04) & (alpha_f < 0.94)).astype(np.uint8)
+            if np.any(edge_seed):
+                edge_band = cv2.dilate(edge_seed, np.ones((3, 3), np.uint8)) > 0
+                guided_alpha = _guided_edge_feather(alpha_f, guide_gray, radius=2, eps=2e-4)
+                refined = 0.35 * guided_alpha + 0.65 * alpha_f
+                alpha_f[edge_band] = refined[edge_band]
+                alpha = np.clip(alpha_f * 255.0, 0, 255).astype(np.uint8)
+                alpha[alpha < 6] = 0
+                alpha[alpha > 246] = 255
+                alpha_f = alpha.astype(np.float32) / 255.0
         arr[:, :, 3] = alpha
-
-        # 3. Dynamic multi-band edge despill / color unblending for hair edge transparency
-        solid_mask = (alpha >= 235).astype(np.uint8)
-        fringe_mask = (alpha >= 6) & (alpha < 235)
-
-        if np.any(fringe_mask) and np.any(solid_mask):
-            rgb = arr[:, :, :3]
-            # Dynamic dilation radius scaled to image dimensions
-            rad = max(3, min(12, int(max(h, w) / 220)))
-            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (rad * 2 + 1, rad * 2 + 1))
-            dilated_solid = cv2.dilate(solid_mask, kernel)
-            despill_zone = (dilated_solid > 0) & (alpha < 235) & (alpha >= 6)
-
-            if np.any(despill_zone):
-                inp_mask = np.zeros((h, w), dtype=np.uint8)
-                inp_mask[despill_zone] = 255
-                recovered_rgb = cv2.inpaint(rgb, inp_mask, rad, cv2.INPAINT_TELEA)
-
-                blend_w = (alpha.astype(np.float32) / 235.0)[:, :, np.newaxis]
-                clean_rgb = (blend_w * rgb.astype(np.float32) + (1.0 - blend_w) * recovered_rgb.astype(np.float32)).astype(np.uint8)
-                arr[:, :, :3] = clean_rgb
+        rgb_f = arr[:, :, :3].astype(np.float32)
+        solid_raw = (alpha_f > 0.92).astype(np.uint8)
+        solid = cv2.erode(solid_raw, np.ones((3, 3), np.uint8)).astype(np.float32)
+        if not np.any(solid > 0):
+            solid = (alpha_f > 0.85).astype(np.float32)
+        if np.any(solid > 0) and np.any((alpha_f > 0.02) & (alpha_f < 0.88)):
+            fg_weighted = rgb_f * solid[:, :, None]
+            acc_rgb = np.zeros_like(rgb_f)
+            acc_w = np.zeros_like(alpha_f)
+            for ksize, weight in ((5, 1.0), (11, 0.45)):
+                num = cv2.GaussianBlur(fg_weighted, (ksize, ksize), 0)
+                den = cv2.GaussianBlur(solid, (ksize, ksize), 0)[:, :, None] + 1e-5
+                est = num / den
+                valid = np.clip(den[:, :, 0] * 4.0, 0.0, 1.0) * weight
+                acc_rgb += est * valid[:, :, None]
+                acc_w += valid
+            estimated_fg = acc_rgb / (acc_w[:, :, None] + 1e-5)
+            fringe = np.clip((0.88 - alpha_f) / 0.84, 0.0, 1.0) * (alpha_f > 0.02)
+            clean_rgb = rgb_f * (1.0 - fringe[:, :, None]) + estimated_fg * fringe[:, :, None]
+            arr[:, :, :3] = np.clip(clean_rgb, 0, 255).astype(np.uint8)
 
         return Image.fromarray(arr, mode="RGBA")
     except Exception:
@@ -298,7 +326,39 @@ def inspect_quality(cutout):
         return {"valid": True, "quality_check_error": str(exc)}
 
 
-class BiRefNetPortraitEngine:
+class _BaseMattingEngine:
+    """Shared session lifecycle and cached CPU fallback for ONNX matting engines."""
+
+    def release_session(self):
+        released = False
+        if getattr(self, "session", None) is not None:
+            del self.session
+            self.session = None
+            released = True
+        self.providers = []
+        if released:
+            gc.collect()
+        return released
+
+    def _run_with_cpu_fallback(self, tensor, cpu_resolver, label):
+        try:
+            return self.session.run([self.output_name], {self.input_name: tensor})
+        except Exception as exc:
+            print(f"[{label}] GPU 推理异常 ({safe_exception_msg(exc)})，释放 GPU 会话并使用 CPU 多核重试...")
+            self.release_session()
+            if getattr(self, "_cpu_session", None) is None:
+                import onnxruntime as ort
+                cpu_opts = ort.SessionOptions()
+                cpu_opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
+                cpu_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                cpu_model_path = cpu_resolver("cpu")
+                self._cpu_session = ort.InferenceSession(
+                    cpu_model_path, cpu_opts, providers=["CPUExecutionProvider"]
+                )
+            return self._cpu_session.run([self.output_name], {self.input_name: tensor})
+
+
+class BiRefNetPortraitEngine(_BaseMattingEngine):
     """BiRefNet-Portrait 人像精细抠图引擎.
 
     适合场景：【半身照 / 自拍照 / 大头贴 / 精细发丝】
@@ -315,6 +375,7 @@ class BiRefNetPortraitEngine:
         self.device_mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
         self.threads = max(1, min(32, int(threads or get_persisted_threads())))
         self.session = None
+        self._cpu_session = None
         self.providers = []
         self.error = None
         self.input_name = None
@@ -366,8 +427,9 @@ class BiRefNetPortraitEngine:
         threads = max(1, min(32, int(threads)))
         if self.threads != threads:
             self.threads = threads
+            self._cpu_session = None
             if self.session is not None and self.prefer_cpu:
-                self.session = None
+                self.release_session()
 
     def set_device(self, prefer_cpu=False, device_mode=None):
         prefer_cpu = bool(prefer_cpu)
@@ -375,14 +437,10 @@ class BiRefNetPortraitEngine:
         if self.prefer_cpu != prefer_cpu or self.device_mode != mode:
             self.prefer_cpu = prefer_cpu
             self.device_mode = mode
+            self._cpu_session = None
             if not self.explicit_path:
                 self.model_path = None
-            if self.session is not None:
-                del self.session
-                self.session = None
-                import gc
-                gc.collect()
-            self.providers = []
+            self.release_session()
 
     def predict(self, image):
         if self.session is None:
@@ -396,17 +454,7 @@ class BiRefNetPortraitEngine:
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
         tensor = np.transpose((arr - mean) / std, (2, 0, 1))[np.newaxis, ...]
 
-        try:
-            ort_outs = self.session.run([self.output_name], {self.input_name: tensor})
-        except Exception as exc:
-            print(f"[BiRefNet] GPU 推理异常 ({safe_exception_msg(exc)})，使用 CPU 纯多核临时重试...")
-            import onnxruntime as ort
-            cpu_opts = ort.SessionOptions()
-            cpu_opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
-            cpu_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-            cpu_model_path = resolve_birefnet_model_path("cpu")
-            cpu_sess = ort.InferenceSession(cpu_model_path, cpu_opts, providers=["CPUExecutionProvider"])
-            ort_outs = cpu_sess.run([self.output_name], {self.input_name: tensor})
+        ort_outs = self._run_with_cpu_fallback(tensor, resolve_birefnet_model_path, "BiRefNet")
 
         out = ort_outs[0]
         if len(out.shape) == 4:
@@ -416,15 +464,15 @@ class BiRefNetPortraitEngine:
 
         # BiRefNet outputs raw logits; sigmoid maps them to [0, 1] probabilities
         prob = 1.0 / (1.0 + np.exp(-out))
-        # Precise threshold curve: eliminates background noise, solidifies core subject
-        low_th, high_th = 0.05, 0.82
+        # Preserve fine hair & skin edge semi-transparent gradients cleanly
+        low_th, high_th = 0.02, 0.94
         norm = np.clip((prob - low_th) / (high_th - low_th), 0.0, 1.0)
         norm = norm * norm * (3.0 - 2.0 * norm)
 
         mask_img = Image.fromarray((norm * 255.0).astype(np.uint8), mode="L").resize((w, h), Image.Resampling.LANCZOS)
         alpha_np = np.array(mask_img, dtype=np.uint8)
-        alpha_np[alpha_np < 8] = 0
-        alpha_np[alpha_np > 248] = 255
+        alpha_np[alpha_np < 5] = 0
+        alpha_np[alpha_np > 252] = 255
 
         cutout = img_rgb.convert("RGBA")
         cutout.putalpha(Image.fromarray(alpha_np, mode="L"))
@@ -445,7 +493,7 @@ class BiRefNetPortraitEngine:
         }
 
 
-class RMBG2Engine:
+class RMBG2Engine(_BaseMattingEngine):
     """RMBG-2.0 商业级通用高清抠图引擎.
 
     适合场景：【全身照 / 站姿 / 多人合影 / 复杂服装与手势】
@@ -462,13 +510,20 @@ class RMBG2Engine:
         self.device_mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
         self.threads = max(1, min(32, int(threads or get_persisted_threads())))
         self.session = None
+        self._cpu_session = None
         self.providers = []
         self.error = None
         self.input_name = None
         self.output_name = None
 
     def initialize(self):
-        self.providers = get_best_providers(self.prefer_cpu, device_mode=self.device_mode)
+        # RMBG-2.0 contains dynamic shape attention blocks and Memcpy nodes;
+        # HEURISTIC + kNextPowerOfTwo caused >80s stalls and full VRAM exhaustion on CUDA.
+        self.providers = get_best_providers(
+            self.prefer_cpu,
+            device_mode=self.device_mode,
+            cudnn_conv_algo_search="DEFAULT",
+        )
         names = [p[0] if isinstance(p, tuple) else p for p in self.providers]
         is_gpu = 'CUDAExecutionProvider' in names or 'DmlExecutionProvider' in names
 
@@ -487,10 +542,11 @@ class RMBG2Engine:
                 ort.preload_dlls()
             except Exception:
                 pass
-        opts.enable_mem_pattern = False
         if 'DmlExecutionProvider' in names:
+            opts.enable_mem_pattern = False
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
         else:
+            opts.enable_mem_pattern = True
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         try:
             self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
@@ -512,8 +568,9 @@ class RMBG2Engine:
         threads = max(1, min(32, int(threads)))
         if self.threads != threads:
             self.threads = threads
+            self._cpu_session = None
             if self.session is not None and self.prefer_cpu:
-                self.session = None
+                self.release_session()
 
     def set_device(self, prefer_cpu=False, device_mode=None):
         prefer_cpu = bool(prefer_cpu)
@@ -521,14 +578,10 @@ class RMBG2Engine:
         if self.prefer_cpu != prefer_cpu or self.device_mode != mode:
             self.prefer_cpu = prefer_cpu
             self.device_mode = mode
+            self._cpu_session = None
             if not self.explicit_path:
                 self.model_path = None
-            if self.session is not None:
-                del self.session
-                self.session = None
-                import gc
-                gc.collect()
-            self.providers = []
+            self.release_session()
 
     def predict(self, image):
         if self.session is None:
@@ -542,17 +595,7 @@ class RMBG2Engine:
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
         tensor = np.transpose((arr - mean) / std, (2, 0, 1))[np.newaxis, ...]
 
-        try:
-            ort_outs = self.session.run([self.output_name], {self.input_name: tensor})
-        except Exception as exc:
-            print(f"[RMBG-2.0] GPU 推理异常 ({safe_exception_msg(exc)})，使用 CPU 纯多核临时重试...")
-            import onnxruntime as ort
-            cpu_opts = ort.SessionOptions()
-            cpu_opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
-            cpu_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-            cpu_model_path = resolve_rmbg2_model_path("cpu")
-            cpu_sess = ort.InferenceSession(cpu_model_path, cpu_opts, providers=["CPUExecutionProvider"])
-            ort_outs = cpu_sess.run([self.output_name], {self.input_name: tensor})
+        ort_outs = self._run_with_cpu_fallback(tensor, resolve_rmbg2_model_path, "RMBG-2.0")
         out = ort_outs[0]
         if len(out.shape) == 4:
             out = out[0, 0, :, :]
@@ -560,14 +603,14 @@ class RMBG2Engine:
             out = out[0, :, :]
 
         prob = np.clip(out.astype(np.float32), 0.0, 1.0)
-        low_th, high_th = 0.05, 0.82
+        low_th, high_th = 0.02, 0.94
         norm = np.clip((prob - low_th) / (high_th - low_th), 0.0, 1.0)
         norm = norm * norm * (3.0 - 2.0 * norm)
 
         mask_img = Image.fromarray((norm * 255.0).astype(np.uint8), mode="L").resize((w, h), Image.Resampling.LANCZOS)
         alpha_np = np.array(mask_img, dtype=np.uint8)
-        alpha_np[alpha_np < 8] = 0
-        alpha_np[alpha_np > 248] = 255
+        alpha_np[alpha_np < 5] = 0
+        alpha_np[alpha_np > 252] = 255
 
         cutout = img_rgb.convert("RGBA")
         cutout.putalpha(Image.fromarray(alpha_np, mode="L"))
@@ -621,12 +664,27 @@ class MattingEngineManager:
             if hasattr(engine, "set_device"):
                 engine.set_device(self.prefer_cpu, self.device_mode)
 
+    def release_gpu_sessions(self, keep_engine=None):
+        """Release ONNX sessions for inactive matting engines to reclaim GPU VRAM."""
+        released = False
+        for key, engine in self.engines.items():
+            if keep_engine is not None and key == keep_engine:
+                continue
+            if getattr(engine, "session", None) is not None and hasattr(engine, "release_session"):
+                if engine.release_session():
+                    released = True
+        return released
+
     def warmup(self, engine_name=None):
         """Warm up engine model session asynchronously or synchronously to eliminate cold-start latency."""
         eng_key = self.resolve_engine_name(engine_name or self.default_engine)
         eng = self.engines.get(eng_key)
         if eng:
             try:
+                if self.prefer_cpu or self.device_mode == "cpu":
+                    if eng.session is None:
+                        eng.initialize()
+                    return True
                 dummy = Image.new("RGB", (64, 64), (128, 128, 128))
                 eng.predict(dummy)
                 return True
@@ -660,6 +718,7 @@ class MattingEngineManager:
 
     def predict(self, image, requested_engine=None, auto_fallback=True):
         canonical = self.resolve_engine_name(requested_engine)
+        self.release_gpu_sessions(keep_engine=canonical)
         target = self.engines.get(canonical)
         fallback_used = False
         error_msg = None
@@ -708,10 +767,46 @@ class MattingEngineManager:
         }
 
 
-def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.36):
-    """Intelligently harmonizes portrait lighting and color temperature to match the background scene.
-    1. Skin-tone protected dual-zone ambient lighting harmonization (LAB space statistical transfer).
-    2. Edge environmental light wrap (rim lighting bleed) around person silhouette to eliminate cutout cardboard look.
+from collections import OrderedDict
+import threading
+
+_RAM_CACHE_LOCK = threading.Lock()
+_TEMPLATE_RAM_CACHE = OrderedDict()
+_CUTOUT_RAM_CACHE = OrderedDict()
+_GRAIN_TILE = np.random.default_rng(42).normal(0.0, 1.4, size=(256, 256, 1)).astype(np.float32)
+
+
+def _get_cached_template(template_path, max_dim=2880):
+    try:
+        st = os.stat(template_path)
+        key = (os.path.realpath(template_path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    if key is not None:
+        with _RAM_CACHE_LOCK:
+            cached = _TEMPLATE_RAM_CACHE.get(key)
+            if cached is not None:
+                _TEMPLATE_RAM_CACHE.move_to_end(key)
+                return cached
+    with Image.open(template_path) as template_file:
+        bg = template_file.convert("RGBA")
+        bw, bh = bg.size
+        if max(bw, bh) > max_dim:
+            sc = float(max_dim) / float(max(bw, bh))
+            bg = bg.resize((max(10, int(round(bw * sc))), max(10, int(round(bh * sc)))), Image.Resampling.LANCZOS)
+    if key is not None:
+        with _RAM_CACHE_LOCK:
+            _TEMPLATE_RAM_CACHE[key] = bg
+            while len(_TEMPLATE_RAM_CACHE) > 20:
+                _TEMPLATE_RAM_CACHE.popitem(last=False)
+    return bg
+
+
+def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.60):
+    """Unifies portrait & background into a single physical photographic layer:
+    1. Boundary RGB spill dilation + optical micro-feathering removes dark/gray cutout halos.
+    2. Quantile-anchored LAB midtone, black-point haze & white-balance transfer with natural skin protection.
+    3. Scene ambient bounce tint + luminance-adaptive dual-scale Screen Light Wrap.
     """
     try:
         import cv2
@@ -723,72 +818,99 @@ def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.36):
 
         alpha = p_np[:, :, 3]
         h, w = alpha.shape
-        mask = alpha > 25
+        mask = alpha > 24
         if not np.any(mask):
             return person_rgba
 
-        # Fast downsampled ambient statistics
+        alpha_f = alpha.astype(np.float32) / 255.0
+        p_rgb = p_np[:, :, :3].astype(np.float32)
+
+        # 0. Eliminate dark/gray room fringe along perimeter by eroding pure interior RGB outward
+        solid_in = cv2.erode((alpha > 242).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32)
+        if np.any(solid_in > 0) and np.any((alpha_f > 0.01) & (alpha_f < 0.97)):
+            num_edge = cv2.GaussianBlur(p_rgb * solid_in[:, :, None], (7, 7), 0)
+            den_edge = cv2.GaussianBlur(solid_in, (7, 7), 0)[:, :, None] + 1e-5
+            est_edge = num_edge / den_edge
+            fringe_w = np.clip((0.97 - alpha_f) / 0.92, 0.0, 1.0) * (alpha_f > 0.01) * np.clip(den_edge[:, :, 0] * 3.0, 0.0, 1.0)
+            p_rgb = p_rgb * (1.0 - fringe_w[:, :, None]) + est_edge * fringe_w[:, :, None]
+
+        # Subtle optical bokeh micro-feather on silhouette alpha so sharp cutout matches shallow DOF lens
+        alpha_soft = cv2.GaussianBlur(alpha_f, (3, 3), 0)
+        edge_zone = (alpha_f > 0.01) & (alpha_f < 0.98)
+        alpha_f_blend = np.where(edge_zone, 0.55 * alpha_f + 0.45 * alpha_soft, alpha_f)
+        alpha = np.clip(alpha_f_blend * 255.0, 0, 255).astype(np.uint8)
+
         sw, sh = max(32, w // 4), max(32, h // 4)
-        p_small = cv2.resize(p_np[:, :, :3], (sw, sh), interpolation=cv2.INTER_AREA)
+        hw, hh = max(32, w // 2), max(32, h // 2)
+        p_small = cv2.resize(np.clip(p_rgb, 0, 255).astype(np.uint8), (sw, sh), interpolation=cv2.INTER_AREA)
         bg_small = cv2.resize(bg_np[:, :, :3], (sw, sh), interpolation=cv2.INTER_AREA)
         mask_small = cv2.resize(mask.astype(np.uint8), (sw, sh), interpolation=cv2.INTER_NEAREST) > 0
 
-        p_rgb = p_np[:, :, :3].astype(np.float32)
         if np.any(mask_small):
             p_small_lab = cv2.cvtColor(p_small, cv2.COLOR_RGB2LAB).astype(np.float32)
             bg_small_lab = cv2.cvtColor(bg_small, cv2.COLOR_RGB2LAB).astype(np.float32)
 
-            mu_fg = p_small_lab[mask_small].mean(axis=0)
-            std_fg = p_small_lab[mask_small].std(axis=0) + 1e-4
-            mu_bg = bg_small_lab.reshape(-1, 3).mean(axis=0)
-            std_bg = bg_small_lab.reshape(-1, 3).std(axis=0) + 1e-4
+            bg_l_p10, bg_l_p50, bg_l_p90 = np.percentile(bg_small_lab[:, :, 0], [10, 50, 90])
+            fg_l_p10, fg_l_p50, fg_l_p90 = np.percentile(p_small_lab[mask_small, 0], [10, 50, 90])
+            l_gain = float(np.clip((bg_l_p90 - bg_l_p10) / max(18.0, (fg_l_p90 - fg_l_p10)), 0.78, 1.28))
 
-            scale_std = np.clip(std_bg / std_fg, 0.78, 1.22)
-            p_lab = cv2.cvtColor(p_np[:, :, :3], cv2.COLOR_RGB2LAB).astype(np.float32)
-            p_trans = (p_lab - mu_fg) * scale_std + mu_bg
-            p_trans[:, :, 0] = np.clip(p_trans[:, :, 0], 25.0, 240.0)
-            p_trans[:, :, 1] = np.clip(p_trans[:, :, 1], 0.0, 255.0)
-            p_trans[:, :, 2] = np.clip(p_trans[:, :, 2], 0.0, 255.0)
-            harmonized_rgb = cv2.cvtColor(np.clip(p_trans, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
+            # Match scene ambient black floor + midtone exposure (eliminates 'dim room subject on bright sunlight bg')
+            target_l_base = 0.45 * bg_l_p10 + 0.55 * fg_l_p10
+            midtone_bias = float(np.clip((bg_l_p50 - fg_l_p50) * 0.34, -22.0, 34.0))
 
-            # Skin tone detection in YCrCb for protection
-            p_uint8 = np.clip(p_rgb, 0, 255).astype(np.uint8)
-            ycrcb = cv2.cvtColor(p_uint8, cv2.COLOR_RGB2YCrCb)
-            cr = ycrcb[:, :, 1]
-            cb = ycrcb[:, :, 2]
-            skin_mask = ((cr >= 133) & (cr <= 173) & (cb >= 77) & (cb <= 127)).astype(np.float32)
-            skin_mask = cv2.GaussianBlur(skin_mask, (15, 15), 0)[:, :, np.newaxis]
+            bg_ab_med = np.median(bg_small_lab[:, :, 1:].reshape(-1, 2), axis=0)
+            fg_ab_med = np.median(p_small_lab[mask_small, 1:], axis=0)
+            ab_shift = np.clip(bg_ab_med - fg_ab_med, -30.0, 30.0) * 0.65
 
-            # Dual-zone blending: preserve natural radiant skin, harmonize hair/body/clothing
-            base_strength = max(0.0, min(0.42, float(strength)))
-            zone_weights = base_strength * (1.0 - skin_mask * 0.72)
-            p_rgb = (1.0 - zone_weights) * p_rgb + zone_weights * harmonized_rgb
+            ycrcb_sm = cv2.cvtColor(p_small, cv2.COLOR_RGB2YCrCb)
+            cr_sm = ycrcb_sm[:, :, 1]
+            cb_sm = ycrcb_sm[:, :, 2]
+            skin_sm = ((cr_sm >= 125) & (cr_sm <= 180) & (cb_sm >= 72) & (cb_sm <= 135)).astype(np.float32)
+            skin_sm = cv2.GaussianBlur(skin_sm, (11, 11), 0)
+            skin_mask = cv2.resize(skin_sm, (w, h), interpolation=cv2.INTER_LINEAR)
 
-        # Rim light wrap around outer contour
-        k_size = max(5, int(min(h, w) * 0.007)) | 1
-        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_size, k_size))
-        dilated = cv2.dilate((alpha > 12).astype(np.uint8), kernel)
-        eroded = cv2.erode((alpha > 235).astype(np.uint8), kernel)
-        rim_band = ((dilated > 0) & (eroded == 0)).astype(np.float32)
-        rim_band = cv2.GaussianBlur(rim_band, (k_size, k_size), 0)[:, :, np.newaxis]
+            base_strength = max(0.0, min(0.75, float(strength)))
+            l_weight = base_strength * (1.0 - skin_mask * 0.14)
+            ab_weight = base_strength * (1.0 - skin_mask * 0.32)
 
-        bg_light_small = cv2.GaussianBlur(bg_small.astype(np.float32), (15, 15), 0)
-        bg_light = cv2.resize(bg_light_small, (w, h), interpolation=cv2.INTER_LINEAR)
-        screen_blend = 255.0 - ((255.0 - p_rgb) * (255.0 - bg_light)) / 255.0
-        rim_intensity = 0.35
-        final_rgb = (1.0 - rim_band * rim_intensity) * p_rgb + (rim_band * rim_intensity) * screen_blend
+            p_lab = cv2.cvtColor(np.clip(p_rgb, 0, 255).astype(np.uint8), cv2.COLOR_RGB2LAB).astype(np.float32)
+            l_target = np.clip((p_lab[:, :, 0] - fg_l_p10) * l_gain + target_l_base + midtone_bias, 12.0, 248.0)
+            ab_target = np.clip(p_lab[:, :, 1:] + ab_shift[None, None, :], 0.0, 255.0)
+
+            p_trans = p_lab
+            p_trans[:, :, 0] = p_lab[:, :, 0] * (1.0 - l_weight) + l_target * l_weight
+            p_trans[:, :, 1:] = p_lab[:, :, 1:] * (1.0 - ab_weight[:, :, None]) + ab_target * ab_weight[:, :, None]
+            p_rgb = cv2.cvtColor(np.clip(p_trans, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
+
+            bg_mean_rgb = bg_small.astype(np.float32).mean(axis=(0, 1))
+            bg_tint = np.clip(bg_mean_rgb / (bg_mean_rgb.mean() + 1e-5), 0.84, 1.16)
+            ambient_mult = 0.80 + 0.20 * bg_tint[None, None, :]
+            skin_mod = (1.0 - 0.18 * skin_mask)[:, :, None]
+            p_rgb = p_rgb * ((1.0 - skin_mod) + skin_mod * ambient_mult)
+
+        # Micro-thin ambient edge integration (2px outer perimeter only — eliminates unnatural fuzzy light halo around hair & clothes)
+        fg_bin = mask.astype(np.float32)
+        bg_f_small = bg_small.astype(np.float32)
+        eroded_edge = cv2.erode(fg_bin, np.ones((3, 3), np.uint8))
+        alpha_norm = alpha.astype(np.float32) / 255.0
+        # Only modulate outermost 1-2px transition pixels and soft hair tips; never bleach solid hair/ear/shirt
+        outer_rim = np.clip((fg_bin - eroded_edge) * (1.0 - 0.55 * alpha_norm), 0.0, 1.0)[:, :, None]
+        bg_local = cv2.resize(cv2.GaussianBlur(bg_f_small, (5, 5), 0), (w, h), interpolation=cv2.INTER_LINEAR)
+        ambient_edge = 0.72 * p_rgb + 0.28 * bg_local
+        final_rgb = (1.0 - outer_rim * 0.22) * p_rgb + (outer_rim * 0.22) * ambient_edge
         final_rgb = np.clip(final_rgb, 0, 255).astype(np.uint8)
 
-        out_np = np.dstack([final_rgb, alpha])
-        return Image.fromarray(out_np, "RGBA")
+        return Image.fromarray(np.dstack([final_rgb, alpha]), "RGBA")
     except Exception:
         return person_rgba
 
 
-def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset_x_ratio=0.0, offset_y_ratio=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True):
-    """Accurately composite extracted person onto background template with scale, offset, contact shadow, and environmental lighting harmonization."""
-    with Image.open(template_path) as template_file:
-        bg = template_file.convert("RGBA")
+def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset_x_ratio=0.0, offset_y_ratio=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True, relight=False, relight_model="dpr_lightweight", relight_info_out=None):
+    """Accurately composite extracted person onto background template with optical DOF,
+    depth-weighted ground contact shadow (never floating behind hair), lighting harmonization,
+    and unified camera sensor grain.
+    """
+    bg = _get_cached_template(template_path)
 
     photo_w, photo_h = cutout.size
     bg_w, bg_h = bg.size
@@ -818,8 +940,18 @@ def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset
             canvas_bg = Image.new("RGBA", (canvas_w, canvas_h), (255, 255, 255, 255))
             canvas_bg.paste(bg, (0, 0), bg if bg.mode == "RGBA" else None)
 
+    # 1. Subtle Optical Lens DOF Blur on background so foreground sharpness integrates authentically
+    try:
+        import cv2
+        bg_arr = np.array(canvas_bg, dtype=np.float32)
+        dof_k = max(3, int(min(canvas_w, canvas_h) * 0.004) | 1)
+        bg_arr[:, :, :3] = cv2.GaussianBlur(bg_arr[:, :, :3], (dof_k, dof_k), 0)
+        canvas_bg = Image.fromarray(np.clip(bg_arr, 0, 255).astype(np.uint8), "RGBA")
+    except Exception:
+        pass
+
     person_scale = max(0.1, min(5.0, float(person_scale)))
-    person_scale_base = max(canvas_w / float(photo_w), canvas_h / float(photo_h))
+    person_scale_base = min(canvas_w / float(photo_w), canvas_h / float(photo_h))
     base_person_w = max(10, int(photo_w * person_scale_base))
     base_person_h = max(10, int(photo_h * person_scale_base))
 
@@ -835,38 +967,72 @@ def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset
     canvas_person = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
     canvas_person.paste(resized_cutout, (person_pos_x, person_pos_y), resized_cutout)
 
-    # 1. Spatial Contact Shadow / Ambient Occlusion
+    # 2. Depth-Weighted Lower Grounding Contact Shadow (only weights lower body, zero mid-air sky halo)
     try:
         import cv2
         p_alpha = np.array(canvas_person)[:, :, 3]
-        if np.any(p_alpha > 20):
+        ys = np.where(p_alpha > 24)[0]
+        if ys.size > 0:
+            fg_top = int(ys.min())
+            fg_bot = int(ys.max())
+            fg_span = max(1, fg_bot - fg_top)
+            y_coords = np.arange(canvas_h, dtype=np.float32)[:, None]
+            y_rel = (y_coords - fg_top) / float(fg_span)
+            depth_weight = np.clip((y_rel - 0.44) / 0.56, 0.0, 1.0) ** 1.35
+
             sw, sh = max(16, canvas_w // 4), max(16, canvas_h // 4)
-            alpha_sm = cv2.resize((p_alpha > 20).astype(np.float32), (sw, sh), interpolation=cv2.INTER_AREA)
-            shadow_k = max(7, int(min(sh, sw) * 0.038)) | 1
+            weighted_alpha = (p_alpha.astype(np.float32) / 255.0) * depth_weight
+            alpha_sm = cv2.resize(weighted_alpha, (sw, sh), interpolation=cv2.INTER_AREA)
+            shadow_k = max(11, int(min(sh, sw) * 0.045)) | 1
             shadow_sm = cv2.GaussianBlur(alpha_sm, (shadow_k, shadow_k), 0)
             shadow_full = cv2.resize(shadow_sm, (canvas_w, canvas_h), interpolation=cv2.INTER_LINEAR)
 
-            dx = int(canvas_w * 0.005)
-            dy = int(canvas_h * 0.012)
+            dx = int(canvas_w * 0.008)
+            dy = int(canvas_h * 0.014)
             M = np.float32([[1, 0, dx], [0, 1, dy]])
             shadow_full = cv2.warpAffine(shadow_full, M, (canvas_w, canvas_h))
 
-            shadow_rgba = np.zeros((canvas_h, canvas_w, 4), dtype=np.uint8)
-            shadow_rgba[:, :, :3] = 0
-            shadow_rgba[:, :, 3] = np.clip(shadow_full * 72.0, 0, 255).astype(np.uint8)  # ~28% max opacity
-            shadow_layer = Image.fromarray(shadow_rgba, mode="RGBA")
-            canvas_bg = Image.alpha_composite(canvas_bg, shadow_layer)
+            bg_f = np.array(canvas_bg, dtype=np.float32)
+            bg_f[:, :, :3] = bg_f[:, :, :3] * (1.0 - 0.28 * shadow_full[:, :, None])
+            canvas_bg = Image.fromarray(np.clip(bg_f, 0, 255).astype(np.uint8), "RGBA")
     except Exception:
         pass
 
-    # 2. Lighting Harmonization & Rim Light Wrap
-    if harmonize:
-        canvas_person = harmonize_portrait_relighting(canvas_person, canvas_bg, strength=0.36)
+    # 3. Portrait Relighting Reconstruction (on confirm composite) or Fast LAB Harmonization (on preview)
+    if relight:
+        try:
+            try:
+                from relight_core import reconstruct_portrait_lighting
+            except ImportError:
+                from bin.relight_core import reconstruct_portrait_lighting
+            canvas_person, r_meta = reconstruct_portrait_lighting(
+                canvas_person,
+                canvas_bg,
+                model_name=relight_model,
+            )
+            if isinstance(relight_info_out, dict):
+                relight_info_out.update(r_meta)
+        except Exception as exc:
+            print(f"[MattingCore] Relight reconstruction note: {exc}")
+            if harmonize:
+                canvas_person = harmonize_portrait_relighting(canvas_person, canvas_bg, strength=0.52)
+    elif harmonize:
+        canvas_person = harmonize_portrait_relighting(canvas_person, canvas_bg, strength=0.52)
 
-    return Image.alpha_composite(canvas_bg, canvas_person).convert("RGB")
+    # 4. Alpha Composite + Unified Sensor Film Grain (tiled precomputed noise, <3ms)
+    comp = Image.alpha_composite(canvas_bg, canvas_person).convert("RGB")
+    try:
+        comp_f = np.array(comp, dtype=np.float32)
+        reps_y = (canvas_h + 255) // 256
+        reps_x = (canvas_w + 255) // 256
+        grain = np.tile(_GRAIN_TILE, (reps_y, reps_x, 1))[:canvas_h, :canvas_w, :]
+        comp = Image.fromarray(np.clip(comp_f + grain, 0, 255).astype(np.uint8), "RGB")
+    except Exception:
+        pass
+    return comp
 
 
-def process_with_manager(manager, input_path, output_path, template_path=None, engine=DEFAULT_ENGINE, auto_fallback=True, model=None, template_scale=1.0, offset_x=0.0, offset_y=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True):
+def process_with_manager(manager, input_path, output_path, template_path=None, engine=DEFAULT_ENGINE, auto_fallback=True, model=None, template_scale=1.0, offset_x=0.0, offset_y=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True, relight=False, relight_model="dpr_lightweight", on_cutout_ready=None):
     started = time.time()
     if not os.path.isfile(input_path):
         return {"success": False, "error": f"Input file not found: {input_path}"}
@@ -890,11 +1056,24 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
         meta = None
         if os.path.exists(cache):
             try:
-                with Image.open(cache) as cached:
-                    candidate = cached.convert("RGBA")
-                cached_quality = inspect_quality(candidate)
-                if cached_quality.get("valid"):
-                    cutout = candidate
+                st_c = os.stat(cache)
+                ckey = (os.path.realpath(cache), st_c.st_mtime_ns, st_c.st_size)
+                with _RAM_CACHE_LOCK:
+                    cached_ram = _CUTOUT_RAM_CACHE.get(ckey)
+                    if cached_ram is not None:
+                        _CUTOUT_RAM_CACHE.move_to_end(ckey)
+                        cutout = cached_ram
+                if cutout is None:
+                    with Image.open(cache) as cached:
+                        candidate = cached.convert("RGBA")
+                    cached_quality = inspect_quality(candidate)
+                    if cached_quality.get("valid"):
+                        cutout = candidate
+                        with _RAM_CACHE_LOCK:
+                            _CUTOUT_RAM_CACHE[ckey] = cutout
+                            while len(_CUTOUT_RAM_CACHE) > 6:
+                                _CUTOUT_RAM_CACHE.popitem(last=False)
+                if cutout is not None:
                     eng_obj = manager.engines.get(canonical_engine)
                     meta = {
                         "requested_engine": engine,
@@ -903,7 +1082,6 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
                         "suitable_for": eng_obj.suitable_for if eng_obj else "",
                         "fallback": False,
                         "cache": True,
-                        "quality": cached_quality,
                     }
             except Exception:
                 cutout = None
@@ -915,6 +1093,11 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
             try:
                 cutout.save(temp_cache, format="PNG")
                 os.replace(temp_cache, cache)
+                st_c = os.stat(cache)
+                with _RAM_CACHE_LOCK:
+                    _CUTOUT_RAM_CACHE[(os.path.realpath(cache), st_c.st_mtime_ns, st_c.st_size)] = cutout
+                    while len(_CUTOUT_RAM_CACHE) > 6:
+                        _CUTOUT_RAM_CACHE.popitem(last=False)
             except Exception:
                 if os.path.exists(temp_cache):
                     os.remove(temp_cache)
@@ -939,11 +1122,24 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
             os.replace(temp, output_path)
             kind = "png"
         else:
-            final = composite_natural_portrait(cutout, template_path, template_scale, offset_x, offset_y, person_scale, person_offset_x, person_offset_y, harmonize=harmonize)
+            if callable(on_cutout_ready):
+                try:
+                    on_cutout_ready()
+                except Exception:
+                    pass
+            relight_info = {}
+            final = composite_natural_portrait(
+                cutout, template_path, template_scale, offset_x, offset_y,
+                person_scale, person_offset_x, person_offset_y,
+                harmonize=harmonize, relight=relight, relight_model=relight_model,
+                relight_info_out=relight_info,
+            )
             temp = output_path + f".{uuid.uuid4().hex}.tmp"
             final.save(temp, format="JPEG", quality=95)
             os.replace(temp, output_path)
             kind = "jpeg"
+            if relight_info:
+                meta["relight"] = relight_info
         meta.update({"success": True, "output": output_path, "type": kind, "time_ms": round((time.time() - started) * 1000, 2)})
         return meta
     except Exception as exc:

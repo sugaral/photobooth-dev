@@ -37,8 +37,8 @@ class Rembg
                 throw new \Exception('Failed to save input image');
             }
 
-            // Try high-speed resident GPU microservice on port 8001 first (DirectML GPU ~50ms)
-            $fastServiceUrl = 'http://127.0.0.1:8001/process';
+            // Try high-speed resident GPU microservice first (DirectML GPU ~50ms)
+            $fastServiceUrl = rtrim((string)($rembgConfig['service_url'] ?? (function_exists('photoboothAiServiceBaseUrl') ? photoboothAiServiceBaseUrl() : 'http://127.0.0.1:8001')), '/') . '/process';
             $targetTemplate = 'transparent';
             if (!empty($rembgConfig['background']) && $rembgConfig['background'] !== 'none') {
                 $bgCandidate = PathUtility::getAbsolutePath($rembgConfig['background']);
@@ -67,7 +67,7 @@ class Rembg
                 curl_setopt($chFast, CURLOPT_POST, true);
                 curl_setopt($chFast, CURLOPT_POSTFIELDS, $fastPost);
                 curl_setopt($chFast, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-                curl_setopt($chFast, CURLOPT_TIMEOUT_MS, 35000);
+                curl_setopt($chFast, CURLOPT_TIMEOUT_MS, 150000);
                 curl_setopt($chFast, CURLOPT_CONNECTTIMEOUT_MS, 2000);
                 curl_setopt($chFast, CURLOPT_NOSIGNAL, 1);
                 $fastResp = curl_exec($chFast);

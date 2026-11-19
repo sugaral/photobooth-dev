@@ -273,7 +273,8 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                 });
             }
 
-            if (config.gallery.allow_delete) {
+            // Delete photo button globally removed from gallery lightbox per configuration policy.
+            if (false && config.gallery.allow_delete) {
                 gallery.pswp.ui.registerElement({
                     name: 'delete',
                     ariaLabel: 'delete',

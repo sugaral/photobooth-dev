@@ -16,7 +16,7 @@ final class ProtectConfiguration
                 ->booleanNode('localhost_admin')->defaultValue(true)->end()
                 ->booleanNode('index')->defaultValue(false)->end()
                 ->booleanNode('localhost_index')->defaultValue(false)->end()
-                ->scalarNode('index_redirect')->defaultValue('login')->end()
+                ->scalarNode('index_redirect')->defaultValue('private')->end()
                 ->booleanNode('manual')->defaultValue(false)->end()
                 ->booleanNode('localhost_manual')->defaultValue(false)->end()
                 ->arrayNode('ip_whitelist')

@@ -16,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if ($configuredGpuMode === 'gpu') $configuredGpuMode = 'auto';
     $configuredThreads = (int)($config['rembg']['cpu_threads'] ?? 8);
     $configuredEngine = (string)($config['rembg']['engine'] ?? 'birefnet');
+    $configuredRelightModel = (string)($config['rembg']['relight_model'] ?? 'dpr_lightweight');
     $liveDevice = $configuredGpuMode;
     $liveThreads = $configuredThreads;
     $isGpuActive = false;
@@ -50,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         'gpu_mode' => $configuredGpuMode,
         'threads' => $configuredThreads,
         'engine' => $configuredEngine,
+        'relight_model' => $configuredRelightModel,
         'live_device' => $liveDevice,
         'is_gpu_active' => $isGpuActive,
         'session_initialized' => $sessionInitialized,
@@ -97,6 +99,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         echo json_encode(['success' => false, 'error' => '不支持的抠图模型']);
         exit;
     }
+    $relightModel = isset($inputData['relight_model']) ? strtolower(trim((string)$inputData['relight_model'])) : null;
+    if ($relightModel !== null && !in_array($relightModel, ['dpr_lightweight', 'lbm_relighting', 'ic_light'], true)) {
+        http_response_code(422);
+        echo json_encode(['success' => false, 'error' => '不支持的光影重建模型']);
+        exit;
+    }
 
     // 2.1 写入持久化配置文件 config/my.config.inc.php
     $configUpdated = false;
@@ -118,6 +126,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if ($engine !== null) {
                     $userConfig['rembg']['engine'] = $engine;
+                }
+                if ($relightModel !== null) {
+                    $userConfig['rembg']['relight_model'] = $relightModel;
                 }
                 $configService = ConfigurationService::getInstance();
                 $configService->update($userConfig);
@@ -149,6 +160,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $content = preg_replace("/(['\"]rembg['\"]\s*=>\s*\[)/", "\${1}\n        'engine' => '{$engine}',", $content);
                 }
             }
+            if ($relightModel !== null) {
+                if (preg_match("/(['\"]relight_model['\"]\s*=>\s*)['\"][^'\"]*['\"]/", $content)) {
+                    $content = preg_replace("/(['\"]relight_model['\"]\s*=>\s*)['\"][^'\"]*['\"]/", "\${1}'{$relightModel}'", $content);
+                } else {
+                    $content = preg_replace("/(['\"]rembg['\"]\s*=>\s*\[)/", "\${1}\n        'relight_model' => '{$relightModel}',", $content);
+                }
+            }
             @file_put_contents($configFile, $content);
             $configUpdated = true;
         }
@@ -164,31 +182,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($threads !== null) {
         $postPayloadArr['threads'] = $threads;
     }
+    if ($relightModel !== null) {
+        $postPayloadArr['relight_model'] = $relightModel;
+    }
 
-    $postPayload = json_encode($postPayloadArr);
-    $ctx = stream_context_create([
-        'http' => [
-            'method' => 'POST',
-            'header' => "Content-Type: application/json\r\nContent-Length: " . strlen($postPayload) . "\r\n",
-            'content' => $postPayload,
-            'timeout' => 3.0,
-            'ignore_errors' => true,
-        ]
-    ]);
-    $resp = @file_get_contents($deviceEndpoint, false, $ctx);
-    if ($resp !== false) {
-        $json = json_decode($resp, true);
-        if (is_array($json) && !empty($json['success'])) {
-            $serviceUpdated = true;
-            $serviceMessage = $json['message'] ?? '';
+    if (!empty($postPayloadArr)) {
+        $postPayload = json_encode($postPayloadArr);
+        $ctx = stream_context_create([
+            'http' => [
+                'method' => 'POST',
+                'header' => "Content-Type: application/json\r\nContent-Length: " . strlen($postPayload) . "\r\n",
+                'content' => $postPayload,
+                'timeout' => 3.0,
+                'ignore_errors' => true,
+            ]
+        ]);
+        $resp = @file_get_contents($deviceEndpoint, false, $ctx);
+        if ($resp !== false) {
+            $json = json_decode($resp, true);
+            if (is_array($json) && !empty($json['success'])) {
+                $serviceUpdated = true;
+                $serviceMessage = $json['message'] ?? '';
+            }
         }
     }
 
-    if (!$serviceMessage) {
+    if (!$serviceMessage || ($relightModel !== null && $gpuMode === null && $threads === null)) {
         if (in_array($gpuMode, ['cuda', 'directml'], true)) {
             $serviceMessage = '所选 GPU provider 当前不可用，未切换设备';
         } elseif ($threads !== null) {
             $serviceMessage = "AI抠图已即时切换为 CPU {$threads} 核心并行计算";
+        } elseif ($relightModel !== null) {
+            $modelLabels = [
+                'dpr_lightweight' => 'CPU 轻量重打光 (DPR)',
+                'lbm_relighting' => 'LBM Relighting',
+                'ic_light' => 'IC-Light',
+            ];
+            $label = $modelLabels[$relightModel] ?? $relightModel;
+            $serviceMessage = "光影重建模型已切换为 {$label} 并即时生效";
         } else {
             $serviceMessage = 'AI抠图配置已更新';
         }
@@ -215,6 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'gpu_mode' => $gpuMode,
         'threads' => $threads,
         'engine' => $engine,
+        'relight_model' => $relightModel,
         'config_updated' => $configUpdated,
         'service_updated' => $serviceUpdated,
         'applied' => $applied,

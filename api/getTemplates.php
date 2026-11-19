@@ -19,24 +19,26 @@ $builtinDir = realpath(__DIR__ . '/../resources/img/templates');
 if ($builtinDir && is_dir($builtinDir)) {
     $files = scandir($builtinDir);
     $friendlyNames = [
-        'beach_sunset.jpg' => '海滩日落',
-        'cyberpunk_neon.jpg' => '赛博朋克',
-        'cosmic_space.jpg' => '璀璨星空',
-        'nature_forest.jpg' => '自然森林',
-        'studio_light.jpg' => '高级影棚',
-        'id_red.png' => '标准红底',
-        'id_blue.png' => '标准蓝底',
-        'id_white.png' => '标准白底',
-        'bg_scene_01.jpg' => '优雅派对',
-        'bg_scene_02.jpg' => '城市天际',
-        'bg_scene_03.jpg' => '阳光庄园',
-        'bg_scene_04.jpg' => '炫彩光斑',
-        'bg_scene_05.jpg' => '艺术空间',
-        'bg_scene_06.jpg' => '复古质感'
+        'scene_paris_cafe.jpg' => '巴黎咖啡馆',
+        'scene_sakura_kyoto.jpg' => '京都樱花巷',
+        'scene_minimal_gallery.jpg' => '极简美术馆',
+        'scene_neon_tokyo.jpg' => '东京霓虹夜',
+        'scene_tropical_coast.jpg' => '海滨日落湾',
+        'scene_nordic_forest.jpg' => '北欧雾森林',
+        'scene_vintage_library.jpg' => '复古暖书屋',
+        'scene_iceland_aurora.jpg' => '冰岛极光夜',
+        'scene_sea_terrace_half.jpg' => '海景露台（半身）',
+        'scene_sunlit_loft_half.jpg' => '暖阳白纱（半身）',
+        'scene_glasshouse_half.jpg' => '植物花房（半身）',
+        'scene_rooftop_dusk_half.jpg' => '暮色天台（半身）',
+        'scene_european_street_full.jpg' => '欧式长街（全身）',
+        'scene_modern_atrium_full.jpg' => '美术中庭（全身）',
+        'scene_autumn_park_full.jpg' => '金秋银杏（全身）',
+        'scene_studio_cyc_full.jpg' => '光影影棚（全身）',
     ];
 
     foreach ($files as $file) {
-        if ($file === '.' || $file === '..' || $file === 'transparent.png') {
+        if ($file === '.' || $file === '..' || $file === 'transparent.png' || $file === 'icon_natural.png') {
             continue;
         }
         $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
