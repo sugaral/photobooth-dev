@@ -3,9 +3,142 @@
 @set_time_limit(180);
 require_once __DIR__ . '/../lib/boot.php';
 
-use Photobooth\Service\LanguageService;
+use Photobooth\Service\AiServiceLauncher;
 
 header('Content-Type: application/json');
+
+function sendMattingResult(array $resultJson, string $outputPath, string $filename, bool $apply, string $requestedEngine, bool $fallbackUsed): void
+{
+    $outFilename = basename($outputPath);
+    $ext = pathinfo($outputPath, PATHINFO_EXTENSION);
+    // Generate thumbnail if Photobooth has image processor or thumbs directory
+    $thumbsDir = realpath(__DIR__ . '/../data/thumbs');
+    if ($thumbsDir && !is_file($thumbsDir . DIRECTORY_SEPARATOR . $outFilename)) {
+        $thumbPath = $thumbsDir . DIRECTORY_SEPARATOR . $outFilename;
+        // Simple downscale for thumbnail
+        try {
+            if ($ext === 'png') {
+                $im = @imagecreatefrompng($outputPath);
+            } else {
+                $im = @imagecreatefromjpeg($outputPath);
+            }
+            if ($im) {
+                $w = imagesx($im);
+                $h = imagesy($im);
+                $nw = 500;
+                $nh = intval($h * ($nw / $w));
+                $thumb = imagecreatetruecolor($nw, $nh);
+                if ($ext === 'png') {
+                    imagealphablending($thumb, false);
+                    imagesavealpha($thumb, true);
+                }
+                imagecopyresampled($thumb, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                if ($ext === 'png') {
+                    imagepng($thumb, $thumbPath);
+                } else {
+                    imagejpeg($thumb, $thumbPath, 85);
+                }
+                imagedestroy($thumb);
+                imagedestroy($im);
+            }
+        } catch (\Throwable $t) {
+            // Ignore thumb generation error
+        }
+    }
+
+    $metadata = [
+        'requested_engine' => $requestedEngine,
+        'used_engine' => (string)($resultJson['used_engine'] ?? $resultJson['engine'] ?? $requestedEngine),
+        'fallback' => $fallbackUsed || !empty($resultJson['fallback']),
+    ];
+    if (!empty($resultJson['fallback_reason'])) {
+        $metadata['fallback_reason'] = (string)$resultJson['fallback_reason'];
+    }
+    if (isset($resultJson['time_ms']) && is_numeric($resultJson['time_ms'])) {
+        $metadata['time_ms'] = (float)$resultJson['time_ms'];
+    }
+    if (!empty($resultJson['relight']) && is_array($resultJson['relight'])) {
+        $metadata['relight'] = $resultJson['relight'];
+    }
+
+    echo json_encode([
+        'success' => true,
+        'filename' => $outFilename,
+        'file' => $outFilename,
+        'url' => ($apply ? 'data/images/' : 'data/tmp/') . $outFilename,
+        'original' => $filename,
+        'matting' => $metadata,
+        'relight' => $resultJson['relight'] ?? null,
+    ], JSON_UNESCAPED_SLASHES);
+}
+
+function jobError(string $error, int $status): void
+{
+    http_response_code($status);
+    echo json_encode(['error' => $error], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// Both calls return promptly, including while the single PHP web worker is serving a kiosk.
+function requestCutoutJob(string $baseUrl, ?string $jobId, ?string $postData = null): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    if (!function_exists('curl_init')) {
+        jobError('PHP 缺少 cURL 扩展，无法连接抠图服务', 503);
+    }
+    $url = $baseUrl . '/jobs' . ($jobId === null ? '' : '/' . $jobId);
+    $handle = curl_init($url);
+    curl_setopt_array($handle, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT_MS => 4000,
+        CURLOPT_CONNECTTIMEOUT_MS => 1000,
+        CURLOPT_NOSIGNAL => true,
+    ]);
+    if ($postData !== null) {
+        curl_setopt_array($handle, [
+            CURLOPT_POST => true, CURLOPT_POSTFIELDS => $postData,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        ]);
+    }
+    $response = curl_exec($handle);
+    // Start only the configured local daemon, and only if the connection was refused before submission.
+    if ($postData !== null && curl_errno($handle) === CURLE_COULDNT_CONNECT
+        && $baseUrl === 'http://127.0.0.1:' . photoboothAiServicePort()) {
+        try {
+            (new AiServiceLauncher())->ensureReady();
+            $response = curl_exec($handle);
+        } catch (Throwable $e) {
+            jobError($e->getMessage(), 503);
+        }
+    }
+    $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+    $job = is_string($response) ? json_decode($response, true) : null;
+    if (!is_array($job)) {
+        jobError('暂时无法连接抠图服务', 503);
+    }
+    if (!empty($job['pending']) && !empty($job['job_id'])) {
+        http_response_code(202);
+        echo json_encode(['pending' => true, 'job_id' => $job['job_id']]);
+        exit;
+    }
+    if (empty($job['success'])) {
+        $error = ($postData !== null && $status === 404)
+            ? '请重启 AI 服务以加载新版抠图功能'
+            : (string)($job['error'] ?? '抠图服务返回了无效结果');
+        jobError($error, $status >= 400 && $status <= 599 ? $status : 502);
+    }
+
+    $output = realpath((string)($job['output'] ?? ''));
+    if (!$output || dirname($output) !== realpath(__DIR__ . '/../data/images')
+        || pathinfo($output, PATHINFO_EXTENSION) !== 'png' || !is_file($output) || filesize($output) === 0) {
+        jobError('找不到已生成的透明图，请用原照片重试', 410);
+    }
+    sendMattingResult($job, $output, basename((string)$job['input']), true, (string)$job['requested_engine'], false);
+    exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -53,6 +186,14 @@ $servicePort = isset($serviceParsed['port']) ? (int)$serviceParsed['port'] : 800
 $serviceUrl = $serviceBaseUrl . '/process';
 $connectTimeoutMs = max(100, (int)($configRembg['connect_timeout_ms'] ?? 3000));
 $requestTimeoutMs = max($connectTimeoutMs, (int)($configRembg['request_timeout_ms'] ?? 150000));
+if ($action === 'status') {
+    $jobId = (string)($_POST['job_id'] ?? '');
+    if (!preg_match('/^[a-f0-9]{32}$/D', $jobId)) {
+        jobError('无效的抠图任务编号', 400);
+    }
+    requestCutoutJob($serviceBaseUrl, $jobId);
+}
+
 $cmd = null;
 $stderr = '';
 $fallbackUsed = false;
@@ -157,11 +298,6 @@ if ($relightEnabled && $requestedRelightModel !== 'dpr_lightweight') {
     $requestTimeoutMs = max($requestTimeoutMs, 260000);
 }
 
-$serviceBaseUrl = rtrim((string)($configRembg['service_url'] ?? (function_exists('photoboothAiServiceBaseUrl') ? photoboothAiServiceBaseUrl($config ?? null) : 'http://127.0.0.1:8001')), '/');
-$serviceParsed = parse_url($serviceBaseUrl);
-$serviceHost = (string)($serviceParsed['host'] ?? '127.0.0.1');
-$servicePort = isset($serviceParsed['port']) ? (int)$serviceParsed['port'] : 8001;
-$serviceUrl = $serviceBaseUrl . '/process';
 $postData = json_encode([
     'input' => $inputPath,
     'output' => $outputPath,
@@ -177,6 +313,10 @@ $postData = json_encode([
     'relight' => $relightEnabled,
     'relight_model' => $requestedRelightModel,
 ], JSON_UNESCAPED_SLASHES);
+
+if ($action === 'apply' && $template === 'transparent' && ($_POST['async'] ?? '') === '1') {
+    requestCutoutJob($serviceBaseUrl, null, $postData);
+}
 
 if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
@@ -344,65 +484,7 @@ if ($returnCode !== 0 && !$daemonListening) {
 }
 
 if ($returnCode === 0 && $resultJson && !empty($resultJson['success']) && is_file($outputPath) && filesize($outputPath) > 0) {
-    // Generate thumbnail if Photobooth has image processor or thumbs directory
-    $thumbsDir = realpath(__DIR__ . '/../data/thumbs');
-    if ($thumbsDir && file_exists($outputPath)) {
-        $thumbPath = $thumbsDir . DIRECTORY_SEPARATOR . $outFilename;
-        // Simple downscale for thumbnail
-        try {
-            if ($ext === 'png') {
-                $im = @imagecreatefrompng($outputPath);
-            } else {
-                $im = @imagecreatefromjpeg($outputPath);
-            }
-            if ($im) {
-                $w = imagesx($im);
-                $h = imagesy($im);
-                $nw = 500;
-                $nh = intval($h * ($nw / $w));
-                $thumb = imagecreatetruecolor($nw, $nh);
-                if ($ext === 'png') {
-                    imagealphablending($thumb, false);
-                    imagesavealpha($thumb, true);
-                }
-                imagecopyresampled($thumb, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
-                if ($ext === 'png') {
-                    imagepng($thumb, $thumbPath);
-                } else {
-                    imagejpeg($thumb, $thumbPath, 85);
-                }
-                imagedestroy($thumb);
-                imagedestroy($im);
-            }
-        } catch (\Throwable $t) {
-            // Ignore thumb generation error
-        }
-    }
-
-    $metadata = [
-        'requested_engine' => $requestedEngine,
-        'used_engine' => (string)($resultJson['used_engine'] ?? $resultJson['engine'] ?? $requestedEngine),
-        'fallback' => $fallbackUsed || !empty($resultJson['fallback']),
-    ];
-    if (!empty($resultJson['fallback_reason'])) {
-        $metadata['fallback_reason'] = (string)$resultJson['fallback_reason'];
-    }
-    if (isset($resultJson['time_ms']) && is_numeric($resultJson['time_ms'])) {
-        $metadata['time_ms'] = (float)$resultJson['time_ms'];
-    }
-    if (!empty($resultJson['relight']) && is_array($resultJson['relight'])) {
-        $metadata['relight'] = $resultJson['relight'];
-    }
-
-    echo json_encode([
-        'success' => true,
-        'filename' => $outFilename,
-        'file' => $outFilename,
-        'url' => ($action === 'apply' ? 'data/images/' : 'data/tmp/') . $outFilename,
-        'original' => $filename,
-        'matting' => $metadata,
-        'relight' => $resultJson['relight'] ?? null,
-    ], JSON_UNESCAPED_SLASHES);
+    sendMattingResult($resultJson, $outputPath, $filename, $action === 'apply', $requestedEngine, $fallbackUsed);
 } else {
     $errorMsg = ($resultJson && isset($resultJson['error'])) ? (string)$resultJson['error'] : ($serviceError ?: ($stderr ?: 'Processing failed'));
     $errorResponse = ['error' => $errorMsg, 'requested_engine' => $requestedEngine];

@@ -2,13 +2,8 @@
 
 use Photobooth\Utility\ComponentUtility;
 
-$mattingGpuMode = strtolower(trim((string)($config['rembg']['gpu_mode'] ?? 'auto')));
-$mattingCpuThreads = (int)($config['rembg']['cpu_threads'] ?? 8);
 $mattingEngine = strtolower(trim((string)($config['rembg']['engine'] ?? 'birefnet')));
 $mattingStageTag = $mattingEngine === 'rmbg2' ? 'RMBG-2.0 · PRECISION MATTE' : 'BiRefNet · HAIRLINE ALPHA';
-$mattingDeviceTag = $mattingGpuMode === 'cpu'
-    ? ('CPU ' . $mattingCpuThreads . 'C · 4K COMPOSITE')
-    : 'GPU 4K COMPOSITE';
 
 echo '<div class="stage stage--result rotarygroup" data-stage="result">';
 
@@ -72,7 +67,7 @@ echo '
 </div>
 
 <!-- AI Matting Loading Feedback Overlay (Full-Stage Immersive Widescreen Studio Scanner) -->
-<div class="stage-matting-loader" id="stageMattingLoader" style="display:none;" aria-live="polite">
+<div class="stage-matting-loader" id="stageMattingLoader" style="display:none;">
     <div class="stage-matting-loader-backdrop">
         <div class="matting-aurora matting-aurora--a"></div>
         <div class="matting-aurora matting-aurora--b"></div>
@@ -90,7 +85,7 @@ echo '
                 <span id="stageMattingStageTag">' . htmlspecialchars($mattingStageTag, ENT_QUOTES, 'UTF-8') . '</span>
             </div>
             <div class="matting-hud-tag matting-hud-tag--br">
-                <span id="stageMattingGpuTag">' . htmlspecialchars($mattingDeviceTag, ENT_QUOTES, 'UTF-8') . '</span>
+                <span id="stageMattingGpuTag"></span>
             </div>
         </div>
         <div class="matting-hud-panel">
@@ -99,53 +94,18 @@ echo '
                 <span id="stageMattingBadgeText">AI MATTING STUDIO · 实时图层分离</span>
             </div>
             <h2 class="stage-matting-title" id="stageMattingTitle">正在精修发丝级人像图层</h2>
-            <p class="stage-matting-desc" id="stageMattingEngineHint">正在精确分离人像主体轮廓与微米级发丝边缘…</p>
-
-            <div class="matting-steps" id="stageMattingSteps">
-                <div class="matting-step is-active" data-step="0">
-                    <span class="matting-step-idx">01</span>
-                    <div class="matting-step-copy">
-                        <strong>人像主体语义定位</strong>
-                        <span>Subject &amp; Pose Segmentation</span>
-                    </div>
-                    <i class="matting-step-state"></i>
-                </div>
-                <div class="matting-step" data-step="1">
-                    <span class="matting-step-idx">02</span>
-                    <div class="matting-step-copy">
-                        <strong>发丝级 Alpha 透明通道提取</strong>
-                        <span>Sub-pixel Hairline Alpha Matte</span>
-                    </div>
-                    <i class="matting-step-state"></i>
-                </div>
-                <div class="matting-step" data-step="2">
-                    <span class="matting-step-idx">03</span>
-                    <div class="matting-step-copy">
-                        <strong>边缘去溢色与色彩净化</strong>
-                        <span>Foreground Edge Decontamination</span>
-                    </div>
-                    <i class="matting-step-state"></i>
-                </div>
-                <div class="matting-step" data-step="3">
-                    <span class="matting-step-idx">04</span>
-                    <div class="matting-step-copy">
-                        <strong>场景光影匹配与自然合层</strong>
-                        <span>Optical Ambient Harmonization</span>
-                    </div>
-                    <i class="matting-step-state"></i>
-                </div>
-            </div>
+            <p class="stage-matting-desc" id="stageMattingEngineHint" role="status">正在提交抠图请求…</p>
+            <button type="button" id="btnLeaveMatting" class="resizer-btn resizer-action">返回编辑</button>
 
             <div class="matting-hud-meter">
                 <div class="matting-hud-meter-top">
                     <div class="matting-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
                     <div class="matting-hud-stats">
-                        <span class="matting-hud-elapsed" id="stageMattingElapsed">00:00</span>
-                        <span class="matting-hud-pct" id="stageMattingPct">18%</span>
+                        <span class="matting-hud-elapsed" role="timer" aria-label="已等待" id="stageMattingElapsed">00:00</span>
                     </div>
                 </div>
                 <div class="matting-progress-track" aria-hidden="true">
-                    <i id="stageMattingProgressFill"></i>
+                    <i></i>
                 </div>
             </div>
         </div>

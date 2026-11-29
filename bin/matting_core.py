@@ -239,11 +239,11 @@ def clean_cutout_defringe(cutout, orig_image=None):
         num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(bin_mask, connectivity=8)
         if num_labels > 2:
             areas = stats[1:, cv2.CC_STAT_AREA]
-            max_idx = np.argmax(areas) + 1
-            max_area = areas[max_idx - 1]
-            for lbl in range(1, num_labels):
-                if stats[lbl, cv2.CC_STAT_AREA] < max_area * 0.015:
-                    alpha[labels == lbl] = 0
+            # Map component IDs once. Scanning the full photo for each speck
+            # can dominate processing on a noisy frame with no subject.
+            remove = stats[:, cv2.CC_STAT_AREA] < areas.max() * 0.015
+            remove[0] = False
+            alpha[remove[labels]] = 0
 
         # 2. Bottom corner edge-guided flare prune (removes shelf/props touching lower border)
         src_for_edge = np.array(orig_image.convert("RGB")) if orig_image is not None else arr[:, :, :3]
@@ -327,7 +327,74 @@ def inspect_quality(cutout):
 
 
 class _BaseMattingEngine:
-    """Shared session lifecycle and cached CPU fallback for ONNX matting engines."""
+    """Keep one active session per engine, including a CPU fallback."""
+
+    cudnn_conv_algo_search = "HEURISTIC"
+
+    def _create_session(self, providers):
+        import onnxruntime as ort
+        names = [p[0] if isinstance(p, tuple) else p for p in providers]
+        is_gpu = any(p in ("CUDAExecutionProvider", "DmlExecutionProvider") for p in names)
+        if not self.explicit_path:
+            self.model_path = self.resolve_model_path("cuda" if is_gpu else "cpu")
+        if not os.path.exists(self.model_path):
+            raise FileNotFoundError(f"{self.display_name} 模型文件不存在: {self.model_path}")
+
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 2 if is_gpu else self.threads
+        opts.inter_op_num_threads = 1
+        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        # CPU activations for the 1024px model are several GiB. Return temporary
+        # blocks to the system rather than retaining the peak for the next photo.
+        opts.enable_cpu_mem_arena = False
+        opts.enable_mem_pattern = is_gpu and self.name == "rmbg2" and "DmlExecutionProvider" not in names
+        opts.graph_optimization_level = (
+            ort.GraphOptimizationLevel.ORT_DISABLE_ALL if "DmlExecutionProvider" in names
+            else ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        )
+        if "CUDAExecutionProvider" in names and hasattr(ort, "preload_dlls"):
+            try:
+                ort.preload_dlls()
+            except Exception:
+                pass
+        self.session = ort.InferenceSession(self.model_path, opts, providers=providers)
+        self.providers = self.session.get_providers()
+        self.input_name = self.session.get_inputs()[0].name
+        self.output_name = self.session.get_outputs()[0].name
+        self.error = None
+
+    def initialize(self):
+        providers = get_best_providers(
+            self.prefer_cpu, device_mode=self.device_mode,
+            cudnn_conv_algo_search=self.cudnn_conv_algo_search,
+        )
+        try:
+            self._create_session(providers)
+            return
+        except Exception as exc:
+            if providers == ["CPUExecutionProvider"]:
+                raise
+            print(f"[{self.display_name}] Session init failed: {safe_exception_msg(exc)}. Fallback to CPU.")
+        # Leave the except block first so its traceback releases native objects.
+        self.release_session()
+        self._create_session(["CPUExecutionProvider"])
+
+    def set_threads(self, threads):
+        threads = max(1, min(32, int(threads)))
+        if self.threads != threads:
+            self.threads = threads
+            if self.providers == ["CPUExecutionProvider"]:
+                self.release_session()
+
+    def set_device(self, prefer_cpu=False, device_mode=None):
+        prefer_cpu = bool(prefer_cpu)
+        mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
+        if self.prefer_cpu != prefer_cpu or self.device_mode != mode:
+            self.prefer_cpu = prefer_cpu
+            self.device_mode = mode
+            if not self.explicit_path:
+                self.model_path = None
+            self.release_session()
 
     def release_session(self):
         released = False
@@ -340,22 +407,16 @@ class _BaseMattingEngine:
             gc.collect()
         return released
 
-    def _run_with_cpu_fallback(self, tensor, cpu_resolver, label):
+    def _run_with_cpu_fallback(self, tensor):
         try:
             return self.session.run([self.output_name], {self.input_name: tensor})
         except Exception as exc:
-            print(f"[{label}] GPU 推理异常 ({safe_exception_msg(exc)})，释放 GPU 会话并使用 CPU 多核重试...")
-            self.release_session()
-            if getattr(self, "_cpu_session", None) is None:
-                import onnxruntime as ort
-                cpu_opts = ort.SessionOptions()
-                cpu_opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
-                cpu_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-                cpu_model_path = cpu_resolver("cpu")
-                self._cpu_session = ort.InferenceSession(
-                    cpu_model_path, cpu_opts, providers=["CPUExecutionProvider"]
-                )
-            return self._cpu_session.run([self.output_name], {self.input_name: tensor})
+            if self.providers == ["CPUExecutionProvider"]:
+                raise
+            print(f"[{self.display_name}] GPU 推理异常 ({safe_exception_msg(exc)})，释放 GPU 会话并使用 CPU 多核重试...")
+        self.release_session()
+        self._create_session(["CPUExecutionProvider"])
+        return self.session.run([self.output_name], {self.input_name: tensor})
 
 
 class BiRefNetPortraitEngine(_BaseMattingEngine):
@@ -368,6 +429,8 @@ class BiRefNetPortraitEngine(_BaseMattingEngine):
     display_name = "BiRefNet-Portrait"
     suitable_for = "适合半身照 / 自拍照 / 大头贴 / 精细发丝"
 
+    resolve_model_path = staticmethod(resolve_birefnet_model_path)
+
     def __init__(self, model_path=None, prefer_cpu=False, threads=None, device_mode=None):
         self.explicit_path = model_path is not None
         self.model_path = model_path
@@ -375,72 +438,10 @@ class BiRefNetPortraitEngine(_BaseMattingEngine):
         self.device_mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
         self.threads = max(1, min(32, int(threads or get_persisted_threads())))
         self.session = None
-        self._cpu_session = None
         self.providers = []
         self.error = None
         self.input_name = None
         self.output_name = None
-
-    def initialize(self):
-        self.providers = get_best_providers(self.prefer_cpu, device_mode=self.device_mode)
-        names = [p[0] if isinstance(p, tuple) else p for p in self.providers]
-        is_gpu = 'CUDAExecutionProvider' in names or 'DmlExecutionProvider' in names
-
-        if not self.explicit_path or not self.model_path:
-            self.model_path = resolve_birefnet_model_path("cuda" if is_gpu else "cpu")
-
-        if not os.path.exists(self.model_path):
-            raise FileNotFoundError(f"BiRefNet 模型文件不存在: {self.model_path}")
-        import onnxruntime as ort
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2 if is_gpu else max(1, min(32, int(self.threads)))
-        opts.inter_op_num_threads = 1
-        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        if 'CUDAExecutionProvider' in names and hasattr(ort, 'preload_dlls'):
-            try:
-                ort.preload_dlls()
-            except Exception:
-                pass
-        opts.enable_mem_pattern = False
-        if 'DmlExecutionProvider' in names:
-            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
-        else:
-            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        try:
-            self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
-        except Exception as exc:
-            print(f"[BiRefNet] Session init with {self.providers} failed: {safe_exception_msg(exc)}. Fallback to CPU.")
-            self.providers = ["CPUExecutionProvider"]
-            self.prefer_cpu = True
-            self.model_path = resolve_birefnet_model_path("cpu")
-            opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
-            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-            self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
-        active = self.session.get_providers()
-        self.providers = active
-
-        self.input_name = self.session.get_inputs()[0].name
-        self.output_name = self.session.get_outputs()[0].name
-        self.error = None
-
-    def set_threads(self, threads):
-        threads = max(1, min(32, int(threads)))
-        if self.threads != threads:
-            self.threads = threads
-            self._cpu_session = None
-            if self.session is not None and self.prefer_cpu:
-                self.release_session()
-
-    def set_device(self, prefer_cpu=False, device_mode=None):
-        prefer_cpu = bool(prefer_cpu)
-        mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
-        if self.prefer_cpu != prefer_cpu or self.device_mode != mode:
-            self.prefer_cpu = prefer_cpu
-            self.device_mode = mode
-            self._cpu_session = None
-            if not self.explicit_path:
-                self.model_path = None
-            self.release_session()
 
     def predict(self, image):
         if self.session is None:
@@ -454,7 +455,7 @@ class BiRefNetPortraitEngine(_BaseMattingEngine):
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
         tensor = np.transpose((arr - mean) / std, (2, 0, 1))[np.newaxis, ...]
 
-        ort_outs = self._run_with_cpu_fallback(tensor, resolve_birefnet_model_path, "BiRefNet")
+        ort_outs = self._run_with_cpu_fallback(tensor)
 
         out = ort_outs[0]
         if len(out.shape) == 4:
@@ -503,6 +504,9 @@ class RMBG2Engine(_BaseMattingEngine):
     display_name = "RMBG-2.0"
     suitable_for = "适合全身照 / 站姿 / 多人合影 / 复杂服装与手势"
 
+    resolve_model_path = staticmethod(resolve_rmbg2_model_path)
+    cudnn_conv_algo_search = "DEFAULT"
+
     def __init__(self, model_path=None, prefer_cpu=True, threads=None, device_mode=None):
         self.explicit_path = model_path is not None
         self.model_path = model_path
@@ -510,78 +514,10 @@ class RMBG2Engine(_BaseMattingEngine):
         self.device_mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
         self.threads = max(1, min(32, int(threads or get_persisted_threads())))
         self.session = None
-        self._cpu_session = None
         self.providers = []
         self.error = None
         self.input_name = None
         self.output_name = None
-
-    def initialize(self):
-        # RMBG-2.0 contains dynamic shape attention blocks and Memcpy nodes;
-        # HEURISTIC + kNextPowerOfTwo caused >80s stalls and full VRAM exhaustion on CUDA.
-        self.providers = get_best_providers(
-            self.prefer_cpu,
-            device_mode=self.device_mode,
-            cudnn_conv_algo_search="DEFAULT",
-        )
-        names = [p[0] if isinstance(p, tuple) else p for p in self.providers]
-        is_gpu = 'CUDAExecutionProvider' in names or 'DmlExecutionProvider' in names
-
-        if not self.explicit_path or not self.model_path:
-            self.model_path = resolve_rmbg2_model_path("cuda" if is_gpu else "cpu")
-
-        if not os.path.exists(self.model_path):
-            raise FileNotFoundError(f"RMBG-2.0 模型文件不存在: {self.model_path}")
-        import onnxruntime as ort
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2 if is_gpu else max(1, min(32, int(self.threads)))
-        opts.inter_op_num_threads = 1
-        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        if 'CUDAExecutionProvider' in names and hasattr(ort, 'preload_dlls'):
-            try:
-                ort.preload_dlls()
-            except Exception:
-                pass
-        if 'DmlExecutionProvider' in names:
-            opts.enable_mem_pattern = False
-            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
-        else:
-            opts.enable_mem_pattern = True
-            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        try:
-            self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
-        except Exception as exc:
-            print(f"[RMBG-2.0] Session init with {self.providers} failed: {safe_exception_msg(exc)}. Fallback to CPU.")
-            self.providers = ["CPUExecutionProvider"]
-            self.prefer_cpu = True
-            self.model_path = resolve_rmbg2_model_path("cpu")
-            opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
-            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-            self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
-        active = self.session.get_providers()
-        self.providers = active
-        self.input_name = self.session.get_inputs()[0].name
-        self.output_name = self.session.get_outputs()[0].name
-        self.error = None
-
-    def set_threads(self, threads):
-        threads = max(1, min(32, int(threads)))
-        if self.threads != threads:
-            self.threads = threads
-            self._cpu_session = None
-            if self.session is not None and self.prefer_cpu:
-                self.release_session()
-
-    def set_device(self, prefer_cpu=False, device_mode=None):
-        prefer_cpu = bool(prefer_cpu)
-        mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
-        if self.prefer_cpu != prefer_cpu or self.device_mode != mode:
-            self.prefer_cpu = prefer_cpu
-            self.device_mode = mode
-            self._cpu_session = None
-            if not self.explicit_path:
-                self.model_path = None
-            self.release_session()
 
     def predict(self, image):
         if self.session is None:
@@ -595,7 +531,7 @@ class RMBG2Engine(_BaseMattingEngine):
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
         tensor = np.transpose((arr - mean) / std, (2, 0, 1))[np.newaxis, ...]
 
-        ort_outs = self._run_with_cpu_fallback(tensor, resolve_rmbg2_model_path, "RMBG-2.0")
+        ort_outs = self._run_with_cpu_fallback(tensor)
         out = ort_outs[0]
         if len(out.shape) == 4:
             out = out[0, 0, :, :]
@@ -735,6 +671,7 @@ class MattingEngineManager:
             }
         except Exception as exc:
             error_msg = safe_exception_msg(exc)
+            target.release_session()
             if not auto_fallback:
                 raise
 
@@ -1089,6 +1026,8 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
         if cutout is None:
             cutout, meta = manager.predict(image, canonical_engine, auto_fallback)
             cutout = clean_cutout_defringe(cutout, orig_image=image)
+            if cutout.getchannel("A").getextrema()[1] <= 8:
+                raise ValueError("未检测到可抠出的人像，请站入取景框后重新拍摄。")
             temp_cache = cache + f".{uuid.uuid4().hex}.tmp"
             try:
                 cutout.save(temp_cache, format="PNG")

@@ -8,20 +8,6 @@
     let cachedHudPreviewImg = null;
     let cachedHudPreviewUrl = '';
 
-    const MATTING_STEP_COPY = [
-        { title: '人像主体语义定位', sub: 'Subject & Pose Segmentation' },
-        { title: '发丝级 Alpha 透明通道提取', sub: 'Sub-pixel Hairline Alpha Matte' },
-        { title: '边缘去溢色与色彩净化', sub: 'Foreground Edge Decontamination' },
-        { title: '场景光影匹配与自然合层', sub: 'Optical Ambient Harmonization' }
-    ];
-
-    const RELIGHT_STEP_COPY = [
-        { title: '背景主光与色温采样', sub: 'Ambient Light & Color Temperature' },
-        { title: '三维受光场与立体阴影建模', sub: '3D Irradiance & Shadow Field' },
-        { title: '发丝轮廓光与边缘融合', sub: 'Rim Lighting & Edge Harmonization' },
-        { title: '4K 无损光影重建输出', sub: '4K Neural Relight Render' }
-    ];
-
     function stopMattingHudAnim() {
         if (mattingHudRaf) {
             cancelAnimationFrame(mattingHudRaf);
@@ -135,15 +121,15 @@
         const liveDevice = String(cfg.live_device || '').toLowerCase();
         const threads = parseInt(cfg.cpu_threads, 10) || 8;
         const isCpu = gpuMode === 'cpu' || (gpuMode === 'auto' && liveDevice === 'cpu');
-        let tag = 'GPU 4K COMPOSITE';
+        let tag = '设备设置 · 自动选择';
         if (isCpu) {
-            tag = 'CPU ' + threads + 'C · 4K COMPOSITE';
+            tag = '设备设置 · CPU ' + threads + ' 线程';
         } else if (gpuMode === 'cuda' || liveDevice === 'cuda') {
-            tag = 'CUDA GPU · 4K COMPOSITE';
+            tag = '设备设置 · CUDA';
         } else if (gpuMode === 'directml' || liveDevice === 'directml') {
-            tag = 'DirectML GPU · 4K COMPOSITE';
+            tag = '设备设置 · DirectML';
         }
-        return { isCpu: isCpu, threads: threads, tag: tag, gpuMode: gpuMode };
+        return { isCpu: isCpu, tag: tag };
     }
 
     function startMattingHudAnim(hudOpts) {
@@ -154,26 +140,11 @@
         const activeEngine = String(hudOpts.engine || selectedEngine || 'birefnet').toLowerCase();
         const deviceInfo = getRuntimeDeviceBadgeInfo();
         const canvas = document.getElementById('stageMattingCanvas');
-        const pctEl = document.getElementById('stageMattingPct');
         const elapsedEl = document.getElementById('stageMattingElapsed');
-        const fillEl = document.getElementById('stageMattingProgressFill');
-        const hintEl = document.getElementById('stageMattingEngineHint');
         const stageTagEl = document.getElementById('stageMattingStageTag');
         const gpuTagEl = document.getElementById('stageMattingGpuTag');
         const badgeTextEl = document.getElementById('stageMattingBadgeText');
         const titleEl = document.getElementById('stageMattingTitle');
-        const stepEls = Array.prototype.slice.call(document.querySelectorAll('#stageMattingSteps .matting-step'));
-
-        const activeStepCopy = isRelight ? RELIGHT_STEP_COPY : MATTING_STEP_COPY;
-        stepEls.forEach(function (el, idx) {
-            const copy = activeStepCopy[idx];
-            if (!copy) return;
-            const strongEl = el.querySelector('.matting-step-copy strong');
-            const spanEl = el.querySelector('.matting-step-copy span');
-            if (strongEl) strongEl.textContent = copy.title;
-            if (spanEl) spanEl.textContent = copy.sub;
-        });
-
         if (isRelight) {
             const relightLabels = {
                 ic_light: 'IC-LIGHT · NEURAL RELIGHT',
@@ -181,89 +152,25 @@
                 dpr_lightweight: 'DPR · FAST RELIGHT'
             };
             if (stageTagEl) stageTagEl.textContent = relightLabels[relightModel] || 'NEURAL RELIGHT STUDIO';
-            if (gpuTagEl) {
-                gpuTagEl.textContent = relightModel === 'dpr_lightweight'
-                    ? (deviceInfo.isCpu ? ('CPU ' + deviceInfo.threads + 'C · FAST RELIGHT') : 'FAST HARMONIZE · 60FPS')
-                    : (deviceInfo.isCpu ? ('CPU ' + deviceInfo.threads + 'C · DIFFUSION') : 'DIFFUSION LIGHTING · 60FPS');
-            }
             if (badgeTextEl) badgeTextEl.textContent = 'NEURAL RELIGHT STUDIO · 智能光影重建';
             if (titleEl) titleEl.textContent = '正在重建背景匹配人物光影';
         } else {
             if (stageTagEl) stageTagEl.textContent = activeEngine === 'rmbg2' ? 'RMBG-2.0 · PRECISION MATTE' : 'BiRefNet · HAIRLINE ALPHA';
-            if (gpuTagEl) gpuTagEl.textContent = deviceInfo.tag;
             if (badgeTextEl) badgeTextEl.textContent = deviceInfo.isCpu ? 'AI MATTING STUDIO · CPU 多核精修' : 'AI MATTING STUDIO · 实时图层分离';
             if (titleEl) titleEl.textContent = '正在精修发丝级人像图层';
         }
+        if (gpuTagEl) gpuTagEl.textContent = deviceInfo.tag;
 
-        const engineDisplay = activeEngine === 'rmbg2' ? 'RMBG-2.0' : 'BiRefNet';
-        const stepHints = [
-            '正在定位画面人像主体与关节轮廓…',
-            engineDisplay + (deviceInfo.isCpu ? ' CPU 多核引擎' : ' 神经网络') + '正在精细提取发丝级透明通道…',
-            '正在消除边缘背景残余溢色与杂边…',
-            hudOpts.customHint || '正在匹配环境色温、地面投影与自然合层…'
-        ];
-        const relightPhaseHints = [
-            '正在采样新背景主光方位、冷暖色温与高光反差…',
-            '正在构建人物三维受光场与立体明暗光影关系…',
-            '正在沿人物发丝与轮廓注入自然环境轮廓光…',
-            '正在进行 4K 无损质感融合与最终合层输出…'
-        ];
-
-        const startPct = typeof hudOpts.startPct === 'number' ? hudOpts.startPct : (isRelight ? 8 : 12);
-        const maxPct = typeof hudOpts.maxPct === 'number' ? hudOpts.maxPct : 98;
-        const defaultMattingMs = deviceInfo.isCpu
-            ? (activeEngine === 'rmbg2' ? 24000 : 16000)
-            : 4500;
-        const expectedMs = typeof hudOpts.expectedMs === 'number'
-            ? hudOpts.expectedMs
-            : (isRelight ? (relightModel === 'dpr_lightweight' ? (deviceInfo.isCpu ? 6500 : 3200) : 22000) : defaultMattingMs);
-        let pct = startPct;
+        $('#stageMattingEngineHint').text(isRelight ? '正在等待服务返回光影重建结果…' : '正在提交抠图请求…');
+        $('#btnLeaveMatting').toggle(!isRelight);
         const startedAt = Date.now();
-
-        const formatElapsed = function (ms) {
-            const totalSec = Math.max(0, Math.floor(ms / 1000));
-            const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
-            const secs = String(totalSec % 60).padStart(2, '0');
-            return mins + ':' + secs;
-        };
-
-        const syncSteps = function (val, elapsedMs) {
-            if (pctEl) pctEl.textContent = Math.round(val) + '%';
-            if (fillEl) fillEl.style.width = val.toFixed(2) + '%';
-            if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsedMs);
-            const activeIdx = val < 34 ? 0 : val < 62 ? 1 : val < 84 ? 2 : 3;
-            stepEls.forEach(function (el, idx) {
-                el.classList.toggle('is-done', idx < activeIdx);
-                el.classList.toggle('is-active', idx === activeIdx);
-            });
-            if (hintEl) {
-                if (isRelight) {
-                    const phaseIdx = Math.min(relightPhaseHints.length - 1, Math.floor(elapsedMs / 1800));
-                    hintEl.textContent = relightPhaseHints[phaseIdx];
-                } else if (deviceInfo.isCpu && elapsedMs > expectedMs * 0.9) {
-                    hintEl.textContent = 'CPU 多核精修即将完成，正在写入高清透明通道…';
-                } else {
-                    hintEl.textContent = stepHints[activeIdx];
-                }
-            }
-        };
-        syncSteps(pct, 0);
-
-        mattingHudTimer = setInterval(function () {
-            const elapsedMs = Date.now() - startedAt;
-            // Two-stage smooth pacing: reaches ~86% around expectedMs, then eases gently to 98%
-            // so CPU inference never rockets to 99% in a few seconds and stalls there.
-            const tNorm = elapsedMs / Math.max(1500, expectedMs);
-            let progressRatio;
-            if (tNorm <= 1.0) {
-                progressRatio = 0.86 * (1.0 - Math.exp(-tNorm * 2.1)) / (1.0 - Math.exp(-2.1));
-            } else {
-                const tail = 1.0 - Math.exp(-(tNorm - 1.0) * 0.55);
-                progressRatio = 0.86 + 0.14 * tail;
-            }
-            pct = Math.min(maxPct, startPct + (maxPct - startPct) * progressRatio);
-            syncSteps(pct, elapsedMs);
-        }, 120);
+        if (elapsedEl) {
+            elapsedEl.textContent = '00:00';
+            mattingHudTimer = setInterval(function () {
+                const seconds = Math.floor((Date.now() - startedAt) / 1000);
+                elapsedEl.textContent = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+            }, 1000);
+        }
 
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
@@ -331,9 +238,16 @@
         }
 
         const t0 = performance.now();
+        let lastFrame = -Infinity;
         const drawHud = function (now) {
+            // The kiosk shares its GPU with inference while this preview is visible.
+            if (now - lastFrame < 1000 / 15) {
+                mattingHudRaf = requestAnimationFrame(drawHud);
+                return;
+            }
+            lastFrame = now;
             const rect = canvas.getBoundingClientRect();
-            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            const dpr = 1;
             const cw = Math.max(320, Math.round(rect.width * dpr));
             const ch = Math.max(240, Math.round(rect.height * dpr));
             if (canvas.width !== cw || canvas.height !== ch) {
@@ -1346,6 +1260,7 @@
         const btnPersonReset = $('#btnPersonReset');
 
         let contourAnimationId = 0;
+        let stopCutoutWait = null;
 
         $(document).off('.rembg');
 
@@ -1360,18 +1275,19 @@
             if (newEngine === selectedEngine && isCutoutExtracted) {
                 return;
             }
+            const previousEngine = selectedEngine;
             selectedEngine = newEngine;
             $('.rembg-engine-btn').removeClass('active');
             $(this).addClass('active');
 
             // If session is already open/active, smoothly switch without clearing stage or drawer
             if (modal.hasClass('active') || cutoutViewport.is(':visible') || isCutoutExtracted) {
-                switchEngineInSession(selectedEngine);
+                switchEngineInSession(selectedEngine, previousEngine);
             } else {
                 isCutoutExtracted = false;
                 cutoutPngUrl = '';
                 cutoutPerson.css('visibility', 'hidden');
-                startMattingAndFlow();
+                startMattingAndFlow({}, selectedEngine);
             }
         });
 
@@ -1576,7 +1492,95 @@
         /* ========================================================
            Main Flow: Extract -> 60FPS Contour Flow -> Lift -> Pop Drawer
            ======================================================== */
-        function switchEngineInSession(engine) {
+        // The worker keeps running when the user leaves. Only the current photo may update the editor.
+        function extractForeground(engine, onReady, onExit) {
+            const requestId = ++cutoutRequestId;
+            const hint = $('#stageMattingEngineHint');
+            let request = null;
+            let timer = null;
+            let preview = null;
+            let jobId = '';
+            let failedPolls = 0;
+
+            function finish() {
+                stopCutoutWait = null;
+                clearTimeout(timer);
+                clearTimeout(deadline);
+                if (preview) preview.onload = preview.onerror = null;
+                $('#btnLeaveMatting').off('click.cutoutWait');
+                if (request) request.abort();
+                setMattingLoadingState(false);
+            }
+            function exit(message) {
+                if (requestId !== cutoutRequestId) return;
+                ++cutoutRequestId;
+                finish();
+                onExit();
+                if (message) notifyRembg('error', message);
+            }
+            const deadline = setTimeout(function () {
+                exit('等待抠图结果超时，可重新打开抠图换景查看结果。');
+            }, 10 * 60 * 1000);
+            stopCutoutWait = finish;
+            cutoutState = 'extracting';
+            setMattingLoadingState(true, engine);
+            $('#btnLeaveMatting').on('click.cutoutWait', function () { exit(); }).trigger('focus');
+
+            function send() {
+                const data = jobId
+                    ? { action: 'status', job_id: jobId }
+                    : { action: 'apply', async: 1, file: baseOriginalName, template: 'transparent', engine: engine };
+                request = photoboothTools.ajaxWithCsrf({
+                    url: 'api/rembgProcess.php', type: 'POST', dataType: 'json', data: data,
+                    timeout: jobId ? 15000 : 30000
+                });
+                request.done(function (res) {
+                    if (requestId !== cutoutRequestId) return;
+                    request = null;
+                    failedPolls = 0;
+                    if (res && res.pending && (jobId || res.job_id)) {
+                        jobId = jobId || res.job_id;
+                        const waiting = '抠图任务已提交，正在等待透明前景。';
+                        if (hint.text() !== waiting) hint.text(waiting);
+                        timer = setTimeout(send, 1000);
+                        return;
+                    }
+                    if (!res || !res.success || !res.file) {
+                        exit((res && res.error) || '抠图服务未返回结果，请重试。');
+                        return;
+                    }
+
+                    hint.text('抠图完成，正在加载透明前景…');
+                    const url = res.url || ('/data/images/' + encodeURIComponent(res.file));
+                    preview = new Image();
+                    timer = setTimeout(function () { exit('前景图片加载超时，请重试。'); }, 30000);
+                    preview.onerror = function () { exit('透明前景加载失败，请重试。'); };
+                    preview.onload = function () {
+                        if (requestId !== cutoutRequestId) return;
+                        finish();
+                        cutoutPngUrl = url;
+                        latestCompositeFile = res.file;
+                        personImg.attr('src', url);
+                        onReady(preview);
+                    };
+                    preview.src = url;
+                }).fail(function (xhr, status) {
+                    if (requestId !== cutoutRequestId) return;
+                    request = null;
+                    const error = xhr.responseJSON && xhr.responseJSON.error;
+                    const transient = status === 'timeout' || [0, 502, 503, 504].includes(xhr.status);
+                    if (jobId && transient && ++failedPolls <= 3) {
+                        hint.text('暂时无法查询任务，正在重新连接…');
+                        timer = setTimeout(send, 2000);
+                        return;
+                    }
+                    exit(error || '无法连接抠图服务，请重试。');
+                });
+            }
+            send();
+        }
+
+        function switchEngineInSession(engine, previousEngine) {
             if (isProcessingTemplate || cutoutState === 'extracting') return;
 
             const resultPage = $('.stage[data-stage="result"]');
@@ -1587,73 +1591,28 @@
                 return;
             }
 
-            cutoutState = 'extracting';
-            setMattingLoadingState(true, engine);
             cutoutPerson.addClass('is-switching');
-            const requestId = ++cutoutRequestId;
-            notifyRembg('info', '正在切换至 ' + (engine === 'rmbg2' ? 'RMBG-2.0' : 'BiRefNet') + ' 模型推理...');
-
-            $.ajax({
-                url: 'api/rembgProcess.php',
-                type: 'POST',
-                data: {
-                    file: baseOriginalName,
-                    template: 'transparent',
-                    action: 'apply',
-                    engine: engine || selectedEngine || 'rmbg2'
-                },
-                dataType: 'json',
-                timeout: 160000
-            }).done(function (res) {
-                clearTimeout(slowWarnTimer);
-                if (requestId !== cutoutRequestId) return;
-                if (!res || !res.success || !res.file) {
-                    cutoutState = 'ready';
-                    setMattingLoadingState(false);
-                    cutoutPerson.removeClass('is-switching');
-                    notifyRembg('error', (res && res.error) || '切换抠图引擎失败');
-                    return;
-                }
-
-                cutoutPngUrl = '/data/images/' + res.file + '?v=' + Date.now();
-                latestCompositeFile = res.file;
+            extractForeground(engine, function () {
                 isCutoutExtracted = true;
-
-                const preloader = new Image();
-                preloader.onload = function () {
-                    if (requestId !== cutoutRequestId) return;
-                    personImg.attr('src', cutoutPngUrl);
-                    cutoutPerson.removeClass('is-switching').css('visibility', 'visible');
-                    cutoutState = 'ready';
-                    setMattingLoadingState(false);
-                    notifyRembg('success', '已切换至 ' + (engine === 'rmbg2' ? 'RMBG-2.0' : 'BiRefNet') + ' 抠图引擎');
-
-                    // If a background template (custom or preset) was already selected, auto-recomposite with the new cutout!
-                    if (currentTemplate && currentTemplate !== 'transparent' && currentTemplate !== 'none') {
-                        const activeCard = grid.find(`.rembg-template-card[data-path="${currentTemplate}"]`);
-                        const tplName = (activeCard.length && activeCard.attr('data-name')) || selectedNameEl.text();
-                        applyTemplateComposite(currentTemplate, tplName, activeCard);
-                    }
-                };
-                preloader.onerror = function () {
-                    if (requestId !== cutoutRequestId) return;
-                    cutoutState = 'ready';
-                    setMattingLoadingState(false);
-                    cutoutPerson.removeClass('is-switching');
-                    notifyRembg('error', '透明前景加载异常');
-                };
-                preloader.src = cutoutPngUrl;
-            }).fail(function (xhr, status, error) {
-                if (requestId !== cutoutRequestId) return;
                 cutoutState = 'ready';
-                setMattingLoadingState(false);
+                cutoutPerson.removeClass('is-switching').css('visibility', 'visible');
+                notifyRembg('success', '抠图前景已更新。');
+                if (currentTemplate && currentTemplate !== 'transparent' && currentTemplate !== 'none') {
+                    const activeCard = grid.find(`.rembg-template-card[data-path="${currentTemplate}"]`);
+                    const tplName = (activeCard.length && activeCard.attr('data-name')) || selectedNameEl.text();
+                    applyTemplateComposite(currentTemplate, tplName, activeCard);
+                }
+            }, function () {
+                selectedEngine = previousEngine;
+                $('.rembg-engine-btn').removeClass('active').filter('[data-engine="' + previousEngine + '"]').addClass('active');
+                cutoutState = 'ready';
                 cutoutPerson.removeClass('is-switching');
-                notifyRembg('error', '切换抠图引擎失败：' + (error || status || '网络请求异常'));
             });
         }
 
         var activeMattingOptions = {};
-        function startMattingAndFlow(options) {
+        function startMattingAndFlow(options, engine) {
+            if (cutoutState === 'extracting' || cutoutState === 'animating' || isProcessingTemplate) return;
             finalizeRequestId++;
             isProcessingTemplate = false;
             activeMattingOptions = options || {};
@@ -1667,6 +1626,10 @@
             baseOriginalName = getCleanOriginalName(resultPage.attr('data-camera-img') || resultPage.attr('data-original-img') || resultPage.attr('data-img'));
 
             const isNewPhoto = Boolean(prevOriginal && prevOriginal !== baseOriginalName);
+            if (!prevOriginal || isNewPhoto) {
+                const cfg = (window.config && window.config.rembg) || {};
+                selectedEngine = (engine || $('#settingMattingEngine').val() || cfg.engine) === 'rmbg2' ? 'rmbg2' : 'birefnet';
+            }
             if (isNewPhoto) {
                 isCutoutExtracted = false;
                 cutoutPngUrl = '';
@@ -1778,60 +1741,18 @@
             cutoutPerson.removeClass('is-lifted').css('visibility', 'hidden');
             layoutCutoutCanvasFrame();
 
-            // Extract person mask via backend
-            cutoutState = 'extracting';
-            setMattingLoadingState(true, selectedEngine);
-            const requestId = ++cutoutRequestId;
-            let slowWarnTimer = setTimeout(function () {
-                if (cutoutState === 'extracting') {
-                    notifyRembg('info', 'AI 正在深度推理人像发丝与边缘，首次加载模型请稍候...');
-                }
-            }, 8000);
-
-            $.ajax({
-                url: 'api/rembgProcess.php',
-                type: 'POST',
-                data: {
-                    file: baseOriginalName,
-                    template: 'transparent',
-                    action: 'apply',
-                    engine: selectedEngine || 'rmbg2'
-                },
-                dataType: 'json',
-                timeout: 160000
-            }).done(function (res) {
-                if (requestId !== cutoutRequestId) return;
-                if (!res || !res.success || !res.file) {
-                    cutoutState = 'error';
-                    setMattingLoadingState(false);
-                    notifyRembg('error', (res && res.error) || 'AI 抠图失败');
-                    return;
-                }
-
-                cutoutPngUrl = '/data/images/' + res.file + '?v=' + Date.now();
-                latestCompositeFile = res.file;
-                isCutoutExtracted = false;
+            extractForeground(selectedEngine, function (preview) {
                 cutoutState = 'animating';
-
-                personImg.off('load error').on('load', function () {
-                    if (requestId !== cutoutRequestId) return;
-                    setMattingLoadingState(false);
-                    runContourFlowAndPopDrawer(this);
-                }).on('error', function () {
-                    if (requestId !== cutoutRequestId) return;
-                    cutoutState = 'error';
-                    setMattingLoadingState(false);
-                    resultPage.removeClass('cutout-mode-active');
-                    cutoutViewport.hide();
-                    cutoutPerson.css('visibility', 'hidden');
-                    notifyRembg('error', '透明人物前景加载失败');
-                }).attr('src', cutoutPngUrl);
-            }).fail(function (xhr, status, error) {
-                clearTimeout(slowWarnTimer);
-                if (requestId !== cutoutRequestId) return;
-                cutoutState = 'error';
-                setMattingLoadingState(false);
-                notifyRembg('error', 'AI 抠图失败：' + (error || status || '网络请求异常'));
+                runContourFlowAndPopDrawer(preview);
+            }, function () {
+                cutoutState = 'idle';
+                cutoutViewport.hide();
+                cutoutPerson.css('visibility', 'hidden');
+                resultPage.removeClass('cutout-mode-active has-result-drawer-open');
+                $('body').removeClass('has-result-drawer-open');
+                $('#btnClassicCustomBg, .rembgbtn').removeClass('active is-drawer-open').attr('aria-expanded', 'false');
+                $('#btnClassicCustomBg').trigger('focus');
+                if (window.photoBooth && window.photoBooth.resetTimeOut) window.photoBooth.resetTimeOut();
             });
         }
 
@@ -1952,11 +1873,13 @@
             off.width = padW;
             off.height = padH;
             const offCtx = off.getContext('2d');
-            offCtx.clearRect(0, 0, padW, padH);
-            offCtx.drawImage(imgElement, pad, pad, offW, offH);
-
             let imgData;
+            if (!offCtx) {
+                if (onComplete) onComplete();
+                return;
+            }
             try {
+                offCtx.drawImage(imgElement, pad, pad, offW, offH);
                 imgData = offCtx.getImageData(0, 0, padW, padH);
             } catch (e) {
                 if (onComplete) onComplete();
@@ -2928,19 +2851,12 @@
             const domRelightVal = $('#settingRelightModel').length ? String($('#settingRelightModel').val() || '') : '';
             const cfgRelightVal = (window.config && window.config.rembg && window.config.rembg.relight_model) ? String(window.config.rembg.relight_model) : '';
             const activeRelightModel = cfgRelightVal || domRelightVal;
-            const relightExpectedMs = (!activeRelightModel || activeRelightModel === 'dpr_lightweight')
-                ? 3200
-                : (activeRelightModel === 'lbm_relighting' ? 45000 : 12000);
             const myFinalizeId = ++finalizeRequestId;
             isProcessingTemplate = true;
             if (shouldRelight) {
                 setMattingLoadingState(true, selectedEngine, {
                     isRelight: true,
-                    relightModel: activeRelightModel || 'dpr_lightweight',
-                    startPct: 8,
-                    maxPct: 98,
-                    expectedMs: relightExpectedMs,
-                    customHint: '正在识别背景光源色彩与方向，进行人物光影重建…'
+                    relightModel: activeRelightModel || 'dpr_lightweight'
                 });
             }
             const relightPostData = {
@@ -3095,6 +3011,7 @@
             setMattingLoadingState(false);
             contourAnimationId++;
             cutoutRequestId++;
+            if (stopCutoutWait) stopCutoutWait();
             cutoutState = 'idle';
             isCutoutExtracted = false;
             cutoutPngUrl = '';
@@ -3209,6 +3126,7 @@
 
             contourAnimationId++;
             cutoutRequestId++;
+            if (stopCutoutWait) stopCutoutWait();
             cutoutState = 'idle';
             isCutoutExtracted = false;
             cutoutPngUrl = '';

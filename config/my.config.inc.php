@@ -26,7 +26,6 @@ return [
         'enabled' => true,
         'alpha_matting' => false,
         'gpu_mode' => 'cpu',
-        'cpu_threads' => 12,
     ],
     'picture' => [
         'cntdwn_time' => 3,
@@ -59,12 +58,11 @@ return [
         'wifi_password' => '88888888',
     ],
     'beauty' => [
-        'default_eye' => 20,
+        'default_eye' => 21,
         'default_slim' => 20,
-        'default_smooth' => 35,
-        'default_white' => 30,
-        'default_rosy' => 22,
-        'enabled' => false,
-        'auto_apply' => false,
+        'default_smooth' => 19,
+        'default_white' => 22,
+        'default_rosy' => 23,
+        'default_clarity' => 20,
     ],
 ];

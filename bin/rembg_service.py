@@ -80,6 +80,10 @@ os.environ["KMP_BLOCKTIME"] = "0"
 
 import json
 import gc
+import stat
+import uuid
+from dataclasses import dataclass
+from typing import Optional
 import threading
 import time
 import base64
@@ -121,6 +125,135 @@ GPU_LOCK = threading.Lock()
 CURRENT_RELIGHT_MODEL = "dpr_lightweight"
 
 
+def process_matting(data):
+    global FACESWAP_ENGINE
+    t0 = time.time()
+    with GPU_LOCK:
+        with FACESWAP_LOCK:
+            if FACESWAP_ENGINE is not None:
+                FACESWAP_ENGINE = None
+                gc.collect()
+                print("[MattingService] Released inactive FaceSwap GPU sessions for matting.")
+        with MANAGER_LOCK:
+            req_relight = bool(data.get("relight", False))
+            req_relight_model = str(data.get("relight_model", "dpr_lightweight")).strip().lower()
+            cutout_cb = (
+                MANAGER.release_gpu_sessions
+                if (req_relight and req_relight_model in ("ic_light", "lbm_relighting"))
+                else None
+            )
+            result = process_with_manager(
+                MANAGER,
+                data.get("input"),
+                data.get("output"),
+                data.get("template"),
+                data.get("engine", DEFAULT_ENGINE),
+                bool(data.get("auto_fallback", True)),
+                template_scale=float(data.get("template_scale", 1.0)),
+                offset_x=float(data.get("offset_x", 0.0)),
+                offset_y=float(data.get("offset_y", 0.0)),
+                person_scale=float(data.get("person_scale", 1.0)),
+                person_offset_x=float(data.get("person_offset_x", 0.0)),
+                person_offset_y=float(data.get("person_offset_y", 0.0)),
+                harmonize=bool(data.get("harmonize", True)),
+                relight=req_relight,
+                relight_model=req_relight_model,
+                on_cutout_ready=cutout_cb,
+            )
+    dur = round((time.time() - t0) * 1000, 1)
+    relight_info = result.get("relight") or {}
+    relight_tag = f", relight={relight_info.get('relight_used', 'none')}" if req_relight else ""
+    print(f"[MattingService] /process finished in {dur}ms (engine={result.get('used_engine')}, cache={result.get('cache', False)}{relight_tag})")
+    return result
+
+
+@dataclass
+class CutoutJob:
+    id: str
+    key: tuple
+    input_path: str
+    result: Optional[dict] = None
+    finished: Optional[float] = None
+
+    def response(self):
+        identity = {"job_id": self.id, "input": self.input_path}
+        if self.result is None:
+            return {**identity, "pending": True}, 202
+        return {**self.result, **identity}, 200 if self.result.get("success") else 500
+
+
+# Polls and duplicate submissions must remain responsive while inference holds GPU_LOCK.
+JOBS_LOCK = threading.Lock()
+CUTOUT_JOBS = {}
+JOB_RETENTION_SECONDS = 15 * 60
+MAX_FINISHED_JOBS = 32
+
+
+def prune_finished_jobs():
+    # Called under JOBS_LOCK. Jobs finish in insertion order since only one can run at a time.
+    cutoff = time.monotonic() - JOB_RETENTION_SECONDS
+    finished = [job for job in CUTOUT_JOBS.values() if job.finished is not None]
+    for i, job in enumerate(finished):
+        if job.finished <= cutoff or len(finished) - i > MAX_FINISHED_JOBS:
+            del CUTOUT_JOBS[job.id]
+
+
+def run_cutout_job(job, data):
+    try:
+        result = process_matting(data)
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        result = {"success": False, "error": str(exc)}
+    with JOBS_LOCK:
+        job.result = result
+        job.finished = time.monotonic()
+        prune_finished_jobs()
+
+
+def submit_cutout_job(data):
+    if not isinstance(data, dict) or data.get("template") != "transparent":
+        raise ValueError("仅支持透明人像抠图任务")
+    if not all(isinstance(data.get(k), str) and data[k] for k in ("input", "output")):
+        raise ValueError("抠图任务缺少输入或输出路径")
+    input_path = data["input"]
+    file_info = os.stat(input_path)
+    if not stat.S_ISREG(file_info.st_mode):
+        raise ValueError("原图文件不可用")
+    # PHP generates a unique output name for each submission, including retries.
+    settings = {k: v for k, v in data.items() if k not in ("input", "output")}
+    key = (
+        os.path.normcase(os.path.realpath(input_path)), file_info.st_mtime_ns, file_info.st_size,
+        os.path.normcase(os.path.realpath(os.path.dirname(data["output"]))),
+        json.dumps(settings, sort_keys=True),
+    )
+    with JOBS_LOCK:
+        prune_finished_jobs()
+        for job in CUTOUT_JOBS.values():
+            if job.result is None:
+                if job.key == key:
+                    return job.response()
+                return {"success": False, "error": "另一张照片正在抠图，请稍后重试"}, 409
+
+        job = CutoutJob(uuid.uuid4().hex, key, input_path)
+        CUTOUT_JOBS[job.id] = job
+        try:
+            threading.Thread(target=run_cutout_job, args=(job, data), daemon=True).start()
+        except Exception:
+            del CUTOUT_JOBS[job.id]
+            raise
+        return job.response()
+
+
+def cutout_job_status(job_id):
+    with JOBS_LOCK:
+        prune_finished_jobs()
+        job = CUTOUT_JOBS.get(job_id)
+        if job is None:
+            return {"success": False, "error": "抠图任务已过期，请用原照片重试"}, 404
+        return job.response()
+
+
 class RembgHandler(BaseHTTPRequestHandler):
     def _json(self, payload, status=200):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -153,6 +286,8 @@ class RembgHandler(BaseHTTPRequestHandler):
                 "python_executable": sys.executable,
                 "device_mode": MANAGER.device_mode,
             })
+        elif self.path.startswith("/jobs/"):
+            self._json(*cutout_job_status(self.path[len("/jobs/"):]))
         elif self.path == "/health":
             with MANAGER_LOCK:
                 diagnostics = MANAGER.diagnostics()
@@ -510,49 +645,21 @@ class RembgHandler(BaseHTTPRequestHandler):
                 self._json({"status": "error", "error": str(exc)}, 500)
             return
 
-        if self.path != "/process":
+        if self.path not in ("/process", "/jobs"):
             self._json({"error": "Not Found"}, 404)
             return
         try:
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length).decode("utf-8"))
-            t0 = time.time()
-            with GPU_LOCK:
-                with FACESWAP_LOCK:
-                    if FACESWAP_ENGINE is not None:
-                        FACESWAP_ENGINE = None
-                        gc.collect()
-                        print("[MattingService] Released inactive FaceSwap GPU sessions for matting.")
-                with MANAGER_LOCK:
-                    req_relight = bool(data.get("relight", False))
-                    req_relight_model = str(data.get("relight_model", "dpr_lightweight")).strip().lower()
-                    cutout_cb = (
-                        MANAGER.release_gpu_sessions
-                        if (req_relight and req_relight_model in ("ic_light", "lbm_relighting"))
-                        else None
-                    )
-                    result = process_with_manager(
-                        MANAGER,
-                        data.get("input"),
-                        data.get("output"),
-                        data.get("template"),
-                        data.get("engine", DEFAULT_ENGINE),
-                        bool(data.get("auto_fallback", True)),
-                        template_scale=float(data.get("template_scale", 1.0)),
-                        offset_x=float(data.get("offset_x", 0.0)),
-                        offset_y=float(data.get("offset_y", 0.0)),
-                        person_scale=float(data.get("person_scale", 1.0)),
-                        person_offset_x=float(data.get("person_offset_x", 0.0)),
-                        person_offset_y=float(data.get("person_offset_y", 0.0)),
-                        harmonize=bool(data.get("harmonize", True)),
-                        relight=req_relight,
-                        relight_model=req_relight_model,
-                        on_cutout_ready=cutout_cb,
-                    )
-            dur = round((time.time() - t0) * 1000, 1)
-            relight_info = result.get("relight") or {}
-            relight_tag = f", relight={relight_info.get('relight_used', 'none')}" if req_relight else ""
-            print(f"[MattingService] /process finished in {dur}ms (engine={result.get('used_engine')}, cache={result.get('cache', False)}{relight_tag})")
+            if self.path == "/jobs":
+                try:
+                    payload, status = submit_cutout_job(data)
+                except (ValueError, OSError) as exc:
+                    self._json({"success": False, "error": str(exc)}, 400)
+                    return
+                self._json(payload, status)
+                return
+            result = process_matting(data)
             self._json(result, 200 if result.get("success") else 500)
         except Exception as exc:
             import traceback

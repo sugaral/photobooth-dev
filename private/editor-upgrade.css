@@ -2646,6 +2646,13 @@
     -webkit-text-fill-color: transparent;
 }
 
+#stageMattingLoader #btnLeaveMatting {
+    align-self: flex-start;
+    min-height: 44px;
+    padding-inline: 18px;
+    cursor: pointer;
+}
+
 #stageMattingLoader .matting-progress-track {
     width: 100%;
     height: 8px;
@@ -2658,13 +2665,18 @@
 #stageMattingLoader .matting-progress-track i {
     position: relative;
     display: block;
-    width: 18%;
+    width: 38%;
     height: 100%;
     border-radius: 999px;
     background: linear-gradient(90deg, #3a6bff, #06b6d4, #10b981);
     box-shadow: 0 0 12px rgba(16, 185, 129, 0.42);
-    transition: width 0.25s ease;
+    animation: mattingIndeterminate 1.8s ease-in-out infinite alternate;
     overflow: hidden;
+}
+
+@keyframes mattingIndeterminate {
+    from { transform: translateX(0); }
+    to { transform: translateX(160%); }
 }
 
 #stageMattingLoader .matting-progress-track i::after {
@@ -2679,6 +2691,11 @@
 @keyframes mattingBarShimmer {
     0% { transform: translateX(-100%); }
     100% { transform: translateX(180%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #stageMattingLoader .matting-progress-track i,
+    #stageMattingLoader .matting-progress-track i::after { animation: none; }
 }
 
 #stageMattingLoader .matting-live-dot {
