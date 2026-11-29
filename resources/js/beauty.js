@@ -177,8 +177,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     } else if (smooth === 40 && white === 45 && rosy === 10 && clarity === 30 && eye === 15 && slim === 25) {
       $('.wb-preset-pill[data-preset="cool"]').addClass('active');
     }
-    if (window.api && typeof window.api.applyStudioBeautyPreview === 'function') {
-      window.api.applyStudioBeautyPreview();
+    var previewUpdater = window.photoBooth && typeof window.photoBooth.applyStudioBeautyPreview === 'function' ? window.photoBooth.applyStudioBeautyPreview : window.api && typeof window.api.applyStudioBeautyPreview === 'function' ? window.api.applyStudioBeautyPreview : null;
+    if (previewUpdater) {
+      previewUpdater();
     }
   }
   window.syncBeautyToRuntime = syncBeautyToRuntime;

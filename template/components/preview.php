@@ -43,7 +43,7 @@ $composed_style = '
 echo '<div class="preview">';
 echo '<div id="preview-container" style="aspect-ratio: ' . $comp . '">';
 echo '<div id="preview--video-container" style="position:relative;width:100%;height:100%;">';
-echo '<video id="preview--video" style="' . $composed_style . '" class="' . $previewFlipClass . ' ' . $previewStyleClass . '" autoplay playsinline></video>';
+echo '<video id="preview--video" style="' . $composed_style . '" class="' . $previewFlipClass . ' ' . $previewStyleClass . '" autoplay playsinline muted></video>';
 echo '<canvas id="preview--beauty-canvas" style="' . $composed_style . '; position:absolute; pointer-events:none; z-index:2; opacity:0; display:block; object-fit:cover;" class="' . $previewFlipClass . ' ' . $previewStyleClass . '" aria-hidden="true"></canvas>';
 echo '<div id="preview--ipcam" style="' . $composed_style . '" class="' . $previewFlipClass . ' ' . $previewStyleClass . '"></div>';
 echo '<div id="preview--none">' . $languageService->translate('no_preview') . '</div>';

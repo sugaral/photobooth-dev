@@ -74,9 +74,9 @@ except ImportError:
     except Exception:
         pass
 
-# Put worker threads into passive sleep immediately on idle to prevent heat accumulation
-os.environ["OMP_WAIT_POLICY"] = "PASSIVE"
-os.environ["KMP_BLOCKTIME"] = "0"
+# Keep worker threads active during compute bursts without excessive sleep/wake overhead
+os.environ["OMP_WAIT_POLICY"] = "ACTIVE"
+os.environ["KMP_BLOCKTIME"] = "50"
 
 import json
 import gc
@@ -88,9 +88,35 @@ import cv2
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 try:
-    from matting_core import MattingEngineManager, process_with_manager, DEFAULT_ENGINE, get_persisted_threads, get_persisted_gpu_mode, validate_device_mode
+    from matting_core import (
+        MattingEngineManager,
+        process_with_manager,
+        DEFAULT_ENGINE,
+        get_persisted_threads,
+        get_persisted_cpu_usage_percent,
+        get_persisted_gpu_mode,
+        validate_device_mode,
+        get_system_cpu_count,
+        snap_cpu_usage_percent,
+        percent_to_threads,
+        threads_to_usage_percent,
+        apply_runtime_cpu_threads,
+    )
 except ImportError:
-    from bin.matting_core import MattingEngineManager, process_with_manager, DEFAULT_ENGINE, get_persisted_threads, get_persisted_gpu_mode, validate_device_mode
+    from bin.matting_core import (
+        MattingEngineManager,
+        process_with_manager,
+        DEFAULT_ENGINE,
+        get_persisted_threads,
+        get_persisted_cpu_usage_percent,
+        get_persisted_gpu_mode,
+        validate_device_mode,
+        get_system_cpu_count,
+        snap_cpu_usage_percent,
+        percent_to_threads,
+        threads_to_usage_percent,
+        apply_runtime_cpu_threads,
+    )
 
 try:
     from beauty_core import BeautyEngine, cv_read_image
@@ -112,6 +138,7 @@ MANAGER = MattingEngineManager(
     prefer_cpu=None,
     threads=get_persisted_threads(),
 )
+apply_runtime_cpu_threads(MANAGER.threads)
 MANAGER_LOCK = threading.Lock()
 BEAUTY_ENGINE = None
 BEAUTY_LOCK = threading.Lock()
@@ -171,7 +198,8 @@ class RembgHandler(BaseHTTPRequestHandler):
         elif self.path in ("/device", "/threads", "/cpu"):
             with MANAGER_LOCK:
                 dev_status = MANAGER.get_device_status()
-                dev_status["max_threads"] = os.cpu_count() or 4
+                dev_status["max_threads"] = get_system_cpu_count()
+                dev_status["cpu_usage_percent"] = getattr(MANAGER, "cpu_usage_percent", get_persisted_cpu_usage_percent())
                 dev_status["relight_model"] = CURRENT_RELIGHT_MODEL
                 self._json({
                     "status": "ok",
@@ -188,6 +216,9 @@ class RembgHandler(BaseHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
                 relight_changed_only = False
+                max_t = get_system_cpu_count()
+                threads_changed = False
+                new_threads = MANAGER.threads
                 # Match lock order GPU_LOCK -> FACESWAP_LOCK -> MANAGER_LOCK everywhere.
                 with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
                     if "device" in data or "prefer_cpu" in data or "gpu_mode" in data:
@@ -199,12 +230,18 @@ class RembgHandler(BaseHTTPRequestHandler):
                         # Recreate face swap sessions after a device change so
                         # they cannot continue using the previous provider.
                         FACESWAP_ENGINE = None
-                    if "threads" in data:
-                        threads = int(data.get("threads", 4))
-                        threads = max(1, min(32, threads))
-                        if MANAGER.threads != threads and MANAGER.device_mode == "cpu":
+                    if data.get("cpu_usage_percent") is not None or "threads" in data:
+                        if data.get("cpu_usage_percent") is not None:
+                            pct = snap_cpu_usage_percent(data.get("cpu_usage_percent"))
+                            threads = percent_to_threads(pct, max_t)
+                        else:
+                            threads = max(1, min(max_t, int(data.get("threads", 4))))
+                            pct = threads_to_usage_percent(threads, max_t)
+                        threads_changed = (MANAGER.threads != threads)
+                        new_threads = threads
+                        if threads_changed and MANAGER.device_mode == "cpu":
                             FACESWAP_ENGINE = None
-                        MANAGER.set_threads(threads)
+                        MANAGER.set_threads(threads, cpu_usage_percent=pct)
                     if "relight_model" in data and data.get("relight_model"):
                         next_relight = str(data.get("relight_model")).strip().lower()
                         if next_relight in ("dpr_lightweight", "lbm_relighting", "ic_light"):
@@ -219,10 +256,29 @@ class RembgHandler(BaseHTTPRequestHandler):
                                 except Exception:
                                     pass
                                 CURRENT_RELIGHT_MODEL = next_relight
-                            relight_changed_only = ("device" not in data and "prefer_cpu" not in data and "gpu_mode" not in data and "threads" not in data)
+                            relight_changed_only = (
+                                "device" not in data
+                                and "prefer_cpu" not in data
+                                and "gpu_mode" not in data
+                                and "threads" not in data
+                                and "cpu_usage_percent" not in data
+                            )
                     status = MANAGER.get_device_status()
+                    status["max_threads"] = max_t
+                    status["cpu_usage_percent"] = getattr(MANAGER, "cpu_usage_percent", get_persisted_cpu_usage_percent())
                     status["relight_model"] = CURRENT_RELIGHT_MODEL
-                if not relight_changed_only and status.get("device_mode") != "cpu":
+                if threads_changed:
+                    with BEAUTY_LOCK:
+                        BEAUTY_ENGINE = None
+                    try:
+                        try:
+                            from relight_core import reset_cpu_sessions
+                        except ImportError:
+                            from bin.relight_core import reset_cpu_sessions
+                        reset_cpu_sessions(new_threads)
+                    except Exception:
+                        pass
+                if not relight_changed_only:
                     def _bg_warmup():
                         with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
                             if FACESWAP_ENGINE is not None:
@@ -240,7 +296,7 @@ class RembgHandler(BaseHTTPRequestHandler):
                 elif status.get("is_gpu_active"):
                     msg = "AI 抠图设备设置已应用"
                 else:
-                    msg = f"AI 抠图当前使用 CPU {status.get('threads')} 核心计算"
+                    msg = f"AI 推理已切换为 {status.get('cpu_usage_percent')}% 占用（自动分配 {status.get('threads')} / {max_t} 线程）"
                 self._json({
                     "status": "ok",
                     "success": True,
@@ -573,15 +629,15 @@ def run():
 
     def _initial_warmup():
         time.sleep(0.5)
-        if MANAGER.device_mode == "cpu":
-            print(f"[MattingService] CPU mode configured ({MANAGER.threads} threads); lazy-loading models on first use.")
-            return
         with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
             if FACESWAP_ENGINE is not None:
                 return
             try:
+                t_w = time.perf_counter()
                 MANAGER.warmup()
-                print("[MattingService] Warmup complete. SOTA GPU inference ready.")
+                resolved = MANAGER.resolve_engine_name(MANAGER.default_engine)
+                mode_tag = "CPU" if MANAGER.device_mode == "cpu" else "GPU"
+                print(f"[MattingService] Warmup complete in {(time.perf_counter() - t_w)*1000:.0f}ms ({mode_tag}, engine={resolved}).")
             except Exception as exc:
                 print(f"[MattingService] Warmup failed: {exc}")
     threading.Thread(target=_initial_warmup, daemon=True).start()

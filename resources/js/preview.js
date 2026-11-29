@@ -40,12 +40,30 @@ var photoboothPreview = function () {
     url,
     pictureFrame,
     retryGetMedia = 3;
+  var ensureVideoPlaying = function ensureVideoPlaying() {
+    if (!video || !video.length) {
+      video = $('#preview--video');
+    }
+    if (video && video.length && api.stream && api.stream.active) {
+      var vEl = video.get(0);
+      vEl.muted = true;
+      if (vEl.srcObject !== api.stream) {
+        vEl.srcObject = api.stream;
+      }
+      video.show();
+      if (vEl.paused || vEl.readyState < 2) {
+        vEl.play()["catch"](function () {});
+      }
+    }
+  };
+  api.ensureVideoPlaying = ensureVideoPlaying;
   api.changeVideoMode = function (mode) {
     photoboothTools.console.logDev('Preview: Changing video mode: ' + mode);
     if (mode !== CameraDisplayMode.BACKGROUND) {
       loader.css('--stage-background', 'transparent');
     }
     video.show();
+    ensureVideoPlaying();
   };
   api.getPreferredCamera = function () {
     var id = localStorage.getItem('photobooth_preferred_camera_id') || localStorage.getItem('photobooth_preferred_camera') || typeof photoboothServerCamera !== 'undefined' && photoboothServerCamera.id || '';
@@ -132,8 +150,9 @@ var photoboothPreview = function () {
       photoboothTools.console.logDev('Preview: Could not get media!');
       return;
     }
-    var videoWidthDefault = config.preview.videoWidth || 1280;
-    var videoHeightDefault = config.preview.videoHeight || 720;
+    var isPortraitUi = document.documentElement && document.documentElement.getAttribute('data-ui-orientation') === 'portrait';
+    var videoWidthDefault = config.preview.videoWidth || (isPortraitUi ? 1920 : 1280);
+    var videoHeightDefault = config.preview.videoHeight || (isPortraitUi ? 1080 : 720);
     var targetPromise = explicitTargetId ? Promise.resolve(explicitTargetId) : api.resolveTargetDeviceId();
     targetPromise.then(function (targetDeviceId) {
       photoboothTools.console.log('Preview: Initializing media with targetDeviceId: [' + targetDeviceId + ']');
@@ -146,11 +165,16 @@ var photoboothPreview = function () {
         } catch (e) {}
         if (video && video.length) {
           var vEl = video.get(0);
+          vEl.muted = true;
           vEl.srcObject = stream;
+          if ($('body').hasClass('mode--studio') || config.preview && config.preview.asBackground) {
+            video.show();
+          }
           vEl.play()["catch"](function () {});
         }
         var miniVideo = document.getElementById('settingCameraMiniVideo');
         if (miniVideo) {
+          miniVideo.muted = true;
           miniVideo.srcObject = stream;
           miniVideo.play()["catch"](function () {});
           $(miniVideo).show();
@@ -438,6 +462,9 @@ var photoboothPreview = function () {
     // Cooldown 200ms for Windows DirectShow/MF driver handle release
     setTimeout(function () {
       api.initializeMedia(function (success) {
+        if (success !== false) {
+          ensureVideoPlaying();
+        }
         if (cb) cb(success !== false);
       }, 0, deviceId);
     }, 200);

@@ -10,6 +10,7 @@
    - 【最适合场景】：全身照、站姿、多人合影、复杂服装与手势、杂乱背景。
 """
 import os
+import sys
 
 # Ensure CUDA and cuDNN DLL paths are initialized before any native inference module loads
 try:
@@ -20,32 +21,118 @@ except ImportError:
     except Exception:
         pass
 
-# Configure OpenMP and MKL thread pools to immediately sleep on idle (no spin-wait / no CPU heating)
-os.environ["OMP_WAIT_POLICY"] = "PASSIVE"
-os.environ["KMP_BLOCKTIME"] = "0"
+# Keep OpenMP and MKL worker threads active during inference bursts for full multi-core utilization
+os.environ["OMP_WAIT_POLICY"] = "ACTIVE"
+os.environ["KMP_BLOCKTIME"] = "50"
 
-def get_persisted_threads():
+VALID_CPU_USAGE_TIERS = (20, 40, 60, 80, 100)
+
+
+def get_system_cpu_count():
+    """Auto-detect total logical CPU threads on the current machine."""
+    return max(1, int(os.cpu_count() or 4))
+
+
+def snap_cpu_usage_percent(pct, default=80):
+    """Snap any CPU usage percentage onto the nearest supported tier (20/40/60/80/100)."""
     try:
-        cfg_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config", "my.config.inc.php")
-        if os.path.exists(cfg_path):
-            with open(cfg_path, "r", encoding="utf-8") as f:
-                content = f.read()
+        val = float(pct)
+    except (TypeError, ValueError):
+        return default
+    if val <= 30.0:
+        return 20
+    if val <= 50.0:
+        return 40
+    if val <= 70.0:
+        return 60
+    if val <= 90.0:
+        return 80
+    return 100
+
+
+def percent_to_threads(pct, max_threads=None):
+    """Map CPU usage tier (20/40/60/80/100%) to allocated thread count."""
+    max_t = max(1, int(max_threads if max_threads is not None else get_system_cpu_count()))
+    tier = snap_cpu_usage_percent(pct)
+    if tier >= 100:
+        return max_t
+    return max(1, min(max_t, (max_t * tier + 50) // 100))
+
+
+def threads_to_usage_percent(threads, max_threads=None):
+    """Infer nearest CPU usage tier (20/40/60/80/100%) from a thread count."""
+    max_t = max(1, int(max_threads if max_threads is not None else get_system_cpu_count()))
+    try:
+        t = max(1, int(threads))
+    except (TypeError, ValueError):
+        return 80
+    return snap_cpu_usage_percent((t / float(max_t)) * 100.0)
+
+
+def _read_rembg_config_text():
+    cfg_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config", "my.config.inc.php")
+    if os.path.exists(cfg_path):
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            return f.read()
+    return ""
+
+
+def get_persisted_cpu_usage_percent():
+    try:
+        content = _read_rembg_config_text()
+        if content:
             import re
-            m = re.search(r"['\"]cpu_threads['\"]\s*=>\s*(\d+)", content)
-            if m:
-                val = int(m.group(1))
-                return max(1, min(32, val))
+            m_pct = re.search(r"['\"]cpu_usage_percent['\"]\s*=>\s*(\d+)", content)
+            if m_pct and int(m_pct.group(1)) > 0:
+                return snap_cpu_usage_percent(int(m_pct.group(1)))
+            m_thr = re.search(r"['\"]cpu_threads['\"]\s*=>\s*(\d+)", content)
+            if m_thr:
+                return threads_to_usage_percent(int(m_thr.group(1)), get_system_cpu_count())
     except Exception:
         pass
-    return 8
+    return 80
+
+
+def get_persisted_threads():
+    max_t = get_system_cpu_count()
+    try:
+        content = _read_rembg_config_text()
+        if content:
+            import re
+            m_pct = re.search(r"['\"]cpu_usage_percent['\"]\s*=>\s*(\d+)", content)
+            if m_pct and int(m_pct.group(1)) > 0:
+                return percent_to_threads(int(m_pct.group(1)), max_t)
+            m_thr = re.search(r"['\"]cpu_threads['\"]\s*=>\s*(\d+)", content)
+            if m_thr:
+                val = int(m_thr.group(1))
+                return max(1, min(max_t, val))
+    except Exception:
+        pass
+    return percent_to_threads(80, max_t)
+
+
+def apply_runtime_cpu_threads(threads):
+    """Synchronize OpenMP/BLAS env vars, OpenCV thread pool, and PyTorch CPU threads."""
+    t = max(1, min(get_system_cpu_count(), int(threads)))
+    for env_key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+        os.environ[env_key] = str(t)
+    try:
+        import cv2
+        cv2.setNumThreads(t)
+    except Exception:
+        pass
+    if "torch" in sys.modules:
+        try:
+            sys.modules["torch"].set_num_threads(t)
+        except Exception:
+            pass
+    return t
 
 
 def get_persisted_gpu_mode():
     try:
-        cfg_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config", "my.config.inc.php")
-        if os.path.exists(cfg_path):
-            with open(cfg_path, "r", encoding="utf-8") as f:
-                content = f.read()
+        content = _read_rembg_config_text()
+        if content:
             import re
             m = re.search(r"['\"]gpu_mode['\"]\s*=>\s*['\"]([^'\"]+)['\"]", content)
             if m:
@@ -64,11 +151,12 @@ def normalize_device_mode(mode):
     return "auto" if value == "gpu" or value not in ("auto", "cuda", "directml", "cpu") else value
 
 
-os.environ["OMP_NUM_THREADS"] = str(get_persisted_threads())
+apply_runtime_cpu_threads(get_persisted_threads())
 
 import time
 import uuid
 import gc
+import shutil
 import numpy as np
 from PIL import Image
 
@@ -118,7 +206,16 @@ def resolve_rmbg2_model_path(device_mode="auto"):
             return fp32
     return RMBG2_MODEL_PATH
 
-VALID_ENGINES = ("birefnet", "rmbg2")
+def resolve_rmbg14_model_path(device_mode="auto"):
+    """Find the BRIA RMBG-1.4 (bria-rmbg.onnx) fast CPU matting model path."""
+    roots = _get_model_search_roots()
+    for r in roots:
+        fp32 = os.path.join(r, "bria-rmbg", "bria-rmbg.onnx")
+        if os.path.isfile(fp32):
+            return fp32
+    return os.path.join(MODELS_ROOT, "bria-rmbg", "bria-rmbg.onnx")
+
+VALID_ENGINES = ("birefnet", "rmbg2", "rmbg14")
 DEFAULT_ENGINE = "birefnet"
 
 ENGINE_ALIASES = {
@@ -129,6 +226,10 @@ ENGINE_ALIASES = {
     "rmbg-2.0": "rmbg2",
     "rmbg_2": "rmbg2",
     "bria-rmbg-2.0": "rmbg2",
+    "rmbg14": "rmbg14",
+    "rmbg-1.4": "rmbg14",
+    "bria-rmbg": "rmbg14",
+    "cpu_fast": "rmbg14",
     # 兼容历史调用别名
     "rembg": "birefnet",
     "feynobg": "rmbg2",
@@ -349,7 +450,11 @@ class _BaseMattingEngine:
             if getattr(self, "_cpu_session", None) is None:
                 import onnxruntime as ort
                 cpu_opts = ort.SessionOptions()
-                cpu_opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
+                cpu_opts.intra_op_num_threads = max(1, min(get_system_cpu_count(), int(self.threads)))
+                cpu_opts.inter_op_num_threads = 1
+                cpu_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                cpu_opts.enable_mem_pattern = True
+                cpu_opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
                 cpu_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
                 cpu_model_path = cpu_resolver("cpu")
                 self._cpu_session = ort.InferenceSession(
@@ -373,7 +478,7 @@ class BiRefNetPortraitEngine(_BaseMattingEngine):
         self.model_path = model_path
         self.prefer_cpu = prefer_cpu
         self.device_mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
-        self.threads = max(1, min(32, int(threads or get_persisted_threads())))
+        self.threads = max(1, min(get_system_cpu_count(), int(threads or get_persisted_threads())))
         self.session = None
         self._cpu_session = None
         self.providers = []
@@ -393,7 +498,7 @@ class BiRefNetPortraitEngine(_BaseMattingEngine):
             raise FileNotFoundError(f"BiRefNet 模型文件不存在: {self.model_path}")
         import onnxruntime as ort
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2 if is_gpu else max(1, min(32, int(self.threads)))
+        opts.intra_op_num_threads = 2 if is_gpu else max(1, min(get_system_cpu_count(), int(self.threads)))
         opts.inter_op_num_threads = 1
         opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         if 'CUDAExecutionProvider' in names and hasattr(ort, 'preload_dlls'):
@@ -401,10 +506,12 @@ class BiRefNetPortraitEngine(_BaseMattingEngine):
                 ort.preload_dlls()
             except Exception:
                 pass
-        opts.enable_mem_pattern = False
         if 'DmlExecutionProvider' in names:
+            opts.enable_mem_pattern = False
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
         else:
+            opts.enable_mem_pattern = True
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         try:
             self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
@@ -413,7 +520,9 @@ class BiRefNetPortraitEngine(_BaseMattingEngine):
             self.providers = ["CPUExecutionProvider"]
             self.prefer_cpu = True
             self.model_path = resolve_birefnet_model_path("cpu")
-            opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
+            opts.intra_op_num_threads = max(1, min(get_system_cpu_count(), int(self.threads)))
+            opts.enable_mem_pattern = True
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
             self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
         active = self.session.get_providers()
@@ -424,7 +533,7 @@ class BiRefNetPortraitEngine(_BaseMattingEngine):
         self.error = None
 
     def set_threads(self, threads):
-        threads = max(1, min(32, int(threads)))
+        threads = max(1, min(get_system_cpu_count(), int(threads)))
         if self.threads != threads:
             self.threads = threads
             self._cpu_session = None
@@ -508,7 +617,7 @@ class RMBG2Engine(_BaseMattingEngine):
         self.model_path = model_path
         self.prefer_cpu = prefer_cpu
         self.device_mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
-        self.threads = max(1, min(32, int(threads or get_persisted_threads())))
+        self.threads = max(1, min(get_system_cpu_count(), int(threads or get_persisted_threads())))
         self.session = None
         self._cpu_session = None
         self.providers = []
@@ -534,7 +643,7 @@ class RMBG2Engine(_BaseMattingEngine):
             raise FileNotFoundError(f"RMBG-2.0 模型文件不存在: {self.model_path}")
         import onnxruntime as ort
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2 if is_gpu else max(1, min(32, int(self.threads)))
+        opts.intra_op_num_threads = 2 if is_gpu else max(1, min(get_system_cpu_count(), int(self.threads)))
         opts.inter_op_num_threads = 1
         opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         if 'CUDAExecutionProvider' in names and hasattr(ort, 'preload_dlls'):
@@ -547,6 +656,7 @@ class RMBG2Engine(_BaseMattingEngine):
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
         else:
             opts.enable_mem_pattern = True
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         try:
             self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
@@ -555,7 +665,9 @@ class RMBG2Engine(_BaseMattingEngine):
             self.providers = ["CPUExecutionProvider"]
             self.prefer_cpu = True
             self.model_path = resolve_rmbg2_model_path("cpu")
-            opts.intra_op_num_threads = max(1, min(32, int(self.threads)))
+            opts.intra_op_num_threads = max(1, min(get_system_cpu_count(), int(self.threads)))
+            opts.enable_mem_pattern = True
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
             self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
         active = self.session.get_providers()
@@ -565,7 +677,7 @@ class RMBG2Engine(_BaseMattingEngine):
         self.error = None
 
     def set_threads(self, threads):
-        threads = max(1, min(32, int(threads)))
+        threads = max(1, min(get_system_cpu_count(), int(threads)))
         if self.threads != threads:
             self.threads = threads
             self._cpu_session = None
@@ -631,28 +743,177 @@ class RMBG2Engine(_BaseMattingEngine):
         }
 
 
+class RMBG14Engine(_BaseMattingEngine):
+    """BRIA RMBG-1.4 CPU 极速高清人像抠图引擎 (1024×1024).
+
+    在纯 CPU 终端下提供 <1s 级别的高清人像抠图，兼顾发丝边缘质量与商用响应速度。
+    """
+    name = "rmbg14"
+    display_name = "BRIA RMBG-1.4 (CPU极速)"
+    suitable_for = "CPU 极速高清人像抠图 (1024×1024)"
+
+    def __init__(self, model_path=None, prefer_cpu=True, threads=None, device_mode=None):
+        self.explicit_path = model_path is not None
+        self.model_path = model_path
+        self.prefer_cpu = prefer_cpu
+        self.device_mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
+        self.threads = max(1, min(get_system_cpu_count(), int(threads or get_persisted_threads())))
+        self.session = None
+        self._cpu_session = None
+        self.providers = []
+        self.error = None
+        self.input_name = None
+        self.output_name = None
+
+    def initialize(self):
+        self.providers = get_best_providers(self.prefer_cpu, device_mode=self.device_mode)
+        names = [p[0] if isinstance(p, tuple) else p for p in self.providers]
+        is_gpu = 'CUDAExecutionProvider' in names or 'DmlExecutionProvider' in names
+        is_dml = 'DmlExecutionProvider' in names
+
+        if not self.explicit_path or not self.model_path:
+            self.model_path = resolve_rmbg14_model_path("cuda" if is_gpu else "cpu")
+
+        if not os.path.exists(self.model_path):
+            raise FileNotFoundError(f"BRIA RMBG-1.4 模型文件不存在: {self.model_path}")
+        import onnxruntime as ort
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 2 if is_gpu else max(1, min(get_system_cpu_count(), int(self.threads)))
+        opts.inter_op_num_threads = 1
+        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        opts.enable_mem_pattern = not is_dml
+        if is_dml:
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+        else:
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
+        try:
+            self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
+        except Exception as exc:
+            print(f"[RMBG-1.4] Session init with {self.providers} failed: {safe_exception_msg(exc)}. Fallback to CPU.")
+            self.providers = ["CPUExecutionProvider"]
+            self.prefer_cpu = True
+            self.model_path = resolve_rmbg14_model_path("cpu")
+            opts.intra_op_num_threads = max(1, min(get_system_cpu_count(), int(self.threads)))
+            opts.enable_mem_pattern = True
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
+            self.session = ort.InferenceSession(self.model_path, opts, providers=self.providers)
+        self.providers = self.session.get_providers()
+        self.input_name = self.session.get_inputs()[0].name
+        self.output_name = self.session.get_outputs()[0].name
+        self.error = None
+
+    def set_threads(self, threads):
+        threads = max(1, min(get_system_cpu_count(), int(threads)))
+        if self.threads != threads:
+            self.threads = threads
+            self._cpu_session = None
+            if self.session is not None and self.prefer_cpu:
+                self.release_session()
+
+    def set_device(self, prefer_cpu=False, device_mode=None):
+        prefer_cpu = bool(prefer_cpu)
+        mode = normalize_device_mode(device_mode or ("cpu" if prefer_cpu else "auto"))
+        if self.prefer_cpu != prefer_cpu or self.device_mode != mode:
+            self.prefer_cpu = prefer_cpu
+            self.device_mode = mode
+            self._cpu_session = None
+            if not self.explicit_path:
+                self.model_path = None
+            self.release_session()
+
+    def predict(self, image):
+        if self.session is None:
+            self.initialize()
+        w, h = image.size
+        img_rgb = image.convert("RGB")
+        img_1024 = img_rgb.resize((1024, 1024), Image.Resampling.BILINEAR)
+
+        # BRIA RMBG-1.4 standard normalization: [0, 1] - 0.5
+        arr = np.array(img_1024, dtype=np.float32) / 255.0 - 0.5
+        tensor = np.transpose(arr, (2, 0, 1))[np.newaxis, ...]
+
+        ort_outs = self._run_with_cpu_fallback(tensor, resolve_rmbg14_model_path, "RMBG-1.4")
+        out = ort_outs[0]
+        if len(out.shape) == 4:
+            out = out[0, 0, :, :]
+        elif len(out.shape) == 3:
+            out = out[0, :, :]
+
+        out_f = out.astype(np.float32)
+        mi, ma = float(out_f.min()), float(out_f.max())
+        if ma > 1.05 or mi < -0.05:
+            prob = np.clip((out_f - mi) / (ma - mi + 1e-8), 0.0, 1.0)
+        else:
+            prob = np.clip(out_f, 0.0, 1.0)
+
+        low_th, high_th = 0.02, 0.94
+        norm = np.clip((prob - low_th) / (high_th - low_th), 0.0, 1.0)
+        norm = norm * norm * (3.0 - 2.0 * norm)
+
+        mask_img = Image.fromarray((norm * 255.0).astype(np.uint8), mode="L").resize((w, h), Image.Resampling.LANCZOS)
+        alpha_np = np.array(mask_img, dtype=np.uint8)
+        alpha_np[alpha_np < 5] = 0
+        alpha_np[alpha_np > 252] = 255
+
+        cutout = img_rgb.convert("RGBA")
+        cutout.putalpha(Image.fromarray(alpha_np, mode="L"))
+        return cutout
+
+    def info(self):
+        resolved = self.model_path or resolve_rmbg14_model_path(self.device_mode)
+        return {
+            "available": os.path.exists(resolved) if resolved else False,
+            "initialized": self.session is not None,
+            "name": self.display_name,
+            "suitable_for": self.suitable_for,
+            "model_path": self.model_path or resolved,
+            "prefer_cpu": self.prefer_cpu,
+            "providers": self.providers,
+            "threads": self.threads,
+            "error": self.error,
+        }
+
+
 class MattingEngineManager:
     """Manages SOTA portrait matting engines with lazy initialization and graceful fallback."""
 
-    def __init__(self, default_engine=DEFAULT_ENGINE, prefer_cpu=None, threads=None):
+    def __init__(self, default_engine=DEFAULT_ENGINE, prefer_cpu=None, threads=None, cpu_usage_percent=None):
         if prefer_cpu is None:
             self.device_mode = normalize_device_mode(get_persisted_gpu_mode())
             self.prefer_cpu = self.device_mode == "cpu"
         else:
             self.prefer_cpu = bool(prefer_cpu)
             self.device_mode = "cpu" if self.prefer_cpu else "auto"
-        self.threads = max(1, min(32, int(threads or get_persisted_threads())))
-        os.environ["OMP_NUM_THREADS"] = str(self.threads)
+        self.max_threads = get_system_cpu_count()
+        if cpu_usage_percent is not None:
+            self.cpu_usage_percent = snap_cpu_usage_percent(cpu_usage_percent)
+            self.threads = percent_to_threads(self.cpu_usage_percent, self.max_threads)
+        elif threads is not None:
+            self.threads = max(1, min(self.max_threads, int(threads)))
+            self.cpu_usage_percent = threads_to_usage_percent(self.threads, self.max_threads)
+        else:
+            self.cpu_usage_percent = get_persisted_cpu_usage_percent()
+            self.threads = percent_to_threads(self.cpu_usage_percent, self.max_threads)
+        apply_runtime_cpu_threads(self.threads)
         self.default_engine = ENGINE_ALIASES.get(default_engine, DEFAULT_ENGINE)
         self.engines = {
             "birefnet": BiRefNetPortraitEngine(prefer_cpu=self.prefer_cpu, device_mode=self.device_mode, threads=self.threads),
             "rmbg2": RMBG2Engine(prefer_cpu=self.prefer_cpu, device_mode=self.device_mode, threads=self.threads),
+            "rmbg14": RMBG14Engine(prefer_cpu=self.prefer_cpu, device_mode=self.device_mode, threads=self.threads),
         }
 
-    def set_threads(self, threads):
-        threads = max(1, min(32, int(threads)))
+    def set_threads(self, threads, cpu_usage_percent=None):
+        self.max_threads = get_system_cpu_count()
+        threads = max(1, min(self.max_threads, int(threads)))
         self.threads = threads
-        os.environ["OMP_NUM_THREADS"] = str(threads)
+        self.cpu_usage_percent = (
+            snap_cpu_usage_percent(cpu_usage_percent)
+            if cpu_usage_percent is not None
+            else threads_to_usage_percent(threads, self.max_threads)
+        )
+        apply_runtime_cpu_threads(threads)
         for engine in self.engines.values():
             if hasattr(engine, "set_threads"):
                 engine.set_threads(threads)
@@ -665,14 +926,20 @@ class MattingEngineManager:
                 engine.set_device(self.prefer_cpu, self.device_mode)
 
     def release_gpu_sessions(self, keep_engine=None):
-        """Release ONNX sessions for inactive matting engines to reclaim GPU VRAM."""
+        """Release ONNX sessions for inactive matting engines that actually hold GPU providers."""
         released = False
         for key, engine in self.engines.items():
             if keep_engine is not None and key == keep_engine:
                 continue
-            if getattr(engine, "session", None) is not None and hasattr(engine, "release_session"):
-                if engine.release_session():
-                    released = True
+            sess = getattr(engine, "session", None)
+            if sess is not None and hasattr(engine, "release_session"):
+                try:
+                    providers = sess.get_providers()
+                except Exception:
+                    providers = getattr(engine, "providers", []) or []
+                if any("CUDA" in str(p) or "Dml" in str(p) for p in providers):
+                    if engine.release_session():
+                        released = True
         return released
 
     def warmup(self, engine_name=None):
@@ -710,11 +977,17 @@ class MattingEngineManager:
             "gpu_name": next((p for p in active if "CUDA" in p or "Dml" in p), ""),
             "providers": active,
             "threads": self.threads,
+            "max_threads": get_system_cpu_count(),
+            "cpu_usage_percent": getattr(self, "cpu_usage_percent", get_persisted_cpu_usage_percent()),
         }
 
     def resolve_engine_name(self, requested):
         req = str(requested or "").lower().strip()
-        return ENGINE_ALIASES.get(req, self.default_engine)
+        canonical = ENGINE_ALIASES.get(req, self.default_engine)
+        if (self.prefer_cpu or self.device_mode == "cpu") and canonical in ("birefnet", "rmbg2"):
+            if os.path.isfile(resolve_rmbg14_model_path("cpu")):
+                return "rmbg14"
+        return canonical
 
     def predict(self, image, requested_engine=None, auto_fallback=True):
         canonical = self.resolve_engine_name(requested_engine)
@@ -739,7 +1012,7 @@ class MattingEngineManager:
                 raise
 
         # Fallback to the other engine
-        alt_key = "rmbg2" if canonical == "birefnet" else "birefnet"
+        alt_key = "birefnet" if canonical == "rmbg14" else ("rmbg2" if canonical == "birefnet" else "birefnet")
         alt_target = self.engines[alt_key]
         try:
             print(f"[MattingManager] Engine '{canonical}' failed ({error_msg}). Falling back to '{alt_key}'.")
@@ -776,7 +1049,7 @@ _CUTOUT_RAM_CACHE = OrderedDict()
 _GRAIN_TILE = np.random.default_rng(42).normal(0.0, 1.4, size=(256, 256, 1)).astype(np.float32)
 
 
-def _get_cached_template(template_path, max_dim=2880):
+def _get_cached_template(template_path, max_dim=2048):
     try:
         st = os.stat(template_path)
         key = (os.path.realpath(template_path), st.st_mtime_ns, st.st_size)
@@ -807,15 +1080,30 @@ def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.60):
     1. Boundary RGB spill dilation + optical micro-feathering removes dark/gray cutout halos.
     2. Quantile-anchored LAB midtone, black-point haze & white-balance transfer with natural skin protection.
     3. Scene ambient bounce tint + luminance-adaptive dual-scale Screen Light Wrap.
+    Crops per-pixel LAB/Gaussian passes to the portrait bounding box ROI for >2.5x faster CPU compositing.
     """
     try:
         import cv2
         if person_rgba.mode != "RGBA" or bg_rgba.mode != "RGBA":
             return person_rgba
 
-        p_np = np.array(person_rgba)
-        bg_np = np.array(bg_rgba)
+        p_full = np.array(person_rgba)
+        bg_full = np.array(bg_rgba)
 
+        alpha_full = p_full[:, :, 3]
+        fh, fw = alpha_full.shape
+        ys, xs = np.where(alpha_full > 4)
+        if ys.size == 0:
+            return person_rgba
+
+        pad = 12
+        y0 = max(0, int(ys.min()) - pad)
+        y1 = min(fh, int(ys.max()) + 1 + pad)
+        x0 = max(0, int(xs.min()) - pad)
+        x1 = min(fw, int(xs.max()) + 1 + pad)
+
+        p_np = p_full[y0:y1, x0:x1]
+        bg_roi = bg_full[y0:y1, x0:x1]
         alpha = p_np[:, :, 3]
         h, w = alpha.shape
         mask = alpha > 24
@@ -841,14 +1129,15 @@ def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.60):
         alpha = np.clip(alpha_f_blend * 255.0, 0, 255).astype(np.uint8)
 
         sw, sh = max(32, w // 4), max(32, h // 4)
-        hw, hh = max(32, w // 2), max(32, h // 2)
+        bg_sw, bg_sh = max(32, fw // 4), max(32, fh // 4)
         p_small = cv2.resize(np.clip(p_rgb, 0, 255).astype(np.uint8), (sw, sh), interpolation=cv2.INTER_AREA)
-        bg_small = cv2.resize(bg_np[:, :, :3], (sw, sh), interpolation=cv2.INTER_AREA)
+        bg_small_scene = cv2.resize(bg_full[:, :, :3], (bg_sw, bg_sh), interpolation=cv2.INTER_AREA)
+        bg_small_roi = cv2.resize(bg_roi[:, :, :3], (sw, sh), interpolation=cv2.INTER_AREA)
         mask_small = cv2.resize(mask.astype(np.uint8), (sw, sh), interpolation=cv2.INTER_NEAREST) > 0
 
         if np.any(mask_small):
             p_small_lab = cv2.cvtColor(p_small, cv2.COLOR_RGB2LAB).astype(np.float32)
-            bg_small_lab = cv2.cvtColor(bg_small, cv2.COLOR_RGB2LAB).astype(np.float32)
+            bg_small_lab = cv2.cvtColor(bg_small_scene, cv2.COLOR_RGB2LAB).astype(np.float32)
 
             bg_l_p10, bg_l_p50, bg_l_p90 = np.percentile(bg_small_lab[:, :, 0], [10, 50, 90])
             fg_l_p10, fg_l_p50, fg_l_p90 = np.percentile(p_small_lab[mask_small, 0], [10, 50, 90])
@@ -882,7 +1171,7 @@ def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.60):
             p_trans[:, :, 1:] = p_lab[:, :, 1:] * (1.0 - ab_weight[:, :, None]) + ab_target * ab_weight[:, :, None]
             p_rgb = cv2.cvtColor(np.clip(p_trans, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
 
-            bg_mean_rgb = bg_small.astype(np.float32).mean(axis=(0, 1))
+            bg_mean_rgb = bg_small_scene.astype(np.float32).mean(axis=(0, 1))
             bg_tint = np.clip(bg_mean_rgb / (bg_mean_rgb.mean() + 1e-5), 0.84, 1.16)
             ambient_mult = 0.80 + 0.20 * bg_tint[None, None, :]
             skin_mod = (1.0 - 0.18 * skin_mask)[:, :, None]
@@ -890,7 +1179,7 @@ def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.60):
 
         # Micro-thin ambient edge integration (2px outer perimeter only — eliminates unnatural fuzzy light halo around hair & clothes)
         fg_bin = mask.astype(np.float32)
-        bg_f_small = bg_small.astype(np.float32)
+        bg_f_small = bg_small_roi.astype(np.float32)
         eroded_edge = cv2.erode(fg_bin, np.ones((3, 3), np.uint8))
         alpha_norm = alpha.astype(np.float32) / 255.0
         # Only modulate outermost 1-2px transition pixels and soft hair tips; never bleach solid hair/ear/shirt
@@ -900,12 +1189,15 @@ def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.60):
         final_rgb = (1.0 - outer_rim * 0.22) * p_rgb + (outer_rim * 0.22) * ambient_edge
         final_rgb = np.clip(final_rgb, 0, 255).astype(np.uint8)
 
-        return Image.fromarray(np.dstack([final_rgb, alpha]), "RGBA")
+        out_full = p_full.copy()
+        out_full[y0:y1, x0:x1, :3] = final_rgb
+        out_full[y0:y1, x0:x1, 3] = alpha
+        return Image.fromarray(out_full, "RGBA")
     except Exception:
         return person_rgba
 
 
-def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset_x_ratio=0.0, offset_y_ratio=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True, relight=False, relight_model="dpr_lightweight", relight_info_out=None):
+def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset_x_ratio=0.0, offset_y_ratio=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True, relight=False, relight_model="dpr_lightweight", relight_info_out=None, prefer_cpu=False):
     """Accurately composite extracted person onto background template with optical DOF,
     depth-weighted ground contact shadow (never floating behind hair), lighting harmonization,
     and unified camera sensor grain.
@@ -915,30 +1207,19 @@ def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset
     photo_w, photo_h = cutout.size
     bg_w, bg_h = bg.size
 
-    scale = max(bg_w / float(photo_w), bg_h / float(photo_h))
-    target_w = max(10, int(photo_w * scale))
-    target_h = max(10, int(photo_h * scale))
-
-    if template_scale != 1.0 or offset_x_ratio != 0.0 or offset_y_ratio != 0.0:
-        canvas_w = target_w
-        canvas_h = target_h
-        new_bg_w = max(10, int(bg_w * template_scale))
-        new_bg_h = max(10, int(bg_h * template_scale))
-        bg_scaled = bg.resize((new_bg_w, new_bg_h), Image.Resampling.LANCZOS)
-        bg_pos_x = (canvas_w - new_bg_w) // 2 + int(offset_x_ratio * canvas_w)
-        bg_pos_y = (canvas_h - new_bg_h) // 2 + int(offset_y_ratio * canvas_h)
-        canvas_bg = Image.new("RGBA", (canvas_w, canvas_h), (255, 255, 255, 255))
-        canvas_bg.paste(bg_scaled, (bg_pos_x, bg_pos_y), bg_scaled if bg_scaled.mode == "RGBA" else None)
-    else:
-        if abs(photo_w / float(photo_h) - bg_w / float(bg_h)) < 0.06:
-            canvas_w = bg_w
-            canvas_h = bg_h
-            canvas_bg = bg.copy()
-        else:
-            canvas_w = bg_w
-            canvas_h = bg_h
-            canvas_bg = Image.new("RGBA", (canvas_w, canvas_h), (255, 255, 255, 255))
-            canvas_bg.paste(bg, (0, 0), bg if bg.mode == "RGBA" else None)
+    # Always preserve the original captured/cutout photo dimensions so relighting and
+    # compositing never shrink a portrait photo to a landscape template or shift coordinates.
+    canvas_w = max(10, int(photo_w))
+    canvas_h = max(10, int(photo_h))
+    template_scale = max(0.1, min(5.0, float(template_scale)))
+    bg_cover_scale = max(canvas_w / float(bg_w), canvas_h / float(bg_h))
+    new_bg_w = max(10, int(round(bg_w * bg_cover_scale * template_scale)))
+    new_bg_h = max(10, int(round(bg_h * bg_cover_scale * template_scale)))
+    bg_scaled = bg.resize((new_bg_w, new_bg_h), Image.Resampling.LANCZOS)
+    bg_pos_x = int(round((canvas_w - new_bg_w) * 0.5 + offset_x_ratio * canvas_w))
+    bg_pos_y = int(round((canvas_h - new_bg_h) * 0.5 + offset_y_ratio * canvas_h))
+    canvas_bg = Image.new("RGBA", (canvas_w, canvas_h), (255, 255, 255, 255))
+    canvas_bg.paste(bg_scaled, (bg_pos_x, bg_pos_y), bg_scaled if bg_scaled.mode == "RGBA" else None)
 
     # 1. Subtle Optical Lens DOF Blur on background so foreground sharpness integrates authentically
     try:
@@ -951,17 +1232,13 @@ def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset
         pass
 
     person_scale = max(0.1, min(5.0, float(person_scale)))
-    person_scale_base = min(canvas_w / float(photo_w), canvas_h / float(photo_h))
-    base_person_w = max(10, int(photo_w * person_scale_base))
-    base_person_h = max(10, int(photo_h * person_scale_base))
+    final_person_w = max(10, int(round(canvas_w * person_scale)))
+    final_person_h = max(10, int(round(canvas_h * person_scale)))
 
-    final_person_w = max(10, int(base_person_w * person_scale))
-    final_person_h = max(10, int(base_person_h * person_scale))
-
-    shift_x = int(person_offset_x * canvas_w)
-    shift_y = int(person_offset_y * canvas_h)
-    person_pos_x = (canvas_w - final_person_w) // 2 + shift_x
-    person_pos_y = (canvas_h - final_person_h) // 2 + shift_y
+    shift_x = int(round(person_offset_x * canvas_w))
+    shift_y = int(round(person_offset_y * canvas_h))
+    person_pos_x = int(round((canvas_w - final_person_w) * 0.5)) + shift_x
+    person_pos_y = int(round((canvas_h - final_person_h) * 0.5)) + shift_y
 
     resized_cutout = cutout.resize((final_person_w, final_person_h), Image.Resampling.LANCZOS)
     canvas_person = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
@@ -1009,6 +1286,7 @@ def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset
                 canvas_person,
                 canvas_bg,
                 model_name=relight_model,
+                prefer_cpu=prefer_cpu,
             )
             if isinstance(relight_info_out, dict):
                 relight_info_out.update(r_meta)
@@ -1091,7 +1369,7 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
             cutout = clean_cutout_defringe(cutout, orig_image=image)
             temp_cache = cache + f".{uuid.uuid4().hex}.tmp"
             try:
-                cutout.save(temp_cache, format="PNG")
+                cutout.save(temp_cache, format="PNG", compress_level=1)
                 os.replace(temp_cache, cache)
                 st_c = os.stat(cache)
                 with _RAM_CACHE_LOCK:
@@ -1104,6 +1382,7 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
 
         photo_w, photo_h = cutout.size
         if not template_path or template_path == "transparent" or not os.path.exists(template_path):
+            temp = output_path + f".{uuid.uuid4().hex}.tmp"
             if person_scale != 1.0 or person_offset_x != 0.0 or person_offset_y != 0.0:
                 final_w = max(10, int(photo_w * person_scale))
                 final_h = max(10, int(photo_h * person_scale))
@@ -1114,11 +1393,11 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
                 canvas_person = Image.new("RGBA", (photo_w, photo_h), (0, 0, 0, 0))
                 resized = cutout.resize((final_w, final_h), Image.Resampling.LANCZOS)
                 canvas_person.paste(resized, (pos_x, pos_y), resized)
-                output_cutout = canvas_person
+                canvas_person.save(temp, format="PNG", compress_level=1)
+            elif os.path.exists(cache):
+                shutil.copy2(cache, temp)
             else:
-                output_cutout = cutout
-            temp = output_path + f".{uuid.uuid4().hex}.tmp"
-            output_cutout.save(temp, format="PNG")
+                cutout.save(temp, format="PNG", compress_level=1)
             os.replace(temp, output_path)
             kind = "png"
         else:
@@ -1133,6 +1412,7 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
                 person_scale, person_offset_x, person_offset_y,
                 harmonize=harmonize, relight=relight, relight_model=relight_model,
                 relight_info_out=relight_info,
+                prefer_cpu=(manager.device_mode == "cpu"),
             )
             temp = output_path + f".{uuid.uuid4().hex}.tmp"
             final.save(temp, format="JPEG", quality=95)

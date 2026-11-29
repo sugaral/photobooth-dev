@@ -26,7 +26,9 @@ return [
         'enabled' => true,
         'alpha_matting' => false,
         'gpu_mode' => 'cpu',
-        'cpu_threads' => 12,
+        'cpu_threads' => 24,
+        'engine' => 'rmbg2',
+        'cpu_disable_relight' => true,
     ],
     'picture' => [
         'cntdwn_time' => 3,

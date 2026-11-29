@@ -118,8 +118,14 @@ class BeautyEngine:
                 opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
             else:
                 opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-                opts.intra_op_num_threads = min(4, os.cpu_count() or 4)
+                try:
+                    from matting_core import get_persisted_threads, get_system_cpu_count
+                    b_threads = max(1, min(get_system_cpu_count(), int(get_persisted_threads())))
+                except Exception:
+                    b_threads = max(1, int(os.cpu_count() or 8))
+                opts.intra_op_num_threads = b_threads
                 opts.inter_op_num_threads = 1
+                opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
             self.bisenet_sess = ort.InferenceSession(bisenet_path, sess_options=opts, providers=providers)
             print("[BeautyEngine] BiSeNet ResNet34 19-class semantic face parsing initialized")
         except Exception as exc:

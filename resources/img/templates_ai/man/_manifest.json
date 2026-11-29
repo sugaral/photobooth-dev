@@ -36,14 +36,6 @@
   ]
  },
  {
-  "theme": "10_republican",
-  "name": "民国风华",
-  "category": "vintage",
-  "files": [
-   "10_republican_01.jpg"
-  ]
- },
- {
   "theme": "11_cyber_armor",
   "name": "赛博战甲",
   "category": "cyberpunk",
@@ -86,6 +78,78 @@
   "files": [
    "19_crimson_general_01.jpg",
    "20_crimson_general_02.jpg"
+  ]
+ },
+ {
+  "theme": "21_republican_gentleman",
+  "name": "民国长衫公子",
+  "category": "vintage",
+  "files": [
+   "21_republican_gentleman.jpg"
+  ]
+ },
+ {
+  "theme": "22_business_ceo",
+  "name": "精英商务西装",
+  "category": "business",
+  "files": [
+   "22_business_ceo.jpg"
+  ]
+ },
+ {
+  "theme": "23_secret_agent",
+  "name": "王牌特工",
+  "category": "agent",
+  "files": [
+   "23_secret_agent.jpg"
+  ]
+ },
+ {
+  "theme": "24_street_trendy",
+  "name": "都市街头潮男",
+  "category": "street",
+  "files": [
+   "24_street_trendy.jpg"
+  ]
+ },
+ {
+  "theme": "25_alpine_explorer",
+  "name": "雪山户外旅拍",
+  "category": "outdoor",
+  "files": [
+   "25_alpine_explorer.jpg"
+  ]
+ },
+ {
+  "theme": "26_studio_editorial",
+  "name": "高定棚拍质感",
+  "category": "studio",
+  "files": [
+   "26_studio_editorial.jpg"
+  ]
+ },
+ {
+  "theme": "28_tennis_sport",
+  "name": "阳光网球少年",
+  "category": "sport",
+  "files": [
+   "28_tennis_sport.jpg"
+  ]
+ },
+ {
+  "theme": "29_prince_formal",
+  "name": "宫廷礼服王子",
+  "category": "formal",
+  "files": [
+   "29_prince_formal.jpg"
+  ]
+ },
+ {
+  "theme": "30_groom_tuxedo",
+  "name": "浪漫新郎礼服",
+  "category": "wedding",
+  "files": [
+   "30_groom_tuxedo.jpg"
   ]
  }
 ]

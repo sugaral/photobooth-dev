@@ -132,10 +132,11 @@
     var gpuMode = String(cfg.gpu_mode || 'auto').toLowerCase();
     var liveDevice = String(cfg.live_device || '').toLowerCase();
     var threads = parseInt(cfg.cpu_threads, 10) || 8;
+    var cpuPct = parseInt(cfg.cpu_usage_percent, 10) || 0;
     var isCpu = gpuMode === 'cpu' || gpuMode === 'auto' && liveDevice === 'cpu';
     var tag = 'GPU 4K COMPOSITE';
     if (isCpu) {
-      tag = 'CPU ' + threads + 'C · 4K COMPOSITE';
+      tag = cpuPct > 0 ? 'CPU ' + cpuPct + '% (' + threads + 'T) · 4K COMPOSITE' : 'CPU ' + threads + 'T · 4K COMPOSITE';
     } else if (gpuMode === 'cuda' || liveDevice === 'cuda') {
       tag = 'CUDA GPU · 4K COMPOSITE';
     } else if (gpuMode === 'directml' || liveDevice === 'directml') {
@@ -144,6 +145,7 @@
     return {
       isCpu: isCpu,
       threads: threads,
+      cpuPct: cpuPct,
       tag: tag,
       gpuMode: gpuMode
     };
@@ -775,12 +777,14 @@
       rembgBtn.addClass('is-matting-loading');
       sidebarButtons.not('.rembgbtn, [data-command="rembgbtn"]').prop('disabled', true);
       loader.toggleClass('is-relight-mode', isRelight).addClass('is-active').show();
+      $('#stageMattingCancelWrap').toggle(isRelight);
       var mergedHudOpts = Object.assign({
         engine: engineName || selectedEngine
       }, hudOpts || {});
       startMattingHudAnim(mergedHudOpts);
     } else {
       stopMattingHudAnim();
+      $('#stageMattingCancelWrap').hide();
       stageResult.removeClass('stage-matting-locked');
       $('body').removeClass('stage-matting-locked');
       rembgBtn.removeClass('is-matting-loading');
@@ -848,6 +852,28 @@
   var compositeRequestId = 0;
   var compositeRequest = null;
   var finalizeRequestId = 0;
+  var activeRelightRequest = null;
+  function isRelightDisabledByPolicy() {
+    var rembgCfg = window.config && window.config.rembg || typeof config !== 'undefined' && config && config.rembg || {};
+    var domMode = $('#settingInferenceDevice').length ? String($('#settingInferenceDevice').val() || '').toLowerCase() : '';
+    var mode = String(domMode || rembgCfg.gpu_mode || rembgCfg.live_device || 'auto').toLowerCase();
+    var isCpuMode = mode === 'cpu' || rembgCfg.live_device === 'cpu' && !rembgCfg.is_gpu_active;
+    var domDisabled = $('#settingCpuDisableRelight').length ? $('#settingCpuDisableRelight').is(':checked') : undefined;
+    var cpuDisableRelight = domDisabled !== undefined ? domDisabled : Boolean(rembgCfg.cpu_disable_relight);
+    return Boolean(isCpuMode && cpuDisableRelight);
+  }
+  function syncRelightCheckboxPolicy() {
+    var disabled = isRelightDisabledByPolicy();
+    var checkboxes = $('.js-relight-confirm-checkbox');
+    if (disabled) {
+      checkboxes.prop('checked', false).prop('disabled', true);
+    } else {
+      checkboxes.prop('disabled', false);
+    }
+    checkboxes.closest('.resizer-relight-toggle').toggleClass('is-disabled', disabled).attr('title', disabled ? '已在设置中勾选“CPU模式下禁用光影重建”' : '开启后在确认合层时重新匹配背景光照');
+    return disabled;
+  }
+  window.syncRelightCheckboxPolicy = syncRelightCheckboxPolicy;
   var compositeDirty = false;
   var finalizeRequested = false;
   var selectedEngine = 'birefnet';
@@ -886,6 +912,14 @@
     var contourCanvas = $('#stageContourCanvas');
     var cutoutFrameOriginLeft = 0;
     var cutoutFrameOriginTop = 0;
+    var lastCutoutFrameW = 0;
+    var lastCutoutFrameH = 0;
+    var mergeUndoStack = [];
+    var pendingPreMergeSnapshot = null;
+    function syncUndoMergeButton() {
+      var canUndo = mergeUndoStack.length > 0 && isShootMattingAllowed() && !cutoutViewport.is(':visible');
+      $('#btnUndoRembgMerge').toggle(canUndo);
+    }
 
     // Unified Single-Canvas Compositor State
     var activeBgImg = null;
@@ -1226,13 +1260,27 @@
         }
       }
       if (rect && cutoutFrame.length) {
+        var newW = Math.round(rect.width);
+        var newH = Math.round(rect.height);
+        if (newW > 20 && newH > 20) {
+          if (lastCutoutFrameW > 20 && lastCutoutFrameH > 20 && (Math.abs(newW - lastCutoutFrameW) > 1 || Math.abs(newH - lastCutoutFrameH) > 1)) {
+            var rx = newW / lastCutoutFrameW;
+            var ry = newH / lastCutoutFrameH;
+            personOffsetX = personOffsetX * rx;
+            personOffsetY = personOffsetY * ry;
+            customOffsetX = customOffsetX * rx;
+            customOffsetY = customOffsetY * ry;
+          }
+          lastCutoutFrameW = newW;
+          lastCutoutFrameH = newH;
+        }
         cutoutFrameOriginLeft = Math.round(rect.left);
         cutoutFrameOriginTop = Math.round(rect.top);
         cutoutFrame.css({
           left: cutoutFrameOriginLeft + 'px',
           top: cutoutFrameOriginTop + 'px',
-          width: Math.round(rect.width) + 'px',
-          height: Math.round(rect.height) + 'px',
+          width: newW + 'px',
+          height: newH + 'px',
           right: 'auto',
           bottom: 'auto',
           'border-radius': stageEl && stageEl.classList.contains('has-classic-frame') ? '0px' : '18px'
@@ -1619,25 +1667,39 @@
       transformBox.hide();
       resizerBar.hide();
 
-      // Refresh relighting model config from server so admin/quick-settings edits always apply cleanly
+      // Refresh relighting model & CPU relight policy from server so admin/quick-settings edits always apply cleanly
       $.ajax({
         url: 'api/rembgCpuConfig.php',
         type: 'GET',
         dataType: 'json',
         cache: false
       }).done(function (cfgRes) {
-        if (cfgRes && cfgRes.success && cfgRes.relight_model) {
+        if (cfgRes && cfgRes.success) {
           if (!window.config) window.config = {};
           if (!window.config.rembg) window.config.rembg = {};
-          window.config.rembg.relight_model = cfgRes.relight_model;
-          if ($('#settingRelightModel').length) {
-            $('#settingRelightModel').val(cfgRes.relight_model);
+          if (cfgRes.relight_model) {
+            window.config.rembg.relight_model = cfgRes.relight_model;
+            if ($('#settingRelightModel').length) {
+              $('#settingRelightModel').val(cfgRes.relight_model);
+            }
           }
+          if (cfgRes.gpu_mode) window.config.rembg.gpu_mode = cfgRes.gpu_mode;
+          if (cfgRes.live_device) window.config.rembg.live_device = cfgRes.live_device;
+          if (cfgRes.is_gpu_active !== undefined) window.config.rembg.is_gpu_active = !!cfgRes.is_gpu_active;
+          if (cfgRes.cpu_disable_relight !== undefined) {
+            window.config.rembg.cpu_disable_relight = !!cfgRes.cpu_disable_relight;
+            if ($('#settingCpuDisableRelight').length) {
+              $('#settingCpuDisableRelight').prop('checked', !!cfgRes.cpu_disable_relight);
+            }
+          }
+          syncRelightCheckboxPolicy();
         }
       });
+      syncRelightCheckboxPolicy();
 
       // Prepare stage viewport without resetting previously customized person offsets if already extracted
       cutoutViewport.show();
+      $('#btnUndoRembgMerge').hide();
       if (isCutoutExtracted && cutoutPngUrl && personImg.attr('src')) {
         // Cutout already extracted for this photo — lay out & paint canvas BEFORE hiding stage image so there is zero white flash
         setMattingLoadingState(false);
@@ -2700,6 +2762,21 @@
         notifyRembg('info', '正在准备人物前景，请稍候');
         return;
       }
+      var curStageEl = $('.stage[data-stage="result"]');
+      pendingPreMergeSnapshot = {
+        prevImg: curStageEl.attr('data-img') || baseOriginalName || '',
+        prevOriginalImg: curStageEl.attr('data-original-img') || baseOriginalName || '',
+        prevMattedComposite: curStageEl.attr('data-matted-composite') || '',
+        prevFilter: window.currentActiveFilter || 'plain',
+        template: currentTemplate || '',
+        isCustomTemplateActive: isCustomTemplateActive,
+        customScale: customScale,
+        customOffsetX: customOffsetX,
+        customOffsetY: customOffsetY,
+        personScale: personScale,
+        personOffsetX: personOffsetX,
+        personOffsetY: personOffsetY
+      };
       if (recompositeTimer) {
         clearTimeout(recompositeTimer);
         recompositeTimer = null;
@@ -2783,7 +2860,7 @@
       } else {
         baseOriginalName = getCleanOriginalName(baseOriginalName);
       }
-      var shouldRelight = !opts.skipRelight && $('.js-relight-confirm-checkbox:checked').length > 0;
+      var shouldRelight = !opts.skipRelight && !isRelightDisabledByPolicy() && $('.js-relight-confirm-checkbox:checked').length > 0;
       var domRelightVal = $('#settingRelightModel').length ? String($('#settingRelightModel').val() || '') : '';
       var cfgRelightVal = window.config && window.config.rembg && window.config.rembg.relight_model ? String(window.config.rembg.relight_model) : '';
       var activeRelightModel = cfgRelightVal || domRelightVal;
@@ -2814,7 +2891,12 @@
         person_offset_x: snapPersonOffsetX,
         person_offset_y: snapPersonOffsetY
       };
-      photoboothTools.ajaxWithCsrf({
+      if (activeRelightRequest && typeof activeRelightRequest.abort === 'function') {
+        try {
+          activeRelightRequest.abort();
+        } catch (e) {}
+      }
+      activeRelightRequest = photoboothTools.ajaxWithCsrf({
         url: 'api/rembgProcess.php',
         type: 'POST',
         data: relightPostData,
@@ -2822,6 +2904,7 @@
         timeout: 270000
       }).done(function (res) {
         if (myFinalizeId !== finalizeRequestId) return;
+        activeRelightRequest = null;
         if (res && res.success && res.file) {
           if (res.relight) {
             window.__lastRelightMeta = res.relight;
@@ -2836,28 +2919,150 @@
           if (latestCompositeFile) {
             finalizeStageReplacement();
           } else {
+            pendingPreMergeSnapshot = null;
             notifyRembg('error', res && res.error ? res.error : '人物光影重建失败，请重试');
           }
         }
-      }).fail(function () {
+      }).fail(function (xhr, status) {
         if (myFinalizeId !== finalizeRequestId) return;
+        activeRelightRequest = null;
         isProcessingTemplate = false;
         setMattingLoadingState(false);
+        if (status === 'abort') return;
         if (latestCompositeFile) {
           finalizeStageReplacement();
         } else {
+          pendingPreMergeSnapshot = null;
           notifyRembg('error', '人物光影重建超时，请重试');
         }
       });
     }
+    function cancelRelightAndReturnToLayer() {
+      finalizeRequestId++;
+      if (activeRelightRequest && typeof activeRelightRequest.abort === 'function') {
+        try {
+          activeRelightRequest.abort();
+        } catch (e) {}
+      }
+      activeRelightRequest = null;
+      pendingPreMergeSnapshot = null;
+      isProcessingTemplate = false;
+      setMattingLoadingState(false);
+      var resultPage = $('.stage[data-stage="result"]');
+      cutoutViewport.show();
+      resultPage.addClass('cutout-mode-active has-result-drawer-open');
+      $('body').addClass('has-result-drawer-open');
+      modal.addClass('active sidenav--open').show().attr('aria-hidden', 'false');
+      $('#btnClassicCustomBg, .rembgbtn').addClass('active is-drawer-open').attr('aria-expanded', 'true');
+      cutoutPerson.css({
+        'visibility': 'visible',
+        'opacity': '1',
+        'z-index': '30'
+      }).addClass('is-lifted');
+      personTransformBox.show();
+      personResizerBar.show();
+      if (isCustomTemplateActive) {
+        transformBox.show();
+        resizerBar.show();
+      }
+      syncRelightCheckboxPolicy();
+      syncUndoMergeButton();
+      var syncCancelRestore = function syncCancelRestore() {
+        if (window.photoBooth && typeof window.photoBooth.layoutEditLayers === 'function') {
+          try {
+            window.photoBooth.layoutEditLayers();
+          } catch (e) {}
+        }
+        layoutCutoutCanvasFrame();
+        renderUnifiedCutoutCanvas();
+      };
+      syncCancelRestore();
+      requestAnimationFrame(syncCancelRestore);
+      notifyRembg('info', '已取消光影重建，返回图层编辑');
+    }
+    $(document).off('click.rembgCancelRelight', '#btnCancelRelight').on('click.rembgCancelRelight', '#btnCancelRelight', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelRelightAndReturnToLayer();
+    });
+    syncRelightCheckboxPolicy();
+    function undoLastRembgMerge() {
+      var snap = mergeUndoStack.pop();
+      if (!snap || !snap.prevImg) {
+        syncUndoMergeButton();
+        return;
+      }
+      var resultPage = $('.stage[data-stage="result"]');
+      var restoreFile = snap.prevImg;
+      var restoreUrl = '/data/images/' + restoreFile + '?v=' + Date.now();
+      resultPage.attr('data-img', restoreFile);
+      resultPage.attr('data-original-img', snap.prevOriginalImg || restoreFile);
+      if (snap.prevMattedComposite) {
+        resultPage.attr('data-matted-composite', snap.prevMattedComposite);
+      } else {
+        resultPage.removeAttr('data-matted-composite');
+      }
+      resultPage.css('--stage-background-image', 'url("' + restoreUrl + '")');
+      if (resultPage[0]) {
+        resultPage[0].style.setProperty('--stage-background-image', 'url("' + restoreUrl + '")');
+      }
+      currentTemplate = snap.template || '';
+      isCustomTemplateActive = Boolean(snap.isCustomTemplateActive);
+      customScale = snap.customScale || 1.0;
+      customOffsetX = snap.customOffsetX || 0;
+      customOffsetY = snap.customOffsetY || 0;
+      personScale = snap.personScale || 1.0;
+      personOffsetX = snap.personOffsetX || 0;
+      personOffsetY = snap.personOffsetY || 0;
+      latestCompositeFile = snap.prevMattedComposite || '';
+      grid.find('.rembg-template-card').removeClass('active');
+      if (currentTemplate) {
+        grid.find('.rembg-template-card').each(function () {
+          if ($(this).attr('data-path') === currentTemplate) {
+            $(this).addClass('active');
+          }
+        });
+      }
+      if (window.photoEditState) {
+        window.photoEditState.setCurrent(restoreFile);
+        window.photoEditState.background = snap.prevMattedComposite ? snap.template || '' : '';
+        window.photoEditState.begin('undo-background-merge');
+      }
+      if (window.photoBooth) {
+        window.photoBooth.applyEditFilter(snap.prevFilter || 'plain', true);
+        window.photoBooth.setBaseImage(restoreFile);
+      }
+      var qrImg = document.querySelector('#resultQR img.stage-code__image');
+      if (qrImg && window.environment && window.environment.publicFolders) {
+        qrImg.src = window.environment.publicFolders.api + '/qrcode.php?filename=' + restoreFile;
+      }
+      if (window.photoBooth && typeof window.photoBooth.resetTimeOut === 'function') {
+        window.photoBooth.resetTimeOut();
+      }
+      syncUndoMergeButton();
+      notifyRembg('info', '已撤销合层，已恢复合层前照片（点击「抠图换景」可继续微调）');
+    }
+    $(document).off('click.rembgUndoMerge', '#btnUndoRembgMerge').on('click.rembgUndoMerge', '#btnUndoRembgMerge', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      undoLastRembgMerge();
+    });
     function finalizeStageReplacement() {
       if (isProcessingTemplate) return;
       var resultPage = $('.stage[data-stage="result"]');
       var finalFile = latestCompositeFile;
       if (!finalFile) {
+        pendingPreMergeSnapshot = null;
         notifyRembg('error', '当前背景尚未成功合成，请重新选择背景后再完成');
         return;
       }
+      if (pendingPreMergeSnapshot && pendingPreMergeSnapshot.prevImg && pendingPreMergeSnapshot.prevImg !== finalFile) {
+        mergeUndoStack.push(pendingPreMergeSnapshot);
+        if (mergeUndoStack.length > 10) {
+          mergeUndoStack.shift();
+        }
+      }
+      pendingPreMergeSnapshot = null;
 
       // 1. Hide interactive transform controls and real-time cutout viewport
       clearCompositeCanvas();
@@ -2930,7 +3135,8 @@
       if (window.photoBooth && typeof window.photoBooth.resetTimeOut === 'function') {
         window.photoBooth.resetTimeOut();
       }
-      notifyRembg('success', '已替换为主界面成片，您可继续选择滤镜进行调整');
+      syncUndoMergeButton();
+      notifyRembg('success', '已替换为主界面成片，您可继续选择滤镜或点击「撤销合层」回退');
     }
 
     /* Comprehensive cleanup and state reset when user takes a new picture */
@@ -2941,6 +3147,11 @@
       compositeDirty = false;
       finalizeRequested = false;
       latestCompositeFile = '';
+      mergeUndoStack = [];
+      pendingPreMergeSnapshot = null;
+      lastCutoutFrameW = 0;
+      lastCutoutFrameH = 0;
+      $('#btnUndoRembgMerge').hide();
       setMattingLoadingState(false);
       contourAnimationId++;
       cutoutRequestId++;
@@ -3045,6 +3256,11 @@
       compositeRequest = null;
       compositeDirty = false;
       finalizeRequested = false;
+      mergeUndoStack = [];
+      pendingPreMergeSnapshot = null;
+      lastCutoutFrameW = 0;
+      lastCutoutFrameH = 0;
+      $('#btnUndoRembgMerge').hide();
       clearTimeout(recompositeTimer);
       clearTimeout(personRecompositeTimer);
       recompositeTimer = null;

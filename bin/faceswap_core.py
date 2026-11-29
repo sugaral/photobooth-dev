@@ -26,9 +26,9 @@ import json
 import cv2
 import numpy as np
 
-# Avoid thread congestion
-os.environ["OMP_WAIT_POLICY"] = "PASSIVE"
-os.environ["KMP_BLOCKTIME"] = "0"
+# Maximize multi-core CPU throughput during active inference
+os.environ["OMP_WAIT_POLICY"] = "ACTIVE"
+os.environ["KMP_BLOCKTIME"] = "50"
 
 try:
     import onnxruntime as ort
@@ -117,7 +117,17 @@ class FaceSwapEngine:
             self.device_mode = "auto"
         if self.device_mode not in ("auto", "cpu", "cuda", "directml"):
             raise ValueError("Unknown inference device: " + self.device_mode)
-        self.threads = max(1, min(32, int(threads or min(12, os.cpu_count() or 8))))
+        try:
+            try:
+                from matting_core import get_persisted_threads, get_system_cpu_count
+            except ImportError:
+                from bin.matting_core import get_persisted_threads, get_system_cpu_count
+            max_t = get_system_cpu_count()
+            default_t = get_persisted_threads()
+        except Exception:
+            max_t = max(1, int(os.cpu_count() or 8))
+            default_t = max_t
+        self.threads = max(1, min(max_t, int(threads or default_t)))
         self.profile_dir = profile_dir
         self.session_diagnostics = {}
         self.cuda_preload_attempted = False
@@ -187,6 +197,7 @@ class FaceSwapEngine:
                 opts.intra_op_num_threads = self.threads
                 opts.inter_op_num_threads = 1
                 opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
         if self.profile_dir:
             os.makedirs(self.profile_dir, exist_ok=True)
             opts.enable_profiling = True

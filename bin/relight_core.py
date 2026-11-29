@@ -284,6 +284,32 @@ def _build_dpr_hourglass_pytorch():
     return HourglassNet()
 
 
+def _get_configured_threads():
+    try:
+        try:
+            from matting_core import get_persisted_threads, get_system_cpu_count
+        except ImportError:
+            from bin.matting_core import get_persisted_threads, get_system_cpu_count
+        return max(1, min(get_system_cpu_count(), int(get_persisted_threads())))
+    except Exception:
+        return max(1, int(os.cpu_count() or 8))
+
+
+def reset_cpu_sessions(threads=None):
+    """Drop cached CPU ONNX sessions and sync PyTorch thread count when CPU tier changes."""
+    global _DPR_ORT_SESSION
+    import sys
+    with _RELIGHT_LOCK:
+        if _DPR_ORT_SESSION is not None:
+            _DPR_ORT_SESSION = None
+        if threads is not None and "torch" in sys.modules:
+            try:
+                t = max(1, int(threads))
+                sys.modules["torch"].set_num_threads(t)
+            except Exception:
+                pass
+
+
 def _get_dpr_session(prefer_cpu=False):
     global _DPR_ORT_SESSION
     import onnxruntime as ort
@@ -318,6 +344,11 @@ def _get_dpr_session(prefer_cpu=False):
             provs = [p for p in ["CUDAExecutionProvider", "DmlExecutionProvider", "CPUExecutionProvider"] if p in avail]
         opts = ort.SessionOptions()
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        if provs and provs[0] == "CPUExecutionProvider":
+            opts.intra_op_num_threads = _get_configured_threads()
+            opts.inter_op_num_threads = 1
+            opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
         _DPR_ORT_SESSION = ort.InferenceSession(DPR_ONNX_PATH, opts, providers=provs)
     return _DPR_ORT_SESSION
 
@@ -482,6 +513,11 @@ def _get_lbm_model():
     use_cuda = _probe_torch_cuda()
     dev = "cuda" if use_cuda else "cpu"
     dtype = torch.bfloat16 if use_cuda else torch.float32
+    if dev == "cpu":
+        try:
+            torch.set_num_threads(_get_configured_threads())
+        except Exception:
+            pass
 
     if _LBM_MODEL is not None and _LBM_DEVICE == dev:
         return _LBM_MODEL, _LBM_DEVICE, dtype
@@ -513,6 +549,11 @@ def _relight_lbm(person_rgb, alpha, bg_rgb, light_info):
     from lbm.inference.inference import ASPECT_RATIOS
 
     model, dev, dtype = _get_lbm_model()
+    if dev == "cpu":
+        try:
+            torch.set_num_threads(_get_configured_threads())
+        except Exception:
+            pass
     h, w = alpha.shape
     a_f = (alpha.astype(np.float32) / 255.0)[:, :, None]
     comp_np = np.clip(person_rgb * a_f + bg_rgb.astype(np.float32) * (1.0 - a_f), 0, 255).astype(np.uint8)
@@ -564,7 +605,7 @@ def _get_ic_light_pipeline():
     variant = "fp16" if os.path.isfile(os.path.join(IC_SD15_DIR, "unet", "diffusion_pytorch_model.fp16.safetensors")) else None
     if dev == "cpu":
         try:
-            torch.set_num_threads(max(4, min(12, os.cpu_count() or 8)))
+            torch.set_num_threads(_get_configured_threads())
         except Exception:
             pass
     tokenizer = CLIPTokenizer.from_pretrained(IC_SD15_DIR, subfolder="tokenizer")
@@ -636,6 +677,11 @@ def _relight_ic_light(person_rgb, alpha, bg_rgb, light_info):
     import torch
 
     pipe, dev, dtype = _get_ic_light_pipeline()
+    if dev == "cpu":
+        try:
+            torch.set_num_threads(_get_configured_threads())
+        except Exception:
+            pass
     h, w = alpha.shape
     # Fit aspect inside SD1.5 resolution multiple of 64 (640px GPU is fast & clean; 384px fallback CPU)
     base_max = 640 if dev == "cuda" else 384

@@ -179,8 +179,11 @@
       $('.wb-preset-pill[data-preset="cool"]').addClass('active');
     }
 
-    if (window.api && typeof window.api.applyStudioBeautyPreview === 'function') {
-      window.api.applyStudioBeautyPreview();
+    var previewUpdater = (window.photoBooth && typeof window.photoBooth.applyStudioBeautyPreview === 'function')
+      ? window.photoBooth.applyStudioBeautyPreview
+      : (window.api && typeof window.api.applyStudioBeautyPreview === 'function' ? window.api.applyStudioBeautyPreview : null);
+    if (previewUpdater) {
+      previewUpdater();
     }
   }
   window.syncBeautyToRuntime = syncBeautyToRuntime;

@@ -218,6 +218,7 @@ function _arrayLikeToArray(r, a) {
   var drawerButtons = '#btnClassicCustomBg, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers';
   var closeDrawers = function closeDrawers() {
     if (loading) exit();
+    hwPointer = null;
     $(drawerSelectors).stop(true, true).hide().attr('aria-hidden', 'true').removeClass('active sidenav--open is-open');
     $(drawerButtons).attr('aria-expanded', 'false').removeClass('active is-drawer-open');
     $('.classic-result-action, .rembgbtn, .beautybtn, [data-command="rembgbtn"], [data-command="beautybtn"], #btnClassicCustomBg').attr('aria-expanded', 'false').removeClass('active is-drawer-open');
@@ -362,8 +363,8 @@ function _arrayLikeToArray(r, a) {
   });
   var pens = [{
     name: '圆珠笔',
-    width: 2.5,
-    opacity: 0.95
+    width: 7.5,
+    opacity: 0.96
   }, {
     name: '霓虹发光笔',
     width: 10,
@@ -382,7 +383,7 @@ function _arrayLikeToArray(r, a) {
   $('#signatureModal .signature-drawer-title span').text('手写签名');
   $('#signatureModal .signature-drawer-body').html('<p>选择笔迹、颜色与粗细，确认后在全屏照片上手写。</p>' + '<div class="pen-grid">' + pens.map(function (p, i) {
     return "<label><input type=\"radio\" name=\"signaturePen\" value=\"".concat(i, "\" ").concat(i === 1 ? 'checked' : '', "><span>").concat(p.name, "</span></label>");
-  }).join('') + '</div>' + '<div class="ink-width-row" style="margin-top:12px;margin-bottom:12px;display:flex;align-items:center;gap:12px;">' + '<span class="ink-width-title" style="font-size:13px;color:#334155;white-space:nowrap;font-weight:600;"><i class="fa fa-sliders"></i> 笔触粗细:</span>' + '<input type="range" id="inkWidthSlider" min="0.05" max="1.0" step="0.01" value="1.0" style="flex:1;accent-color:#7555cd;cursor:pointer;">' + '<span id="inkWidthVal" style="font-size:13px;color:#7555cd;font-weight:bold;min-width:44px;">1.00x</span>' + '</div>' + '<div class="ink-color-row" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">' + '<span class="ink-color-title" style="font-size:13px;color:#334155;font-weight:600;"><i class="fa fa-palette"></i> 快捷荧光色与经典色:</span>' + '<div class="ink-quick-colors" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">' + '<button type="button" class="ink-preset-dot active" data-color="#00f5ff" style="width:28px;height:28px;border-radius:50%;background:#00f5ff;border:2px solid #fff;cursor:pointer;box-shadow:0 0 10px #00f5ff;" title="荧光青"></button>' + '<button type="button" class="ink-preset-dot" data-color="#39ff14" style="width:28px;height:28px;border-radius:50%;background:#39ff14;border:2px solid transparent;cursor:pointer;box-shadow:0 0 8px #39ff14;" title="荧光绿"></button>' + '<button type="button" class="ink-preset-dot" data-color="#ff007f" style="width:28px;height:28px;border-radius:50%;background:#ff007f;border:2px solid transparent;cursor:pointer;box-shadow:0 0 8px #ff007f;" title="荧光粉"></button>' + '<button type="button" class="ink-preset-dot" data-color="#ffe600" style="width:28px;height:28px;border-radius:50%;background:#ffe600;border:2px solid transparent;cursor:pointer;box-shadow:0 0 8px #ffe600;" title="荧光黄"></button>' + '<button type="button" class="ink-preset-dot" data-color="#ffffff" style="width:28px;height:28px;border-radius:50%;background:#ffffff;border:2px solid #94a3b8;cursor:pointer;" title="纯白"></button>' + '<button type="button" class="ink-preset-dot" data-color="#111827" style="width:28px;height:28px;border-radius:50%;background:#111827;border:2px solid #555;cursor:pointer;" title="曜石黑"></button>' + '<button type="button" class="ink-preset-dot" data-color="#ef4444" style="width:28px;height:28px;border-radius:50%;background:#ef4444;border:2px solid transparent;cursor:pointer;" title="经典红"></button>' + '<button type="button" class="ink-preset-dot" data-color="#eab308" style="width:28px;height:28px;border-radius:50%;background:#eab308;border:2px solid transparent;cursor:pointer;" title="流金色"></button>' + '</div>' + '<label class="ink-color-label" style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:13px;color:#475569;">自定义色 <input type="color" id="inkColor" value="#00f5ff" style="border:none;background:none;width:34px;height:34px;cursor:pointer;"></label>' + '</div>');
+  }).join('') + '</div>' + '<div class="ink-width-row" style="margin-top:12px;margin-bottom:12px;display:flex;align-items:center;gap:12px;">' + '<span class="ink-width-title" style="font-size:13px;color:#334155;white-space:nowrap;font-weight:600;"><i class="fa fa-sliders"></i> 笔触粗细:</span>' + '<input type="range" id="inkWidthSlider" min="0.30" max="2.00" step="0.05" value="1.00" style="flex:1;accent-color:#7555cd;cursor:pointer;">' + '<span id="inkWidthVal" style="font-size:13px;color:#7555cd;font-weight:bold;min-width:44px;">1.00x</span>' + '</div>' + '<div class="ink-color-row" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">' + '<span class="ink-color-title" style="font-size:13px;color:#334155;font-weight:600;"><i class="fa fa-palette"></i> 快捷荧光色与经典色:</span>' + '<div class="ink-quick-colors" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">' + '<button type="button" class="ink-preset-dot active" data-color="#00f5ff" style="width:28px;height:28px;border-radius:50%;background:#00f5ff;border:2px solid #fff;cursor:pointer;box-shadow:0 0 10px #00f5ff;" title="荧光青"></button>' + '<button type="button" class="ink-preset-dot" data-color="#39ff14" style="width:28px;height:28px;border-radius:50%;background:#39ff14;border:2px solid transparent;cursor:pointer;box-shadow:0 0 8px #39ff14;" title="荧光绿"></button>' + '<button type="button" class="ink-preset-dot" data-color="#ff007f" style="width:28px;height:28px;border-radius:50%;background:#ff007f;border:2px solid transparent;cursor:pointer;box-shadow:0 0 8px #ff007f;" title="荧光粉"></button>' + '<button type="button" class="ink-preset-dot" data-color="#ffe600" style="width:28px;height:28px;border-radius:50%;background:#ffe600;border:2px solid transparent;cursor:pointer;box-shadow:0 0 8px #ffe600;" title="荧光黄"></button>' + '<button type="button" class="ink-preset-dot" data-color="#ffffff" style="width:28px;height:28px;border-radius:50%;background:#ffffff;border:2px solid #94a3b8;cursor:pointer;" title="纯白"></button>' + '<button type="button" class="ink-preset-dot" data-color="#111827" style="width:28px;height:28px;border-radius:50%;background:#111827;border:2px solid #555;cursor:pointer;" title="曜石黑"></button>' + '<button type="button" class="ink-preset-dot" data-color="#ef4444" style="width:28px;height:28px;border-radius:50%;background:#ef4444;border:2px solid transparent;cursor:pointer;" title="经典红"></button>' + '<button type="button" class="ink-preset-dot" data-color="#eab308" style="width:28px;height:28px;border-radius:50%;background:#eab308;border:2px solid transparent;cursor:pointer;" title="流金色"></button>' + '</div>' + '<label class="ink-color-label" style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:13px;color:#475569;">自定义色 <input type="color" id="inkColor" value="#00f5ff" style="border:none;background:none;width:34px;height:34px;cursor:pointer;"></label>' + '</div>');
   $(document).on('click', '.ink-preset-dot', function (e) {
     e.preventDefault();
     $('.ink-preset-dot').removeClass('active').css('border-color', 'transparent');
@@ -398,7 +399,7 @@ function _arrayLikeToArray(r, a) {
   });
   $(document).on('input change', '#inkWidthSlider', function () {
     var val = parseFloat(this.value) || 1.0;
-    val = Math.max(0.05, Math.min(1.0, val));
+    val = Math.max(0.30, Math.min(2.00, val));
     $('#inkWidthVal').text(val.toFixed(2) + 'x');
     $('#stageInkWidthSlider').val(val);
     $('#stageInkWidthVal').text(val.toFixed(2) + 'x');
@@ -406,7 +407,7 @@ function _arrayLikeToArray(r, a) {
   });
   $(document).on('input change', '#stageInkWidthSlider', function () {
     var val = parseFloat(this.value) || 1.0;
-    val = Math.max(0.05, Math.min(1.0, val));
+    val = Math.max(0.30, Math.min(2.00, val));
     $('#stageInkWidthVal').text(val.toFixed(2) + 'x');
     $('#inkWidthSlider').val(val);
     $('#inkWidthVal').text(val.toFixed(2) + 'x');
@@ -423,7 +424,7 @@ function _arrayLikeToArray(r, a) {
     }
   });
   $('#btnSignatureConfirm span').text('确认，进入全屏手写');
-  $('body').append('<section id="handwritingStage" hidden role="dialog" aria-modal="true" aria-label="全屏手写签名"><div class="ink-toolbar"><button type="button" id="inkCancel">取消</button><button type="button" id="inkUndo">撤销一笔</button><button type="button" id="inkClear">清空笔迹</button><div class="stage-pens-box" style="display:inline-flex;gap:4px;align-items:center;margin:0 4px;"><button type="button" class="stage-pen-pill" data-pen="0">圆珠笔</button><button type="button" class="stage-pen-pill active" data-pen="1">霓虹发光</button><button type="button" class="stage-pen-pill" data-pen="2">荧光笔</button><button type="button" class="stage-pen-pill" data-pen="3">马克笔</button></div><div class="stage-width-box" style="display:inline-flex;align-items:center;gap:6px;margin:0 6px;"><span style="font-size:12px;color:rgba(255,255,255,0.85);white-space:nowrap;">粗细:</span><input type="range" id="stageInkWidthSlider" min="0.05" max="1.0" step="0.01" value="1.0" style="width:75px;accent-color:#00f5ff;cursor:pointer;"><span id="stageInkWidthVal" style="font-size:12px;color:#00f5ff;font-weight:bold;min-width:38px;">1.00x</span></div><button type="button" id="inkDone">完成</button></div><div class="ink-photo"><img id="inkPhoto" alt="在照片上手写签名"><svg id="inkCanvas" xmlns="http://www.w3.org/2000/svg"></svg></div><p class="ink-help">在照片上书写，右上角可切换笔触、粗细与颜色；点击“完成”保存。</p></section>');
+  $('body').append('<section id="handwritingStage" hidden role="dialog" aria-modal="true" aria-label="全屏手写签名"><div class="ink-toolbar"><button type="button" id="inkCancel">取消</button><button type="button" id="inkUndo">撤销一笔</button><button type="button" id="inkClear">清空笔迹</button><div class="stage-pens-box" style="display:inline-flex;gap:4px;align-items:center;margin:0 4px;"><button type="button" class="stage-pen-pill" data-pen="0">圆珠笔</button><button type="button" class="stage-pen-pill active" data-pen="1">霓虹发光</button><button type="button" class="stage-pen-pill" data-pen="2">荧光笔</button><button type="button" class="stage-pen-pill" data-pen="3">马克笔</button></div><div class="stage-width-box" style="display:inline-flex;align-items:center;gap:6px;margin:0 6px;"><span style="font-size:12px;color:rgba(255,255,255,0.85);white-space:nowrap;">粗细:</span><input type="range" id="stageInkWidthSlider" min="0.30" max="2.00" step="0.05" value="1.00" style="width:75px;accent-color:#00f5ff;cursor:pointer;"><span id="stageInkWidthVal" style="font-size:12px;color:#00f5ff;font-weight:bold;min-width:38px;">1.00x</span></div><button type="button" id="inkDone">完成</button></div><div class="ink-photo"><img id="inkPhoto" alt="在照片上手写签名"><svg id="inkCanvas" xmlns="http://www.w3.org/2000/svg"></svg></div><p class="ink-help">在照片上书写，右上角可切换笔触、粗细与颜色；点击“完成”保存。</p></section>');
   var draft = null,
     loading = null,
     previewUrl = null,
@@ -493,73 +494,80 @@ function _arrayLikeToArray(r, a) {
     d += " L ".concat(last[0], " ").concat(last[1]);
     return d;
   }
-  function paths(strokes) {
-    var defs = '';
+  function renderStrokesSvg(strokes, refWidth, filterPrefix) {
+    var prefix = filterPrefix || 'ink';
+    var refW = refWidth || 1200;
+    var scale = refW / 1200;
+    var seenFilters = {};
+    var defParts = [];
+    var regW = Math.ceil(refW + 800);
+    var regH = Math.ceil(refW * 2.5 + 800);
     var body = strokes.map(function (s) {
       var color = s.color || '#ffffff',
         p = s.pen || {};
       if (!s.points || !s.points.length) return '';
-      var scale = draft ? draft.width / 1200 : 1;
       var mult = s.widthMultiplier || (draft ? draft.penWidthMultiplier : 1.0) || 1.0;
       var rawBaseWidth = (p.width || 4) * mult * scale;
       var strokeHtml = '';
       if (p.glow) {
-        // Multi-tier progressive vector neon bloom (动态随粗细自适应，杜绝滤镜阶梯量化锯齿)
+        // Continuous Gaussian optical neon bloom (eliminates multi-path stepping/banding)
         var smoothD = buildSmoothSpline(s.points);
-        var effW = Math.max(1.6, rawBaseWidth);
-        var bloom = Math.max(3.2, effW * 1.8);
-        // Tier 1: Soft ambient aura
-        strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW + bloom * 3.2, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.10\"/>");
-        // Tier 2: Mid aura
-        strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW + bloom * 1.8, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.24\"/>");
-        // Tier 3: Intense inner glow
-        strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW + bloom * 0.8, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.55\"/>");
-        // Tier 4: Neon colored tube
-        strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.95\"/>");
-        // Tier 5: Pure white hot plasma filament core
-        strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"").concat(Math.max(1.0, effW * 0.38), "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"1.0\"/>");
-        return "<g opacity=\"".concat(p.opacity || 1, "\" style=\"mix-blend-mode:screen;\">").concat(strokeHtml, "</g>");
+        var effW = Math.max(2.2, rawBaseWidth);
+        var key = Math.max(10, Math.round(effW * 10));
+        var neonId = prefix + '-neon-' + key;
+        var coreId = prefix + '-core-' + key;
+        if (!seenFilters[neonId]) {
+          seenFilters[neonId] = true;
+          defParts.push('<filter id="' + neonId + '" filterUnits="userSpaceOnUse" x="-400" y="-400" width="' + regW + '" height="' + regH + '" color-interpolation-filters="sRGB">' + '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 1.65).toFixed(2) + '" result="bOuter"/>' + '<feComponentTransfer in="bOuter" result="gOuter"><feFuncA type="linear" slope="0.52"/></feComponentTransfer>' + '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 0.72).toFixed(2) + '" result="bMid"/>' + '<feComponentTransfer in="bMid" result="gMid"><feFuncA type="linear" slope="0.82"/></feComponentTransfer>' + '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 0.28).toFixed(2) + '" result="bInner"/>' + '<feMerge><feMergeNode in="gOuter"/><feMergeNode in="gMid"/><feMergeNode in="bInner"/><feMergeNode in="SourceGraphic"/></feMerge>' + '</filter>' + '<filter id="' + coreId + '" filterUnits="userSpaceOnUse" x="-400" y="-400" width="' + regW + '" height="' + regH + '" color-interpolation-filters="sRGB">' + '<feGaussianBlur in="SourceGraphic" stdDeviation="' + Math.max(0.6, effW * 0.16).toFixed(2) + '"/>' + '</filter>');
+        }
+        strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW.toFixed(2), "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" filter=\"url(#").concat(neonId, ")\"/>");
+        strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"").concat(Math.max(1.2, effW * 0.42).toFixed(2), "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.90\" filter=\"url(#").concat(coreId, ")\"/>");
+        return "<g opacity=\"".concat(p.opacity || 1, "\">").concat(strokeHtml, "</g>");
       }
       if (p.highlighter) {
-        // Form 2: Authentic stationery translucent highlighter (形态2：荧光马克划重点笔)
+        // Form 2: Authentic stationery translucent highlighter
         var hlD = buildSmoothSpline(s.points);
-        var effW = Math.max(2.2, rawBaseWidth);
-        strokeHtml += "<path d=\"".concat(hlD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW * 1.25, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.35\"/>");
-        strokeHtml += "<path d=\"".concat(hlD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW * 0.92, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.65\"/>");
+        var effWH = Math.max(2.6, rawBaseWidth);
+        strokeHtml += "<path d=\"".concat(hlD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effWH * 1.25, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.35\"/>");
+        strokeHtml += "<path d=\"".concat(hlD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effWH * 0.92, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.65\"/>");
         return "<g opacity=\"".concat(p.opacity || 1, "\">").concat(strokeHtml, "</g>");
       }
       if (p.pressure) {
         // Traditional calligraphy brush with natural pressure & variable width segments
         var bParts = '';
-        var effW = Math.max(1.5, rawBaseWidth);
+        var effWP = Math.max(1.5, rawBaseWidth);
         for (var i = 1; i < s.points.length; i++) {
           var prev = s.points[i - 1];
           var curr = s.points[i];
           var pr = curr[2] !== undefined ? curr[2] : 0.5;
-          var segW = effW * (0.28 + 1.35 * pr);
+          var segW = effWP * (0.28 + 1.35 * pr);
           bParts += "<path d=\"M ".concat(prev[0], " ").concat(prev[1], " L ").concat(curr[0], " ").concat(curr[1], "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(segW, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>");
         }
         var spineD = buildSmoothSpline(s.points);
-        bParts += "<path d=\"".concat(spineD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW * 0.35, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>");
+        bParts += "<path d=\"".concat(spineD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effWP * 0.35, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>");
         return "<g opacity=\"".concat(p.opacity || 1, "\">").concat(bParts, "</g>");
       }
       if (p.dash) {
         // Chalk with authentic rough texture and offset powder grain
         var chalkD = buildSmoothSpline(s.points);
-        var effW = Math.max(1.8, rawBaseWidth);
-        strokeHtml += "<path d=\"".concat(chalkD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW, "\" stroke-linecap=\"round\" stroke-dasharray=\"2 4 5 3\" opacity=\"0.85\"/>");
-        strokeHtml += "<path d=\"".concat(chalkD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW * 0.7, "\" stroke-linecap=\"round\" stroke-dasharray=\"1 5 3 2\" opacity=\"0.45\" transform=\"translate(0.5, 0.5)\"/>");
+        var effWC = Math.max(1.8, rawBaseWidth);
+        strokeHtml += "<path d=\"".concat(chalkD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effWC, "\" stroke-linecap=\"round\" stroke-dasharray=\"2 4 5 3\" opacity=\"0.85\"/>");
+        strokeHtml += "<path d=\"".concat(chalkD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effWC * 0.7, "\" stroke-linecap=\"round\" stroke-dasharray=\"1 5 3 2\" opacity=\"0.45\" transform=\"translate(0.5, 0.5)\"/>");
         return "<g opacity=\"".concat(p.opacity || 1, "\">").concat(strokeHtml, "</g>");
       }
       var d = buildSmoothSpline(s.points);
       var lineCap = p.name === '马克笔' ? 'square' : 'round';
       var lineJoin = p.name === '马克笔' ? 'miter' : 'round';
-      var effW = Math.max(1.2, rawBaseWidth);
-      var w = p.name === '马克笔' ? effW * 1.5 : p.name === '圆珠笔' ? Math.max(1.0, effW * 0.75) : effW;
+      var effWStd = Math.max(2.2, rawBaseWidth);
+      var w = p.name === '马克笔' ? effWStd * 1.45 : p.name === '圆珠笔' ? Math.max(2.5, effWStd) : effWStd;
       strokeHtml = "<path d=\"".concat(d, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(w, "\" stroke-linecap=\"").concat(lineCap, "\" stroke-linejoin=\"").concat(lineJoin, "\"/>");
       return "<g opacity=\"".concat(p.opacity || 1, "\">").concat(strokeHtml, "</g>");
     }).join('');
+    var defs = defParts.length ? '<defs>' + defParts.join('') + '</defs>' : '';
     return defs + body;
+  }
+  function paths(strokes) {
+    return renderStrokesSvg(strokes, draft ? draft.width : 1200, 'sig');
   }
   var redraw = function redraw() {
     if (draft) {
@@ -729,10 +737,15 @@ function _arrayLikeToArray(r, a) {
     var hasBloom = draft.strokes.some(function (s) {
       return s.pen && (s.pen.glow || s.pen.highlighter);
     });
+    var maxGlowW = draft.strokes.reduce(function (m, s) {
+      if (!s.pen || !s.pen.glow) return m;
+      var w = (s.pen.width || 10) * (s.widthMultiplier || draft.penWidthMultiplier || 1.0) * draft.width / 1200;
+      return Math.max(m, w);
+    }, 0);
     var points = draft.strokes.flatMap(function (s) {
         return s.points;
       }),
-      pad = (hasBloom ? 64 : 20) * draft.width / 1200;
+      pad = hasBloom ? Math.max(88 * draft.width / 1200, maxGlowW * 5.0) : 24 * draft.width / 1200;
     var bounds = points.reduce(function (b, p) {
       return [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])];
     }, [Infinity, Infinity, 0, 0]);
@@ -752,543 +765,162 @@ function _arrayLikeToArray(r, a) {
   });
 
   // ----------------------------------------------------
-  // Special Artistic Fonts & Text Drawer (56 fonts)
+  // In-Drawer Handwriting Pad Text Insertion (#textModal)
   // ----------------------------------------------------
-  var specialFonts = [
-  // 艺术手写 (15)
-  {
-    id: 'Pacifico',
-    name: 'Pacifico',
-    zh: '太平洋手写体',
-    cat: 'script',
-    sample: 'Sweet Romance'
-  }, {
-    id: 'Caveat',
-    name: 'Caveat',
-    zh: '随性手绘便签',
-    cat: 'script',
-    sample: 'Love & Peace'
-  }, {
-    id: 'Dancing Script',
-    name: 'Dancing Script',
-    zh: '舞动韵律花体',
-    cat: 'script',
-    sample: 'Forever Youth'
-  }, {
-    id: 'Lobster',
-    name: 'Lobster',
-    zh: '龙虾招牌体',
-    cat: 'script',
-    sample: 'Golden Memories'
-  }, {
-    id: 'Sacramento',
-    name: 'Sacramento',
-    zh: '萨克拉门托纤细体',
-    cat: 'script',
-    sample: 'Elegant Touch'
-  }, {
-    id: 'Great Vibes',
-    name: 'Great Vibes',
-    zh: '华丽宫廷手写体',
-    cat: 'script',
-    sample: 'Pure Happiness'
-  }, {
-    id: 'Allura',
-    name: 'Allura',
-    zh: '浪漫丝带花体',
-    cat: 'script',
-    sample: 'Sweet Melody'
-  }, {
-    id: 'Alex Brush',
-    name: 'Alex Brush',
-    zh: '亚历克斯毛笔花体',
-    cat: 'script',
-    sample: 'Beautiful Soul'
-  }, {
-    id: 'Cookie',
-    name: 'Cookie',
-    zh: '甜心曲奇手写体',
-    cat: 'script',
-    sample: 'Cute Memories'
-  }, {
-    id: 'Satisfy',
-    name: 'Satisfy',
-    zh: '惬意行书体',
-    cat: 'script',
-    sample: 'Joyful Time'
-  }, {
-    id: 'Yellowtail',
-    name: 'Yellowtail',
-    zh: '复古平头水笔体',
-    cat: 'script',
-    sample: 'Sunny Days'
-  }, {
-    id: 'Parisienne',
-    name: 'Parisienne',
-    zh: '巴黎罗曼蒂克体',
-    cat: 'script',
-    sample: 'Bonjour Paris'
-  }, {
-    id: 'Courgette',
-    name: 'Courgette',
-    zh: '地中海花草手写体',
-    cat: 'script',
-    sample: 'Warm Breeze'
-  }, {
-    id: 'Damion',
-    name: 'Damion',
-    zh: '自由随性笔触体',
-    cat: 'script',
-    sample: 'Charming Night'
-  }, {
-    id: 'Marck Script',
-    name: 'Marck Script',
-    zh: '马克羽毛笔花体',
-    cat: 'script',
-    sample: 'Magical Moment'
-  },
-  // 潮流复古 (14)
-  {
-    id: 'Righteous',
-    name: 'Righteous',
-    zh: '复古迪斯科圆角体',
-    cat: 'retro',
-    sample: 'RETRO VIBES'
-  }, {
-    id: 'Cinzel',
-    name: 'Cinzel',
-    zh: '古罗马石刻铭文体',
-    cat: 'retro',
-    sample: 'ROYAL HIGHNESS'
-  }, {
-    id: 'Abril Fatface',
-    name: 'Abril Fatface',
-    zh: '时尚大刊粗衬线体',
-    cat: 'retro',
-    sample: 'VOGUE STYLE'
-  }, {
-    id: 'Playfair Display',
-    name: 'Playfair Display',
-    zh: '古典名媛衬线体',
-    cat: 'retro',
-    sample: 'Classic Elegance'
-  }, {
-    id: 'Fredericka the Great',
-    name: 'Fredericka the Great',
-    zh: '手绘速写阴影体',
-    cat: 'retro',
-    sample: 'SKETCH ART'
-  }, {
-    id: 'Rye',
-    name: 'Rye',
-    zh: '西部牛仔复古体',
-    cat: 'retro',
-    sample: 'WILD WEST'
-  }, {
-    id: 'Sancreek',
-    name: 'Sancreek',
-    zh: '19世纪马戏团木版体',
-    cat: 'retro',
-    sample: 'CIRCUS DREAMS'
-  }, {
-    id: 'Vast Shadow',
-    name: 'Vast Shadow',
-    zh: '立体浮雕投影体',
-    cat: 'retro',
-    sample: 'SHADOW REALM'
-  }, {
-    id: 'Bungee',
-    name: 'Bungee',
-    zh: '美式都市街头招牌体',
-    cat: 'retro',
-    sample: 'BIG CITY'
-  }, {
-    id: 'Bungee Shade',
-    name: 'Bungee Shade',
-    zh: '立体斜纹街头体',
-    cat: 'retro',
-    sample: 'POP CULTURE'
-  }, {
-    id: 'Faster One',
-    name: 'Faster One',
-    zh: '极速拉丝拖影体',
-    cat: 'retro',
-    sample: 'SPEED TURBO'
-  }, {
-    id: 'Monoton',
-    name: 'Monoton',
-    zh: '同心霓虹线条体',
-    cat: 'retro',
-    sample: 'NEON WAVE'
-  }, {
-    id: 'Limelight',
-    name: 'Limelight',
-    zh: '好莱坞黄金年代体',
-    cat: 'retro',
-    sample: 'GOLDEN AGE'
-  }, {
-    id: 'Megrim',
-    name: 'Megrim',
-    zh: '几何极简艺术折线体',
-    cat: 'retro',
-    sample: 'GEOMETRIC'
-  },
-  // 赛博像素 (9)
-  {
-    id: 'Orbitron',
-    name: 'Orbitron',
-    zh: '赛博空间机甲体',
-    cat: 'cyber',
-    sample: 'CYBERPUNK 2077'
-  }, {
-    id: 'Press Start 2P',
-    name: 'Press Start 2P',
-    zh: '8-Bit红白机像素体',
-    cat: 'cyber',
-    sample: 'PLAYER 1'
-  }, {
-    id: 'VT323',
-    name: 'VT323',
-    zh: 'CRT终端复古绿显体',
-    cat: 'cyber',
-    sample: 'SYSTEM ONLINE'
-  }, {
-    id: 'Audiowide',
-    name: 'Audiowide',
-    zh: '未来音效合成器体',
-    cat: 'cyber',
-    sample: 'FUTURE BASS'
-  }, {
-    id: 'Russo One',
-    name: 'Russo One',
-    zh: '重装机甲硬朗体',
-    cat: 'cyber',
-    sample: 'HEAVY METAL'
-  }, {
-    id: 'Black Ops One',
-    name: 'Black Ops One',
-    zh: '特种作战钢印模板体',
-    cat: 'cyber',
-    sample: 'TACTICAL OPS'
-  }, {
-    id: 'Wallpoet',
-    name: 'Wallpoet',
-    zh: '科幻军工点阵体',
-    cat: 'cyber',
-    sample: 'MATRIX SHIELD'
-  }, {
-    id: 'Share Tech Mono',
-    name: 'Share Tech Mono',
-    zh: '黑客终端等宽代码体',
-    cat: 'cyber',
-    sample: 'DEBUG_SUCCESS'
-  }, {
-    id: 'Chakra Petch',
-    name: 'Chakra Petch',
-    zh: '太空战舰仪表体',
-    cat: 'cyber',
-    sample: 'SPACE SHIP'
-  },
-  // 可爱涂鸦 (18)
-  {
-    id: 'Sniglet',
-    name: 'Sniglet',
-    zh: '棉花糖软萌圆体',
-    cat: 'cute',
-    sample: 'Cute Candy'
-  }, {
-    id: 'Comfortaa',
-    name: 'Comfortaa',
-    zh: '极简北欧圆角体',
-    cat: 'cute',
-    sample: 'Cozy Morning'
-  }, {
-    id: 'Chewy',
-    name: 'Chewy',
-    zh: 'QQ泡泡糖软糖体',
-    cat: 'cute',
-    sample: 'Bubble Pop'
-  }, {
-    id: 'Patrick Hand',
-    name: 'Patrick Hand',
-    zh: '清新手帐涂鸦体',
-    cat: 'cute',
-    sample: 'My Secret Diary'
-  }, {
-    id: 'Amatic SC',
-    name: 'Amatic SC',
-    zh: '文艺插画手撕体',
-    cat: 'cute',
-    sample: 'STAY WEIRD'
-  }, {
-    id: 'Kalam',
-    name: 'Kalam',
-    zh: '手写彩笔涂鸦体',
-    cat: 'cute',
-    sample: 'Happy Moments'
-  }, {
-    id: 'Permanent Marker',
-    name: 'Permanent Marker',
-    zh: '粗头油性麦克笔体',
-    cat: 'cute',
-    sample: 'ROCK ON!'
-  }, {
-    id: 'Rock Salt',
-    name: 'Rock Salt',
-    zh: '街头摇滚炭笔体',
-    cat: 'cute',
-    sample: 'Rock & Roll'
-  }, {
-    id: 'Bangers',
-    name: 'Bangers',
-    zh: '美漫英雄爆炸标语体',
-    cat: 'cute',
-    sample: 'BOOM! WOW!'
-  }, {
-    id: 'Boogaloo',
-    name: 'Boogaloo',
-    zh: '阳光摇摆复古卡通体',
-    cat: 'cute',
-    sample: 'Summer Groove'
-  }, {
-    id: 'Luckiest Guy',
-    name: 'Luckiest Guy',
-    zh: '胖嘟嘟快乐幸运体',
-    cat: 'cute',
-    sample: 'HAPPY LUCKY'
-  }, {
-    id: 'Gloria Hallelujah',
-    name: 'Gloria Hallelujah',
-    zh: '青春手记字迹体',
-    cat: 'cute',
-    sample: 'Never Grow Up'
-  }, {
-    id: 'Shadows Into Light',
-    name: 'Shadows Into Light',
-    zh: '灵动仙气手写体',
-    cat: 'cute',
-    sample: 'Pure Magic'
-  }, {
-    id: 'Gochi Hand',
-    name: 'Gochi Hand',
-    zh: '童趣黑板粉笔手写体',
-    cat: 'cute',
-    sample: 'Little Star'
-  }, {
-    id: 'Indie Flower',
-    name: 'Indie Flower',
-    zh: '文艺雏菊花语体',
-    cat: 'cute',
-    sample: 'Blooming Flower'
-  }, {
-    id: 'Henny Penny',
-    name: 'Henny Penny',
-    zh: '跳跃童话派对体',
-    cat: 'cute',
-    sample: 'Fairy Tale'
-  }, {
-    id: 'Short Stack',
-    name: 'Short Stack',
-    zh: '卡哇伊趣味漫画体',
-    cat: 'cute',
-    sample: 'Comic Life'
-  }];
-  var currentSelectedFont = 'Pacifico';
-  var currentSelectedTextColor = '#ffffff';
-  function renderFontCards(filterCat, filterQuery) {
-    var $list = $('#textFontList');
-    if (!$list.length) return;
-    $list.empty();
-    var filtered = specialFonts.filter(function (f) {
-      var matchCat = !filterCat || filterCat === 'all' || f.cat === filterCat;
-      var matchQuery = !filterQuery || f.name.toLowerCase().includes(filterQuery) || f.zh.toLowerCase().includes(filterQuery);
-      return matchCat && matchQuery;
-    });
-    filtered.forEach(function (f) {
-      var isActive = f.id === currentSelectedFont;
-      var catName = f.cat === 'script' ? '手写' : f.cat === 'retro' ? '复古' : f.cat === 'cyber' ? '赛博' : '可爱';
-      var $card = $('<div class="font-preview-card ' + (isActive ? 'active' : '') + '" data-font="' + f.id + '">' + '<div class="font-card-meta">' + '<span class="font-card-title">' + f.name + ' <span style="font-weight:normal;color:#64748b;">(' + f.zh + ')</span></span>' + '<span class="font-card-tag">' + catName + '</span>' + '</div>' + '<div class="font-card-sample" style="font-family:\'' + f.id + '\', cursive, sans-serif;">' + f.sample + '</div>' + '</div>');
-      $list.append($card);
-    });
-  }
-  function getActiveTextSticker() {
-    var $active = $('#stickerCanvasOverlay .placed-sticker--text.is-active');
-    if ($active.length) return $active;
-    var $any = $('#stickerCanvasOverlay .placed-sticker--text').last();
-    if ($any.length) {
-      $('.placed-sticker').removeClass('is-active');
-      $any.addClass('is-active');
-      return $any;
+  var HW_CANVAS_W = 640;
+  var HW_CANVAS_H = 360;
+  var hwStrokes = [];
+  var hwPointer = null;
+  var hwPenIdx = 0;
+  var hwColor = '#ffffff';
+  var hwWidthMult = 1.0;
+  function renderHandwritePad() {
+    var hwSvg = document.getElementById('textHandwriteCanvas');
+    if (hwSvg) {
+      hwSvg.innerHTML = renderStrokesSvg(hwStrokes, HW_CANVAS_W, 'hw');
     }
-    return null;
+    $('#textHandwritePlaceholder').toggle(hwStrokes.length === 0);
+    $('#btnTextHwUndo, #btnTextHwClear').prop('disabled', hwStrokes.length === 0 || hwPointer !== null);
   }
-  function insertNewTextSticker(customText, font, color) {
-    var text = customText || $('#textDrawerInput').val() || 'Happy Photobooth ✨';
-    var chosenFont = font || currentSelectedFont || 'Pacifico';
-    var chosenColor = color || currentSelectedTextColor || '#ffffff';
-    $('#stickerCanvasOverlay').show();
-    var overlay = $('#stickerCanvasOverlay');
-    var overlayW = overlay.width() || 600;
-    var overlayH = overlay.height() || 800;
-    var posX = Math.round(overlayW * 0.45 + (Math.random() * 40 - 20));
-    var posY = Math.round(overlayH * 0.35 + (Math.random() * 40 - 20));
-    var $sticker = $('<div class="placed-sticker placed-sticker--text is-active" style="left: ' + posX + 'px; top: ' + posY + 'px;">' + '<button type="button" class="sticker-del-btn" title="删除"><i class="fa fa-times"></i></button>' + '<div class="sticker-rotate-btn" title="旋转"><i class="fa fa-rotate"></i></div>' + '<div class="placed-sticker-content"></div>' + '<div class="sticker-resize-btn" title="缩放"><i class="fa fa-up-right-and-down-left-from-center"></i></div>' + '</div>');
-    $sticker.attr('data-type', 'text').attr('data-content', text).attr('data-font', chosenFont).attr('data-color', chosenColor);
-    $sticker.find('.placed-sticker-content').text(text).css({
-      'font-family': chosenFont + ', cursive, sans-serif',
-      'color': chosenColor,
-      'font-size': '44px'
-    });
-    $('.placed-sticker').removeClass('is-active');
-    overlay.append($sticker);
-    api.constrainLayer($sticker[0]);
-    api.initPlacedStickerInteraction($sticker);
-    window.lastRenderedComposite = null;
-    api.pushEditState();
-    if (window.photoboothTools && window.photoboothTools.showNotification) {
-      photoboothTools.showNotification('success', '✨ 艺术文字已生成！可拖拽、旋转及缩放');
+  function appendHwPoint(e) {
+    var hwSvg = document.getElementById('textHandwriteCanvas');
+    if (!hwSvg || !hwStrokes.length) return;
+    var r = hwSvg.getBoundingClientRect();
+    if (!r || r.width <= 0 || r.height <= 0) return;
+    var stroke = hwStrokes[hwStrokes.length - 1];
+    if (stroke.points.length >= 1200) return;
+    var px = Math.round(Math.max(0, Math.min(HW_CANVAS_W, (e.clientX - r.left) / r.width * HW_CANVAS_W)) * 100) / 100;
+    var py = Math.round(Math.max(0, Math.min(HW_CANVAS_H, (e.clientY - r.top) / r.height * HW_CANVAS_H)) * 100) / 100;
+    stroke.points.push([px, py, e.pressure > 0 ? e.pressure : 0.5]);
+  }
+  $(document).on('pointerdown', '#textHandwriteCanvas', function (e) {
+    if (hwPointer !== null || e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse' || hwStrokes.length >= 120) return;
+    e.preventDefault();
+    hwPointer = e.pointerId;
+    if (this.setPointerCapture) {
+      try {
+        this.setPointerCapture(e.pointerId);
+      } catch (err) {}
     }
-    return $sticker;
-  }
+    hwStrokes.push({
+      pen: _objectSpread({}, pens[hwPenIdx] || pens[0]),
+      color: hwColor,
+      widthMultiplier: hwWidthMult || 1.0,
+      points: []
+    });
+    appendHwPoint(e);
+    renderHandwritePad();
+  });
+  $(document).on('pointermove', '#textHandwriteCanvas', function (e) {
+    if (hwPointer === null || e.pointerId !== hwPointer) return;
+    e.preventDefault();
+    appendHwPoint(e);
+    renderHandwritePad();
+  });
+  $(document).on('pointerup pointercancel lostpointercapture', '#textHandwriteCanvas', function (e) {
+    if (hwPointer === null || e.pointerId !== hwPointer) return;
+    if (e.type !== 'pointerup' && hwStrokes.length) {
+      hwStrokes.pop();
+    }
+    hwPointer = null;
+    renderHandwritePad();
+  });
+  $(document).on('click', '.hw-pen-pill', function (e) {
+    e.preventDefault();
+    $('.hw-pen-pill').removeClass('active');
+    $(this).addClass('active');
+    var idx = parseInt($(this).attr('data-hw-pen'), 10);
+    hwPenIdx = !isNaN(idx) && pens[idx] ? idx : 0;
+  });
+  $(document).on('input change', '#textHandwriteWidth', function () {
+    var val = parseFloat(this.value) || 1.0;
+    val = Math.max(0.30, Math.min(2.00, val));
+    hwWidthMult = val;
+    $('#textHandwriteWidthVal').text(val.toFixed(2) + 'x');
+  });
+  $(document).on('click', '#btnTextHwUndo', function (e) {
+    e.preventDefault();
+    if (hwStrokes.length && hwPointer === null) {
+      hwStrokes.pop();
+      renderHandwritePad();
+    }
+  });
+  $(document).on('click', '#btnTextHwClear', function (e) {
+    e.preventDefault();
+    if (hwPointer === null) {
+      hwStrokes = [];
+      renderHandwritePad();
+    }
+  });
   $(document).on('click', '#btnClassicInsertText', function (e) {
     e.preventDefault();
-    renderFontCards('all', '');
+    hwPointer = null;
     $('#stickerCanvasOverlay').show();
-    var $existing = getActiveTextSticker();
-    if ($existing) {
-      var content = $existing.attr('data-content') || $existing.find('.placed-sticker-content').text();
-      var font = $existing.attr('data-font') || $existing.find('.placed-sticker-content').css('font-family');
-      var col = $existing.attr('data-color') || $existing.find('.placed-sticker-content').css('color');
-      if (content) $('#textDrawerInput').val(content);
-      if (font) {
-        currentSelectedFont = font.replace(/['",]/g, '').trim().split(' ')[0];
-        $('.font-preview-card').removeClass('active');
-        $('.font-preview-card[data-font="' + currentSelectedFont + '"]').addClass('active');
+    $('.hw-pen-pill').removeClass('active');
+    $('.hw-pen-pill[data-hw-pen="' + hwPenIdx + '"]').addClass('active');
+    $('#textHandwriteWidth').val(hwWidthMult.toFixed(2));
+    $('#textHandwriteWidthVal').text(hwWidthMult.toFixed(2) + 'x');
+    $('#textColorPicker').val(hwColor);
+    $('.text-swatch').removeClass('active').each(function () {
+      if (String($(this).data('color')).toLowerCase() === String(hwColor).toLowerCase()) {
+        $(this).addClass('active');
       }
-      if (col) {
-        currentSelectedTextColor = col;
-        $('#textColorPicker').val(col);
-        $('.text-swatch').removeClass('active');
-        $('.text-swatch[data-color="' + col + '"]').addClass('active');
-      }
-      $('#btnTextActionLabel').text('完成并应用');
-    } else {
-      insertNewTextSticker();
-      $('#btnTextActionLabel').text('完成并应用');
-    }
-  });
-  $(document).on('click', '.font-preview-card', function (e) {
-    e.preventDefault();
-    $('.font-preview-card').removeClass('active');
-    $(this).addClass('active');
-    currentSelectedFont = $(this).data('font') || 'Pacifico';
-    var $activeText = getActiveTextSticker();
-    if ($activeText && $activeText.length) {
-      $activeText.find('.placed-sticker-content').css('font-family', currentSelectedFont + ', cursive, sans-serif');
-      $activeText.attr('data-font', currentSelectedFont);
-      api.constrainLayer($activeText[0]);
-      api.pushEditState();
-    }
-  });
-  $(document).on('click', '.text-font-tab', function (e) {
-    e.preventDefault();
-    $('.text-font-tab').removeClass('active');
-    $(this).addClass('active');
-    var cat = $(this).data('cat') || 'all';
-    var q = ($('#fontSearchInput').val() || '').trim().toLowerCase();
-    renderFontCards(cat, q);
-  });
-  $(document).on('input', '#fontSearchInput', function () {
-    var q = ($(this).val() || '').trim().toLowerCase();
-    var cat = $('.text-font-tab.active').data('cat') || 'all';
-    renderFontCards(cat, q);
+    });
+    $('#btnTextActionLabel').text('插入到照片');
+    renderHandwritePad();
   });
   $(document).on('click', '.text-swatch', function (e) {
     e.preventDefault();
     $('.text-swatch').removeClass('active');
     $(this).addClass('active');
-    var col = $(this).data('color') || '#ffffff';
-    currentSelectedTextColor = col;
-    $('#textColorPicker').val(col);
-    var $activeText = getActiveTextSticker();
-    if ($activeText && $activeText.length) {
-      $activeText.find('.placed-sticker-content').css('color', col);
-      $activeText.attr('data-color', col);
-      api.pushEditState();
-    }
+    hwColor = $(this).data('color') || '#ffffff';
+    $('#textColorPicker').val(hwColor);
   });
   $(document).on('input', '#textColorPicker', function () {
-    var col = $(this).val();
     $('.text-swatch').removeClass('active');
-    currentSelectedTextColor = col;
-    var $activeText = getActiveTextSticker();
-    if ($activeText && $activeText.length) {
-      $activeText.find('.placed-sticker-content').css('color', col);
-      $activeText.attr('data-color', col);
-      api.pushEditState();
-    }
-  });
-  $(document).on('input', '#textDrawerInput', function () {
-    var text = $(this).val() || '';
-    var $activeText = getActiveTextSticker();
-    if ($activeText && $activeText.length) {
-      $activeText.find('.placed-sticker-content').text(text);
-      $activeText.attr('data-content', text);
-      api.constrainLayer($activeText[0]);
-      api.pushEditState();
-    }
+    hwColor = $(this).val() || '#ffffff';
   });
   $(document).on('click', '#btnTextAddOnPhoto', function (e) {
     e.preventDefault();
-    var $activeText = $('#stickerCanvasOverlay .placed-sticker--text.is-active');
-    var textVal = ($('#textDrawerInput').val() || '').trim() || 'Happy Photobooth ✨';
-    if ($activeText.length) {
-      $activeText.find('.placed-sticker-content').text(textVal).css({
-        'font-family': currentSelectedFont + ', cursive, sans-serif',
-        'color': currentSelectedTextColor
-      });
-      $activeText.attr('data-content', textVal).attr('data-font', currentSelectedFont).attr('data-color', currentSelectedTextColor);
-      api.constrainLayer($activeText[0]);
-      api.pushEditState();
-      closeDrawers();
-    } else {
-      insertNewTextSticker(textVal);
-      closeDrawers();
+    if (!hwStrokes.length || hwPointer !== null) {
+      if (window.photoboothTools && window.photoboothTools.showNotification) {
+        photoboothTools.showNotification('info', '请先在手写板中书写文字，再点击插入');
+      }
+      return;
     }
-  });
-  $(document).on('click', '.placed-sticker--text', function (e) {
-    if ($(e.target).closest('.sticker-del-btn, .sticker-rotate-btn, .sticker-resize-btn').length) return;
-    var $s = $(this);
-    $('.placed-sticker').removeClass('is-active');
-    $s.addClass('is-active');
-    var content = $s.attr('data-content') || $s.find('.placed-sticker-content').text();
-    var font = $s.attr('data-font') || $s.find('.placed-sticker-content').css('font-family');
-    var col = $s.attr('data-color') || $s.find('.placed-sticker-content').css('color');
-    if (content) $('#textDrawerInput').val(content);
-    if (font) {
-      currentSelectedFont = font.replace(/['",]/g, '').trim().split(' ')[0];
-      $('.font-preview-card').removeClass('active');
-      $('.font-preview-card[data-font="' + currentSelectedFont + '"]').addClass('active');
-    }
-    if (col) {
-      currentSelectedTextColor = col;
-      $('#textColorPicker').val(col);
-      $('.text-swatch').removeClass('active');
-      $('.text-swatch[data-color="' + col + '"]').addClass('active');
-    }
-  });
-  $(document).on('dblclick', '.placed-sticker--text', function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    var $s = $(this);
-    var cur = $s.attr('data-content') || $s.find('.placed-sticker-content').text();
-    var updated = prompt('编辑文字内容：', cur);
-    if (updated !== null && updated.trim() !== '') {
-      $s.find('.placed-sticker-content').text(updated.trim());
-      $s.attr('data-content', updated.trim());
-      $('#textDrawerInput').val(updated.trim());
-      api.constrainLayer($s[0]);
-      api.pushEditState();
+    var hasBloom = hwStrokes.some(function (s) {
+      return s.pen && (s.pen.glow || s.pen.highlighter);
+    });
+    var maxGlowW = hwStrokes.reduce(function (m, s) {
+      if (!s.pen || !s.pen.glow) return m;
+      var w = (s.pen.width || 10) * (s.widthMultiplier || hwWidthMult || 1.0) * HW_CANVAS_W / 1200;
+      return Math.max(m, w);
+    }, 0);
+    var points = hwStrokes.flatMap(function (s) {
+      return s.points;
+    });
+    if (!points.length) return;
+    var pad = hasBloom ? Math.max(54, maxGlowW * 4.5) : 16;
+    var bounds = points.reduce(function (b, p) {
+      return [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])];
+    }, [Infinity, Infinity, 0, 0]);
+    var x = Math.max(0, bounds[0] - pad);
+    var y = Math.max(0, bounds[1] - pad);
+    var w = Math.max(8, Math.min(HW_CANVAS_W, bounds[2] + pad) - x);
+    var h = Math.max(8, Math.min(HW_CANVAS_H, bounds[3] + pad) - y);
+    var svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"".concat(w, "\" height=\"").concat(h, "\" viewBox=\"").concat(x, " ").concat(y, " ").concat(w, " ").concat(h, "\">").concat(renderStrokesSvg(hwStrokes, HW_CANVAS_W, 'hwexp'), "</svg>");
+    api.addImageLayer(catalog.svgUrl(svg), 'handwriting', {
+      x: 0.5,
+      y: 0.38,
+      fontSize: Math.min(0.28, Math.max(0.11, h / HW_CANVAS_H * 0.26)),
+      ratio: Math.max(0.25, w / Math.max(1, h)),
+      strokes: hwStrokes.slice()
+    });
+    hwStrokes = [];
+    renderHandwritePad();
+    closeDrawers();
+    if (window.photoboothTools && window.photoboothTools.showNotification) {
+      photoboothTools.showNotification('success', '✨ 手写文字已插入！可拖拽、旋转及缩放');
     }
   });
 })();

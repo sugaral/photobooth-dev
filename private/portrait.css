@@ -1,0 +1,1101 @@
+/* ==========================================================================
+   Photobooth AI - Portrait Terminal Layout Layer (1080 x 1920)
+   Loaded after overrides.css, editor-upgrade.css & workshop.css.
+   Uses html[data-ui-orientation="portrait"] specificity to supersede
+   landscape @media (min-width: 769px) rules at 1080px width without
+   breaking JS coordinate calculations (photoRect / cutout / stickers).
+   ========================================================================== */
+
+:root {
+  --portrait-pad: clamp(14px, 2vw, 24px);
+  --portrait-studio-viewport-h: 55dvh;
+  --portrait-studio-workbench-h: 45dvh;
+  --portrait-result-dock-h: clamp(236px, 16.5dvh, 308px);
+  --portrait-drawer-h: clamp(460px, 40dvh, 760px);
+}
+
+html[data-ui-orientation="portrait"],
+html[data-ui-orientation="portrait"] body {
+  overflow-x: hidden !important;
+}
+
+/* ==========================================================================
+   1. Start Stage & Tri-Entry Portal (stage--start)
+   ========================================================================== */
+html[data-ui-orientation="portrait"] .stage--start.stage--active {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  padding: clamp(16px, 1.5dvh, 28px) clamp(18px, 3vw, 34px) clamp(16px, 1.5dvh, 28px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .flat-header {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: clamp(12px, 1.1dvh, 18px) clamp(16px, 2.2vw, 26px) !important;
+  border-radius: 30px !important;
+  flex-wrap: nowrap !important;
+  gap: 12px !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .flat-logo-box {
+  width: clamp(46px, 5vw, 60px) !important;
+  height: clamp(46px, 5vw, 60px) !important;
+  border-radius: 18px !important;
+  font-size: clamp(20px, 2.2vw, 26px) !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .flat-title {
+  font-size: clamp(18px, 2.2vw, 25px) !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .flat-widgets {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-shrink: 0 !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .flat-settings-btn,
+html[data-ui-orientation="portrait"] .stage--start #btnEnterStandby,
+html[data-ui-orientation="portrait"] .stage--start .flat-clock {
+  min-height: 48px !important;
+  padding: 0 18px !important;
+  font-size: clamp(14px, 1.5vw, 17px) !important;
+  white-space: nowrap !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .stage-inner {
+  width: 100% !important;
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  padding: clamp(14px, 1.4dvh, 26px) 0 !important;
+  gap: clamp(12px, 1.3dvh, 22px) !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .stage-start__text {
+  margin-bottom: 0 !important;
+  text-align: center !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .names h1.start-text {
+  font-size: clamp(2.4rem, 5.4vw, 3.85rem) !important;
+  line-height: 1.06 !important;
+  margin-bottom: 6px !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .names h2.start-text {
+  font-size: clamp(1rem, 2vw, 1.38rem) !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .stage-start__actions,
+html[data-ui-orientation="portrait"] .stage--start .mode-portal {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--start .mode-portal__title {
+  font-size: clamp(1rem, 1.7vw, 1.25rem) !important;
+}
+
+/* Portrait 1+2 bento portal layout */
+html[data-ui-orientation="portrait"] .portal-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: clamp(14px, 2vw, 24px) !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  align-items: stretch !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-grid[data-portal-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-grid[data-portal-count="1"] {
+  grid-template-columns: minmax(0, 680px) !important;
+  justify-content: center !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card {
+  padding: clamp(18px, 2.2vw, 26px) !important;
+  border-radius: 34px !important;
+  gap: clamp(10px, 1dvh, 14px) !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card--featured {
+  grid-column: 1 / -1 !important;
+  display: grid !important;
+  grid-template-columns: 1.06fr 0.94fr !important;
+  grid-template-rows: auto auto auto 1fr !important;
+  column-gap: clamp(18px, 2.4vw, 28px) !important;
+  row-gap: clamp(8px, 0.8dvh, 14px) !important;
+  align-items: stretch !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card--featured .portal-card__top {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card--featured .portal-card__header {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card--featured .portal-card__pills {
+  grid-column: 1 !important;
+  grid-row: 3 !important;
+  align-self: start !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card--featured .portal-card__footer {
+  grid-column: 1 !important;
+  grid-row: 4 !important;
+  align-self: end !important;
+  margin-top: 0 !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card--featured .portal-card__visual {
+  grid-column: 2 !important;
+  grid-row: 1 / 5 !important;
+  height: auto !important;
+  min-height: clamp(260px, 18dvh, 360px) !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card:not(.portal-card--featured) .portal-card__visual {
+  height: clamp(170px, 12.5dvh, 240px) !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card__icon {
+  width: clamp(50px, 5.2vw, 64px) !important;
+  height: clamp(50px, 5.2vw, 64px) !important;
+  font-size: clamp(20px, 2.2vw, 26px) !important;
+  border-radius: 18px !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card__badge {
+  padding: 6px 14px !important;
+  font-size: clamp(12px, 1.3vw, 15px) !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card__title {
+  font-size: clamp(1.45rem, 2.7vw, 2rem) !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card__subtitle {
+  font-size: clamp(0.9rem, 1.5vw, 1.12rem) !important;
+  min-height: 0 !important;
+  -webkit-line-clamp: 3 !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-pill {
+  padding: 5px 12px !important;
+  font-size: clamp(12px, 1.25vw, 14px) !important;
+}
+
+html[data-ui-orientation="portrait"] .portal-card__cta {
+  min-height: clamp(56px, 4dvh, 74px) !important;
+  font-size: clamp(1.05rem, 1.9vw, 1.38rem) !important;
+}
+
+html[data-ui-orientation="portrait"] .mode-portal__toolbar {
+  justify-content: center !important;
+  flex-wrap: wrap !important;
+  gap: 12px !important;
+}
+
+html[data-ui-orientation="portrait"] .mode-tool-btn {
+  min-height: 54px !important;
+  padding: 10px 22px !important;
+  font-size: clamp(15px, 1.6vw, 18px) !important;
+  border-radius: 16px !important;
+}
+
+/* ==========================================================================
+   2. Fullscreen Countdown Preview (9:16) & Studio Stage (55dvh / 45dvh)
+   ========================================================================== */
+html[data-ui-orientation="portrait"] .preview {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: 100vw !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: #000000 !important;
+  overflow: hidden !important;
+}
+
+html[data-ui-orientation="portrait"] #preview-container,
+html[data-ui-orientation="portrait"] #preview--video-container {
+  position: absolute !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: auto !important;
+  transform: none !important;
+}
+
+html[data-ui-orientation="portrait"] #preview--video,
+html[data-ui-orientation="portrait"] #preview--beauty-canvas,
+html[data-ui-orientation="portrait"] #preview--ipcam {
+  position: absolute !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: auto !important;
+  object-fit: cover !important;
+  object-position: center center !important;
+}
+
+html[data-ui-orientation="portrait"] body.mode--studio .preview {
+  position: fixed !important;
+  left: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: auto !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: var(--portrait-studio-viewport-h) !important;
+  max-height: var(--portrait-studio-viewport-h) !important;
+  z-index: 10 !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--studio {
+  flex-direction: column !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+}
+
+html[data-ui-orientation="portrait"] .studio-viewport {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: var(--portrait-studio-viewport-h) !important;
+  flex: 0 0 var(--portrait-studio-viewport-h) !important;
+}
+
+html[data-ui-orientation="portrait"] .studio-viewport-topbar {
+  top: 18px !important;
+  left: 18px !important;
+  right: 18px !important;
+  gap: 10px !important;
+}
+
+html[data-ui-orientation="portrait"] .studio-top-btn {
+  min-height: 50px !important;
+  padding: 0 18px !important;
+  font-size: clamp(14px, 1.6vw, 18px) !important;
+  white-space: nowrap !important;
+}
+
+html[data-ui-orientation="portrait"] .studio-mode-pill {
+  min-height: 48px !important;
+  padding: 0 20px !important;
+  font-size: clamp(14px, 1.6vw, 18px) !important;
+  white-space: nowrap !important;
+}
+
+html[data-ui-orientation="portrait"] .studio-pose-card {
+  left: 18px !important;
+  bottom: 18px !important;
+  max-width: min(380px, 60vw) !important;
+  transform: none !important;
+}
+
+html[data-ui-orientation="portrait"] .studio-countdown-number {
+  font-size: clamp(7rem, 16vw, 11rem) !important;
+}
+
+html[data-ui-orientation="portrait"] .studio-countdown-tip {
+  font-size: clamp(1.15rem, 2.2vw, 1.65rem) !important;
+}
+
+/* Bottom Creative Workbench */
+html[data-ui-orientation="portrait"] .studio-workbench {
+  width: 100vw !important;
+  min-width: 0 !important;
+  max-width: 100vw !important;
+  height: var(--portrait-studio-workbench-h) !important;
+  flex: 1 1 var(--portrait-studio-workbench-h) !important;
+  min-height: 0 !important;
+  border-left: none !important;
+  border-top: 3px solid rgba(56, 49, 57, 0.1) !important;
+  box-shadow: 0 -10px 28px rgba(56, 49, 57, 0.1) !important;
+}
+
+html[data-ui-orientation="portrait"] .workbench-header {
+  padding: 10px 22px !important;
+  gap: 12px !important;
+  flex-shrink: 0 !important;
+}
+
+html[data-ui-orientation="portrait"] .workbench-header-icon {
+  width: 42px !important;
+  height: 42px !important;
+  font-size: 1.2rem !important;
+}
+
+html[data-ui-orientation="portrait"] .workbench-header-text {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 12px !important;
+  flex-wrap: wrap !important;
+}
+
+html[data-ui-orientation="portrait"] .workbench-title {
+  font-size: clamp(1.1rem, 2vw, 1.38rem) !important;
+}
+
+html[data-ui-orientation="portrait"] .workbench-subtitle {
+  margin: 0 !important;
+  font-size: clamp(0.8rem, 1.3vw, 0.95rem) !important;
+}
+
+html[data-ui-orientation="portrait"] .workbench-tabs {
+  padding: 6px 22px 0 !important;
+  flex-shrink: 0 !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-tab-btn {
+  padding: 12px 16px !important;
+  font-size: clamp(1rem, 1.7vw, 1.2rem) !important;
+}
+
+html[data-ui-orientation="portrait"] .workbench-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  padding: 14px 22px !important;
+  gap: 14px !important;
+}
+
+/* 3 columns x 2 rows beauty sliders fit in one screen */
+html[data-ui-orientation="portrait"] .wb-beauty-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-beauty-card {
+  padding: 10px 12px !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-filters-gallery,
+html[data-ui-orientation="portrait"] #studioFiltersGallery {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-tpl-toolbar--unified {
+  gap: 10px !important;
+  margin-bottom: 10px !important;
+}
+
+html[data-ui-orientation="portrait"] .ai-catalog-controls {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+/* 4-column portrait template cards */
+html[data-ui-orientation="portrait"] .wb-tpl-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-tpl-thumb-box {
+  aspect-ratio: 3 / 4 !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-classic-thumb-box {
+  aspect-ratio: 4 / 3 !important;
+}
+
+html[data-ui-orientation="portrait"] .workbench-footer {
+  padding: 12px 22px !important;
+  gap: 14px !important;
+  flex-shrink: 0 !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-footer-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-countdown-select {
+  min-height: 54px !important;
+  font-size: 16px !important;
+  padding: 0 12px !important;
+  border-radius: 16px !important;
+}
+
+html[data-ui-orientation="portrait"] .wb-capture-btn {
+  min-height: 62px !important;
+  padding: 12px 30px !important;
+  font-size: clamp(1.05rem, 1.9vw, 1.32rem) !important;
+}
+
+/* ==========================================================================
+   3. Result Stage (Top Photo + Bottom Dock + Non-Covering Bottom Drawers)
+   ========================================================================== */
+html[data-ui-orientation="portrait"] .stage--result {
+  --result-stage-pad: var(--portrait-pad);
+}
+
+/*
+ * INVARIANT: All 4 photo-coordinate layers share exact inset bounds and
+ * transition: none !important so photoRect(), frame overlays, stickers,
+ * and cutout viewport remain pixel-locked on drawer open/close.
+ */
+html[data-ui-orientation="portrait"] body .stage--result:not(.has-classic-frame)::after,
+html[data-ui-orientation="portrait"] body .stage--result.stage--active:not(.has-classic-frame)::after,
+html[data-ui-orientation="portrait"] body .stage--result .classic-frame-overlay,
+html[data-ui-orientation="portrait"] body .stage--result .sticker-canvas-overlay,
+html[data-ui-orientation="portrait"] body .stage-cutout-viewport,
+html[data-ui-orientation="portrait"] .stage--result .stage-cutout-viewport {
+  left: var(--portrait-pad) !important;
+  right: var(--portrait-pad) !important;
+  top: var(--portrait-pad) !important;
+  bottom: calc(var(--portrait-result-dock-h) + var(--portrait-pad) + 12px) !important;
+  width: auto !important;
+  height: auto !important;
+  transition: none !important;
+}
+
+html[data-ui-orientation="portrait"] body.has-result-drawer-open .stage--result:not(.has-classic-frame)::after,
+html[data-ui-orientation="portrait"] body.has-result-drawer-open .stage--result.stage--active:not(.has-classic-frame)::after,
+html[data-ui-orientation="portrait"] body .stage--result.has-result-drawer-open:not(.has-classic-frame)::after,
+html[data-ui-orientation="portrait"] body .stage--result.stage--active.has-result-drawer-open:not(.has-classic-frame)::after,
+html[data-ui-orientation="portrait"] body.has-result-drawer-open .stage--result .classic-frame-overlay,
+html[data-ui-orientation="portrait"] .stage--result.has-result-drawer-open .classic-frame-overlay,
+html[data-ui-orientation="portrait"] body.has-result-drawer-open .stage--result .sticker-canvas-overlay,
+html[data-ui-orientation="portrait"] .stage--result.has-result-drawer-open .sticker-canvas-overlay,
+html[data-ui-orientation="portrait"] body.has-result-drawer-open .stage--result .stage-cutout-viewport,
+html[data-ui-orientation="portrait"] .stage--result.has-result-drawer-open .stage-cutout-viewport {
+  left: var(--portrait-pad) !important;
+  right: var(--portrait-pad) !important;
+  top: var(--portrait-pad) !important;
+  bottom: calc(var(--portrait-drawer-h) + var(--portrait-pad)) !important;
+  width: auto !important;
+  height: auto !important;
+  transition: none !important;
+}
+
+/* Result Bottom Dock */
+html[data-ui-orientation="portrait"] .stage--result .stage-inner {
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+  align-items: stretch !important;
+  padding: var(--portrait-pad) !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar,
+html[data-ui-orientation="portrait"] .stage--result .buttonbar--sidebar {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: var(--portrait-result-dock-h) !important;
+  max-height: var(--portrait-result-dock-h) !important;
+  display: grid !important;
+  grid-template-columns: 1.55fr 1fr !important;
+  grid-template-rows: auto auto !important;
+  gap: 10px !important;
+  padding: 12px 14px !important;
+  border-radius: 30px !important;
+  overflow: hidden !important;
+  align-content: space-between !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section {
+  padding: 6px !important;
+  border-radius: 22px !important;
+  gap: 0 !important;
+  min-width: 0 !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section-title {
+  display: none !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section--edit {
+  grid-column: 1 / -1 !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section-buttons {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section--edit .button {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  min-height: clamp(86px, 6dvh, 114px) !important;
+  padding: 8px 6px !important;
+  margin: 0 !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section--edit .button .button--icon {
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  font-size: 1.15rem !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section--edit .button .button--label {
+  font-size: clamp(13px, 1.35vw, 16px) !important;
+  white-space: nowrap !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section--delivery .button,
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section--utility .button {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  min-height: clamp(68px, 4.8dvh, 92px) !important;
+  padding: 8px 10px !important;
+  margin: 0 !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .button.primary-delivery-btn {
+  flex: 1.35 1 0 !important;
+  background: linear-gradient(135deg, #f6a3ca 0%, #f183b6 100%) !important;
+  color: var(--dp-color-ink) !important;
+}
+
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section--delivery .button--label,
+html[data-ui-orientation="portrait"] .stage--result .result-sidebar .sidebar-section--utility .button--label {
+  font-size: clamp(14px, 1.5vw, 17px) !important;
+  white-space: nowrap !important;
+}
+
+/* Cutout Resizer Bar */
+html[data-ui-orientation="portrait"] .stage-person-resizer-bar,
+html[data-ui-orientation="portrait"] .stage-bg-resizer-bar {
+  bottom: 12px !important;
+  max-width: calc(100% - 20px) !important;
+  padding: 8px 12px !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+}
+
+/* ==========================================================================
+   4. Result Bottom-Sheet Drawers (All 7 Drawers)
+   ========================================================================== */
+html[data-ui-orientation="portrait"] #classicFilterQuickBar,
+html[data-ui-orientation="portrait"] .editor-drawer,
+html[data-ui-orientation="portrait"] #frameDrawer,
+html[data-ui-orientation="portrait"] #signatureModal,
+html[data-ui-orientation="portrait"] #stickerModal,
+html[data-ui-orientation="portrait"] #textModal,
+html[data-ui-orientation="portrait"] #rembgModal,
+html[data-ui-orientation="portrait"] #beautyModal {
+  top: auto !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: var(--portrait-drawer-h) !important;
+  max-height: var(--portrait-drawer-h) !important;
+  border-top: 3px solid rgba(56, 49, 57, 0.1) !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: none !important;
+  border-radius: 34px 34px 0 0 !important;
+  transform: none !important;
+  box-shadow: 0 -14px 38px rgba(56, 49, 57, 0.2), inset 0 2px 4px rgba(255, 255, 255, 0.95) !important;
+}
+
+html[data-ui-orientation="portrait"] .editor-filter-grid {
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)) !important;
+  gap: 12px !important;
+  padding: 16px 20px !important;
+}
+
+html[data-ui-orientation="portrait"] .editor-frame-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  padding: 16px 20px !important;
+}
+
+html[data-ui-orientation="portrait"] #rembgModal .rembg-scrollable-list {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  padding: 16px 20px !important;
+}
+
+html[data-ui-orientation="portrait"] #stickerModal .sticker-grid {
+  grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)) !important;
+  gap: 12px !important;
+}
+
+html[data-ui-orientation="portrait"] #beautyModal .beauty-drawer-body {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  align-content: start !important;
+}
+
+html[data-ui-orientation="portrait"] #beautyModal .beauty-sync-badge {
+  grid-column: 1 / -1 !important;
+  margin-bottom: 4px !important;
+}
+
+html[data-ui-orientation="portrait"] #beautyModal .beauty-control-group {
+  margin-bottom: 0 !important;
+}
+
+html[data-ui-orientation="portrait"] #textModal .text-drawer-body {
+  overflow-y: auto !important;
+  padding: 14px 20px !important;
+}
+
+html[data-ui-orientation="portrait"] #textModal #textFontList {
+  min-height: 150px !important;
+  max-height: 220px !important;
+}
+
+/* Fullscreen Handwriting Stage */
+html[data-ui-orientation="portrait"] #handwritingStage {
+  padding: 110px 24px 36px !important;
+}
+
+html[data-ui-orientation="portrait"] .ink-toolbar {
+  top: 16px !important;
+  left: 20px !important;
+  right: 20px !important;
+  gap: 10px !important;
+}
+
+html[data-ui-orientation="portrait"] .ink-toolbar button,
+html[data-ui-orientation="portrait"] .stage-pen-pill {
+  min-height: 46px !important;
+  padding: 8px 16px !important;
+  font-size: 15px !important;
+}
+
+/* ==========================================================================
+   5. Creative Workshop (#creativeWorkshop / .workshop)
+   ========================================================================== */
+html[data-ui-orientation="portrait"] .workshop {
+  padding: 20px 26px 26px !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop__selection {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 22px !important;
+  padding-top: 20px !important;
+  max-width: 100% !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop__selection-preview {
+  order: -1 !important;
+  display: grid !important;
+  grid-template-columns: clamp(190px, 24vw, 260px) 1fr !important;
+  grid-template-rows: auto auto auto 1fr !important;
+  column-gap: 26px !important;
+  row-gap: 8px !important;
+  text-align: left !important;
+  align-items: start !important;
+  padding: 22px 26px !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop__selection-preview > .workshop__paper {
+  grid-column: 1 !important;
+  grid-row: 1 / 5 !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop__selection-preview > h2,
+html[data-ui-orientation="portrait"] .workshop__selection-preview > p,
+html[data-ui-orientation="portrait"] .workshop__selection-preview > .workshop__button {
+  grid-column: 2 !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop__selection-preview > .workshop__button {
+  align-self: end !important;
+  min-height: 60px !important;
+  font-size: 20px !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop__layouts {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  margin-top: 18px !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop__notice {
+  max-width: min(760px, 88vw) !important;
+  padding: 32px !important;
+}
+
+/* Workshop Capture Mode: reuse vertical studio split */
+html[data-ui-orientation="portrait"] .workshop.is-capturing .stage--studio {
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop.is-capturing .studio-viewport {
+  width: 100vw !important;
+  height: var(--portrait-studio-viewport-h) !important;
+  flex: 0 0 var(--portrait-studio-viewport-h) !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop.is-capturing .studio-workbench {
+  width: 100vw !important;
+  height: var(--portrait-studio-workbench-h) !important;
+  flex: 1 1 var(--portrait-studio-workbench-h) !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop.is-capturing .workbench-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+}
+
+html[data-ui-orientation="portrait"] .workshop.is-capturing .workshop__progress {
+  padding: 10px 20px !important;
+  flex-shrink: 0 !important;
+}
+
+/* ==========================================================================
+   6. Matting/Relight HUD, Commercial Print Proof, Dual QR, Settings & Screensaver
+   ========================================================================== */
+html[data-ui-orientation="portrait"] #stageMattingLoader .stage-matting-loader-card.stage-matting-studio-hud,
+html[data-ui-orientation="portrait"] #stageMattingLoader.is-relight-mode .stage-matting-loader-card.stage-matting-studio-hud {
+  grid-template-columns: 1fr !important;
+  width: min(940px, 92vw) !important;
+  min-height: auto !important;
+  max-height: 92dvh !important;
+  overflow-y: auto !important;
+  padding: 24px !important;
+  gap: 20px !important;
+}
+
+html[data-ui-orientation="portrait"] #stageMattingLoader .matting-hud-stage,
+html[data-ui-orientation="portrait"] #stageMattingLoader.is-relight-mode .matting-hud-stage {
+  min-height: clamp(340px, 34dvh, 580px) !important;
+}
+
+/* Commercial Print Proof Modal */
+html[data-ui-orientation="portrait"] .commercial-print-dialog {
+  width: min(940px, 92vw) !important;
+  max-height: 92dvh !important;
+}
+
+html[data-ui-orientation="portrait"] .commercial-print-body {
+  grid-template-columns: 1fr !important;
+  gap: 18px !important;
+  padding: 20px !important;
+  align-items: stretch !important;
+}
+
+html[data-ui-orientation="portrait"] .commercial-print-stage {
+  min-height: clamp(320px, 34dvh, 520px) !important;
+  padding: 22px !important;
+}
+
+/* Dual QR Download Modal */
+html[data-ui-orientation="portrait"] .modal-inner:has(.qr-dual-modal) {
+  width: min(880px, 90vw) !important;
+  max-width: 90vw !important;
+}
+
+html[data-ui-orientation="portrait"] .qr-dual-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+}
+
+html[data-ui-orientation="portrait"] .qr-dual-step {
+  width: auto !important;
+}
+
+/* Quick Settings Modal */
+html[data-ui-orientation="portrait"] .quick-settings-dialog {
+  max-width: min(820px, 90vw) !important;
+  max-height: 86dvh !important;
+}
+
+html[data-ui-orientation="portrait"] .quick-settings-body {
+  overflow-y: auto !important;
+}
+
+/* Halftone Loader Prompt & Screensaver */
+html[data-ui-orientation="portrait"] #pbCaptureLoader .pb-loader-prompt-card {
+  max-width: min(680px, 88vw) !important;
+}
+
+html[data-ui-orientation="portrait"] .screensaver-overlay__bar {
+  padding: 18px 26px !important;
+}
+
+html[data-ui-orientation="portrait"] .screensaver-overlay__text--bottom {
+  font-size: clamp(1.35rem, 2.8vw, 2rem) !important;
+  padding: 16px 34px !important;
+}
+
+/* ==========================================================================
+   7. Relight Cancel Button & CPU Relight Disable Policy Controls
+   ========================================================================== */
+.matting-hud-actions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+}
+
+.matting-hud-cancel-btn {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 22px;
+  border-radius: 16px !important;
+  border: 2px solid rgba(239, 68, 68, 0.35) !important;
+  background: #fff5f5 !important;
+  color: #b91c1c !important;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 6px 14px rgba(239, 68, 68, 0.12), inset 1px 1px 2px rgba(255, 255, 255, 0.9);
+  transition: transform 0.14s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.matting-hud-cancel-btn:hover {
+  background: #fee2e2 !important;
+  transform: translateY(-1px);
+}
+
+.matting-hud-cancel-btn:active {
+  transform: scale(0.98);
+}
+
+.settings-relight-cpu-disable {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 2px solid rgba(56, 49, 57, 0.1);
+  color: var(--dp-color-ink, #383139);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+
+.settings-relight-cpu-disable input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #7555cd;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.resizer-relight-toggle.is-disabled {
+  opacity: 0.48 !important;
+  filter: grayscale(1) !important;
+  background: #e2e8f0 !important;
+  color: #64748b !important;
+  border-color: rgba(100, 116, 139, 0.28) !important;
+  cursor: not-allowed !important;
+}
+
+.resizer-relight-toggle.is-disabled input[type="checkbox"] {
+  cursor: not-allowed !important;
+}
+
+/* ==========================================================================
+   8. Handwriting Text Insert Pad (#textModal) & Undo Merge Button
+   ========================================================================== */
+html[data-ui-orientation="portrait"] #textModal .text-drawer-body,
+#textModal .text-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 18px !important;
+}
+
+.hw-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hw-pen-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hw-pen-pill {
+  padding: 6px 12px;
+  border-radius: 9999px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.hw-pen-pill.active {
+  background: #7555cd;
+  border-color: #7555cd;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(117, 85, 205, 0.28);
+}
+
+.hw-tools-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hw-width-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.hw-width-box input[type="range"] {
+  width: 96px;
+  accent-color: #7555cd;
+  cursor: pointer;
+}
+
+.hw-width-val {
+  min-width: 40px;
+  color: #7555cd;
+  font-weight: 800;
+}
+
+.hw-mini-btn {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hw-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hw-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hw-pad-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 220px;
+  border-radius: 18px;
+  border: 2px solid #475569;
+  background-color: #334155;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+  overflow: hidden;
+  box-shadow: inset 0 2px 10px rgba(15, 23, 42, 0.35);
+}
+
+#textHandwriteCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.hw-pad-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: rgba(248, 250, 252, 0.55);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+  text-align: center;
+  padding: 16px;
+}
+
+.rembg-undo-btn {
+  border: 2px solid rgba(245, 158, 11, 0.55) !important;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  color: #92400e !important;
+}
+
+.rembg-undo-btn .button--icon {
+  color: #d97706 !important;
+}

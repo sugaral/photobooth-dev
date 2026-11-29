@@ -135,33 +135,33 @@
     '        vec3 texturedSkin = baseColor.rgb;',
     '        vec3 high_pass = vec3(0.0);',
     '        if (u_smooth > 0.0 || u_clarity > 0.0) {',
-    '            vec2 step = (2.0 + u_smooth * 3.0) / u_resolution;',
+    '            vec2 uvStep = (2.0 + u_smooth * 3.0) / u_resolution;',
     '            vec4 sum = baseColor;',
     '            float w_sum = 1.0;',
     '            ',
     '            // 8-tap concentric Poisson-like sampling (orthogonal inner ring + diagonal outer ring)',
-    '            vec4 c0 = texture2D(u_image, uv + vec2( 1.0,  0.0) * step);',
+    '            vec4 c0 = texture2D(u_image, uv + vec2( 1.0,  0.0) * uvStep);',
     '            float w0 = exp(-dot(c0.rgb - baseColor.rgb, c0.rgb - baseColor.rgb) * 55.0);',
     '            sum += c0 * w0; w_sum += w0;',
-    '            vec4 c1 = texture2D(u_image, uv + vec2(-1.0,  0.0) * step);',
+    '            vec4 c1 = texture2D(u_image, uv + vec2(-1.0,  0.0) * uvStep);',
     '            float w1 = exp(-dot(c1.rgb - baseColor.rgb, c1.rgb - baseColor.rgb) * 55.0);',
     '            sum += c1 * w1; w_sum += w1;',
-    '            vec4 c2 = texture2D(u_image, uv + vec2( 0.0,  1.0) * step);',
+    '            vec4 c2 = texture2D(u_image, uv + vec2( 0.0,  1.0) * uvStep);',
     '            float w2 = exp(-dot(c2.rgb - baseColor.rgb, c2.rgb - baseColor.rgb) * 55.0);',
     '            sum += c2 * w2; w_sum += w2;',
-    '            vec4 c3 = texture2D(u_image, uv + vec2( 0.0, -1.0) * step);',
+    '            vec4 c3 = texture2D(u_image, uv + vec2( 0.0, -1.0) * uvStep);',
     '            float w3 = exp(-dot(c3.rgb - baseColor.rgb, c3.rgb - baseColor.rgb) * 55.0);',
     '            sum += c3 * w3; w_sum += w3;',
-    '            vec4 c4 = texture2D(u_image, uv + vec2( 1.7,  1.7) * step);',
+    '            vec4 c4 = texture2D(u_image, uv + vec2( 1.7,  1.7) * uvStep);',
     '            float w4 = exp(-dot(c4.rgb - baseColor.rgb, c4.rgb - baseColor.rgb) * 55.0) * 0.75;',
     '            sum += c4 * w4; w_sum += w4;',
-    '            vec4 c5 = texture2D(u_image, uv + vec2(-1.7,  1.7) * step);',
+    '            vec4 c5 = texture2D(u_image, uv + vec2(-1.7,  1.7) * uvStep);',
     '            float w5 = exp(-dot(c5.rgb - baseColor.rgb, c5.rgb - baseColor.rgb) * 55.0) * 0.75;',
     '            sum += c5 * w5; w_sum += w5;',
-    '            vec4 c6 = texture2D(u_image, uv + vec2( 1.7, -1.7) * step);',
+    '            vec4 c6 = texture2D(u_image, uv + vec2( 1.7, -1.7) * uvStep);',
     '            float w6 = exp(-dot(c6.rgb - baseColor.rgb, c6.rgb - baseColor.rgb) * 55.0) * 0.75;',
     '            sum += c6 * w6; w_sum += w6;',
-    '            vec4 c7 = texture2D(u_image, uv + vec2(-1.7, -1.7) * step);',
+    '            vec4 c7 = texture2D(u_image, uv + vec2(-1.7, -1.7) * uvStep);',
     '            float w7 = exp(-dot(c7.rgb - baseColor.rgb, c7.rgb - baseColor.rgb) * 55.0) * 0.75;',
     '            sum += c7 * w7; w_sum += w7;',
     '            ',
@@ -232,13 +232,25 @@
     }
     return shader;
   }
+  function onContextLost(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    isInitialized = false;
+  }
+  function onContextRestored() {
+    isInitialized = false;
+  }
   function init(canvas) {
     if (!canvas) return false;
     canvasEl = canvas;
+    if (!canvas.__beautyGlCtxBound) {
+      canvas.addEventListener('webglcontextlost', onContextLost, false);
+      canvas.addEventListener('webglcontextrestored', onContextRestored, false);
+      canvas.__beautyGlCtxBound = true;
+    }
     try {
       gl = canvas.getContext('webgl', {
         preserveDrawingBuffer: true,
-        alpha: false,
+        alpha: true,
         antialias: false
       });
       if (!gl) {
@@ -336,7 +348,7 @@
     };
   }
   function render(video, params, face) {
-    if (!isInitialized || !gl || !video || !video.videoWidth || !video.videoHeight) {
+    if (!isInitialized || !gl || (gl.isContextLost && gl.isContextLost()) || !video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
       return false;
     }
     var width = video.videoWidth;
@@ -349,8 +361,12 @@
     gl.useProgram(program);
 
     // Upload current video frame to GPU texture
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    } catch (uploadErr) {
+      return false;
+    }
     gl.uniform1i(uniforms.u_image, 0);
     gl.uniform2f(uniforms.u_resolution, width, height);
 
@@ -426,8 +442,18 @@
       gl.uniform2f(uniforms.u_face_center, 0.5, 0.5);
       gl.uniform2f(uniforms.u_face_size, 0.35, 0.45);
     }
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    return true;
+    try {
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if (!render._checkedErr) {
+        render._checkedErr = true;
+        if (gl.getError() !== gl.NO_ERROR) {
+          return false;
+        }
+      }
+      return true;
+    } catch (drawErr) {
+      return false;
+    }
   }
   function stop() {
     if (canvasEl && gl) {
@@ -439,6 +465,9 @@
     init: init,
     render: render,
     stop: stop,
+    isReady: function isReady() {
+      return Boolean(isInitialized && gl && !(gl.isContextLost && gl.isContextLost()));
+    },
     isSupported: function isSupported() {
       try {
         var test = document.createElement('canvas');

@@ -4,10 +4,13 @@ use Photobooth\Utility\ComponentUtility;
 
 $mattingGpuMode = strtolower(trim((string)($config['rembg']['gpu_mode'] ?? 'auto')));
 $mattingCpuThreads = (int)($config['rembg']['cpu_threads'] ?? 8);
+$mattingCpuPct = isset($config['rembg']['cpu_usage_percent']) ? (int)$config['rembg']['cpu_usage_percent'] : 0;
 $mattingEngine = strtolower(trim((string)($config['rembg']['engine'] ?? 'birefnet')));
 $mattingStageTag = $mattingEngine === 'rmbg2' ? 'RMBG-2.0 · PRECISION MATTE' : 'BiRefNet · HAIRLINE ALPHA';
 $mattingDeviceTag = $mattingGpuMode === 'cpu'
-    ? ('CPU ' . $mattingCpuThreads . 'C · 4K COMPOSITE')
+    ? ($mattingCpuPct > 0
+        ? ('CPU ' . $mattingCpuPct . '% (' . $mattingCpuThreads . 'T) · 4K COMPOSITE')
+        : ('CPU ' . $mattingCpuThreads . 'T · 4K COMPOSITE'))
     : 'GPU 4K COMPOSITE';
 
 echo '<div class="stage stage--result rotarygroup" data-stage="result">';
@@ -148,6 +151,11 @@ echo '
                     <i id="stageMattingProgressFill"></i>
                 </div>
             </div>
+            <div class="matting-hud-actions" id="stageMattingCancelWrap" style="display:none;">
+                <button type="button" class="matting-hud-cancel-btn" id="btnCancelRelight">
+                    <i class="fa fa-xmark"></i> 取消光影重建，返回图层编辑
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -163,10 +171,11 @@ echo '<div class="sidebar-section sidebar-section--edit">';
 echo '<div class="sidebar-section-title"><i class="fa fa-wand-magic-sparkles"></i> 创作修图</div>';
 echo '<div class="sidebar-section-buttons">';
 echo '<button type="button" class="button rotaryfocus classic-result-action rembgbtn" data-command="rembgbtn" id="btnClassicCustomBg" title="智能人像抠图与更换背景" style="display:none;"><span class="button--icon fa fa-scissors"></span><span class="button--label">抠图换景</span></button>';
+echo '<button type="button" class="button rotaryfocus classic-result-action rembg-undo-btn" id="btnUndoRembgMerge" title="撤销合层，恢复合层前状态" style="display:none;"><span class="button--icon fa fa-rotate-left"></span><span class="button--label">撤销合层</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicToggleFilters" title="选择成片滤镜"><span class="button--icon fa fa-sliders"></span><span class="button--label">成片滤镜</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicToggleFrame" title="添加或移除潮流边框"><span class="button--icon fa fa-border-all"></span><span class="button--label">边框</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicAddSignature" title="添加手写签名"><span class="button--icon fa fa-signature"></span><span class="button--label">手写签名</span></button>';
-echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicInsertText" title="添加艺术文本"><span class="button--icon fa fa-font"></span><span class="button--label">插入文本</span></button>';
+echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicInsertText" title="手写插入文字"><span class="button--icon fa fa-pen-nib"></span><span class="button--label">手写插入</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicOpenStickers" title="添加潮流贴纸"><span class="button--icon fa fa-icons"></span><span class="button--label">贴纸</span></button>';
 echo '</div>'; // .sidebar-section-buttons
 echo '</div>'; // .sidebar-section--edit
@@ -439,32 +448,36 @@ echo '
     </div>
 </div>
 
-<!-- In-page Touch Artistic Text Modal -->
+<!-- In-page Touch Handwriting Text Insert Modal -->
 <div class="signature-drawer rotarygroup text-drawer" id="textModal" style="display:none;" aria-hidden="true">
     <div class="signature-drawer-header">
         <div class="signature-drawer-title">
-            <i class="fa fa-font"></i>
-            <span>插入艺术文本 · 56 款特效字体</span>
+            <i class="fa fa-pen-nib"></i>
+            <span>手写文字插入</span>
         </div>
         <button type="button" class="signature-drawer-close-btn rotaryfocus" id="btnTextClose" title="关闭">
             <i class="fa fa-times"></i>
         </button>
     </div>
     <div class="text-drawer-body">
-        <!-- Text Input Row -->
-        <div class="text-input-group" style="margin-bottom:12px;">
-            <label style="font-size:13px;font-weight:bold;color:#334155;margin-bottom:4px;display:block;"><i class="fa fa-pen-to-square"></i> 输入文字内容:</label>
-            <input type="text" id="textDrawerInput" value="Happy Photobooth ✨" placeholder="输入要印在照片上的文字..." style="width:100%;box-sizing:border-box;padding:10px 14px;border:1.5px solid #cbd5e1;border-radius:12px;font-size:16px;outline:none;background:#f8fafc;color:#0f172a;" />
-        </div>
-
-        <!-- Color Row -->
-        <div class="text-color-group" style="margin-bottom:14px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span style="font-size:13px;font-weight:bold;color:#334155;"><i class="fa fa-palette"></i> 字体颜色:</span>
-                <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#64748b;cursor:pointer;">
-                    自定义 <input type="color" id="textColorPicker" value="#ffffff" style="width:26px;height:26px;border:none;border-radius:6px;cursor:pointer;background:none;padding:0;" />
-                </label>
+        <div class="hw-controls-bar">
+            <div class="hw-pen-pills">
+                <button type="button" class="hw-pen-pill active" data-hw-pen="0">圆珠笔</button>
+                <button type="button" class="hw-pen-pill" data-hw-pen="1">霓虹发光</button>
+                <button type="button" class="hw-pen-pill" data-hw-pen="2">荧光笔</button>
+                <button type="button" class="hw-pen-pill" data-hw-pen="3">马克笔</button>
             </div>
+            <div class="hw-tools-right">
+                <label class="hw-width-box" for="textHandwriteWidth">
+                    <span>粗细</span>
+                    <input type="range" id="textHandwriteWidth" min="0.30" max="2.00" step="0.05" value="1.00" />
+                    <span class="hw-width-val" id="textHandwriteWidthVal">1.00x</span>
+                </label>
+                <button type="button" class="hw-mini-btn" id="btnTextHwUndo" disabled><i class="fa fa-rotate-left"></i> 撤销</button>
+                <button type="button" class="hw-mini-btn" id="btnTextHwClear" disabled><i class="fa fa-eraser"></i> 清空</button>
+            </div>
+        </div>
+        <div class="hw-color-row">
             <div class="text-color-swatches" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <button type="button" class="text-swatch active" data-color="#ffffff" style="background:#ffffff;border:2px solid #7555cd;width:26px;height:26px;border-radius:50%;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,0.2);" title="纯白"></button>
                 <button type="button" class="text-swatch" data-color="#111827" style="background:#111827;border:2px solid transparent;width:26px;height:26px;border-radius:50%;cursor:pointer;" title="曜石黑"></button>
@@ -476,39 +489,24 @@ echo '
                 <button type="button" class="text-swatch" data-color="#eab308" style="background:#eab308;border:2px solid transparent;width:26px;height:26px;border-radius:50%;cursor:pointer;" title="香槟金"></button>
                 <button type="button" class="text-swatch" data-color="#10b981" style="background:#10b981;border:2px solid transparent;width:26px;height:26px;border-radius:50%;cursor:pointer;" title="薄荷绿"></button>
             </div>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#64748b;cursor:pointer;">
+                自定义色 <input type="color" id="textColorPicker" value="#ffffff" style="width:26px;height:26px;border:none;border-radius:6px;cursor:pointer;background:none;padding:0;" />
+            </label>
         </div>
-
-        <!-- Font Categories Filter -->
-        <div class="text-font-cat-row" style="margin-bottom:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span style="font-size:13px;font-weight:bold;color:#334155;"><i class="fa fa-font"></i> 选择字体样式 (实时预览):</span>
-                <span id="fontCountBadge" style="font-size:11px;color:#64748b;background:#e2e8f0;padding:2px 6px;border-radius:8px;">56 款特效字体</span>
+        <div class="hw-pad-stage">
+            <svg id="textHandwriteCanvas" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div class="hw-pad-placeholder" id="textHandwritePlaceholder">
+                <i class="fa fa-pen-nib" style="font-size:24px;opacity:0.7;"></i>
+                <span>在此区域手写文字，写完点击下方“插入到照片”</span>
             </div>
-            <div class="text-font-tabs" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;">
-                <button type="button" class="text-font-tab active" data-cat="all" style="padding:4px 10px;font-size:12px;border-radius:9999px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;white-space:nowrap;">全部 (56)</button>
-                <button type="button" class="text-font-tab" data-cat="script" style="padding:4px 10px;font-size:12px;border-radius:9999px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;white-space:nowrap;">艺术手写 (15)</button>
-                <button type="button" class="text-font-tab" data-cat="retro" style="padding:4px 10px;font-size:12px;border-radius:9999px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;white-space:nowrap;">潮流复古 (14)</button>
-                <button type="button" class="text-font-tab" data-cat="cyber" style="padding:4px 10px;font-size:12px;border-radius:9999px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;white-space:nowrap;">赛博像素 (9)</button>
-                <button type="button" class="text-font-tab" data-cat="cute" style="padding:4px 10px;font-size:12px;border-radius:9999px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;white-space:nowrap;">可爱涂鸦 (18)</button>
-            </div>
-        </div>
-
-        <!-- Search Font -->
-        <div style="margin-bottom:8px;">
-            <input type="text" id="fontSearchInput" placeholder="🔍 快速搜索字体名称或风格..." style="width:100%;box-sizing:border-box;padding:6px 10px;font-size:12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;outline:none;" />
-        </div>
-
-        <!-- Font List with Rich Visual Previews -->
-        <div class="text-font-list" id="textFontList" style="overflow-y:auto;border:1px solid #e2e8f0;border-radius:12px;padding:6px;background:#f8fafc;display:flex;flex-direction:column;gap:6px;">
-            <!-- Generated dynamically with live font rendering -->
         </div>
     </div>
-    <div class="signature-drawer-footer" style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end;">
+    <div class="signature-drawer-footer" style="margin-top:10px;display:flex;gap:10px;justify-content:flex-end;">
         <button type="button" class="signature-footer-btn signature-btn-cancel" id="btnTextCancel" style="padding:8px 16px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:600;color:#64748b;">
             <i class="fa fa-times"></i> 取消
         </button>
         <button type="button" class="signature-footer-btn signature-btn-confirm" id="btnTextAddOnPhoto" style="padding:8px 20px;border-radius:10px;border:none;background:#7555cd;color:#fff;cursor:pointer;font-weight:700;box-shadow:0 4px 12px rgba(117,85,205,0.35);">
-            <i class="fa fa-plus"></i> <span id="btnTextActionLabel">插入文字到照片</span>
+            <i class="fa fa-plus"></i> <span id="btnTextActionLabel">插入到照片</span>
         </button>
     </div>
 </div>

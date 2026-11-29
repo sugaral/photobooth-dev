@@ -228,6 +228,43 @@ if ($screensaverMode === 'image' && $screensaverImageSource) {
                 $gpuMode = $config['rembg']['gpu_mode'] ?? 'auto';
                 $isGpu = in_array($gpuMode, ['cuda', 'directml'], true);
                 $cpuThreads = (int)($config['rembg']['cpu_threads'] ?? 8);
+                $detectedMaxThreads = 8;
+                $envProcs = getenv('NUMBER_OF_PROCESSORS') ?: ($_SERVER['NUMBER_OF_PROCESSORS'] ?? null);
+                if ($envProcs !== null && is_numeric($envProcs) && (int)$envProcs > 0) {
+                    $detectedMaxThreads = max(1, min(256, (int)$envProcs));
+                } elseif (is_readable('/proc/cpuinfo')) {
+                    $cpuinfo = @file_get_contents('/proc/cpuinfo');
+                    if ($cpuinfo !== false) {
+                        $cnt = substr_count($cpuinfo, 'processor');
+                        if ($cnt > 0) {
+                            $detectedMaxThreads = max(1, min(256, $cnt));
+                        }
+                    }
+                }
+                $snapTier = function ($val): int {
+                    $v = is_numeric($val) ? (float)$val : 80.0;
+                    if ($v <= 30.0) return 20;
+                    if ($v <= 50.0) return 40;
+                    if ($v <= 70.0) return 60;
+                    if ($v <= 90.0) return 80;
+                    return 100;
+                };
+                $calcThreads = function (int $pct, int $maxT): int {
+                    if ($pct >= 100) return $maxT;
+                    return max(1, min($maxT, (int)floor(($maxT * $pct + 50) / 100)));
+                };
+                $rawCfgPct = (int)($config['rembg']['cpu_usage_percent'] ?? 0);
+                $cpuUsagePercent = $rawCfgPct > 0
+                    ? $snapTier($rawCfgPct)
+                    : $snapTier(($cpuThreads / max(1, $detectedMaxThreads)) * 100.0);
+                $allocatedThreads = $calcThreads($cpuUsagePercent, $detectedMaxThreads);
+                $cpuTierDescs = [
+                    20 => '节能静音',
+                    40 => '轻度并发',
+                    60 => '均衡负载',
+                    80 => '推荐极速',
+                    100 => '全核满载',
+                ];
                 ?>
                 <div class="settings-card settings-card--device">
                     <div class="settings-card-header">
@@ -270,6 +307,10 @@ if ($screensaverMode === 'image' && $screensaverImageSource) {
                         <div class="settings-camera-hint" id="settingRelightHint">
                             <i class="fa fa-sun"></i> 换背景点击“确认合层”时自动按所选模型重建人物光影
                         </div>
+                        <label class="settings-relight-cpu-disable" for="settingCpuDisableRelight">
+                            <input type="checkbox" id="settingCpuDisableRelight" <?= !empty($config['rembg']['cpu_disable_relight']) ? 'checked' : '' ?> />
+                            <span>CPU 模式下禁用光影重建（勾选后抠图合层界面将灰显禁用光影重建）</span>
+                        </label>
                         
                         <!-- GPU Info Box -->
                         <div class="settings-gpu-info-box" id="settingsGpuInfoBox" style="<?= $isGpu ? '' : 'display:none;' ?>">
@@ -282,22 +323,20 @@ if ($screensaverMode === 'image' && $screensaverImageSource) {
                             </div>
                         </div>
 
-                        <!-- CPU Threads Settings (Foldable, only shown when CPU is active) -->
+                        <!-- CPU Usage Tier Settings (Foldable, only shown when CPU is active) -->
                         <div class="settings-cpu-box" id="settingsCpuBox" style="<?= !$isGpu ? '' : 'display:none;' ?>">
+                            <span class="settings-device-select-label" id="settingCpuCoresLabel" style="margin-bottom: 0.3rem; display: block;">CPU 占用档位（已自动探测 <?= $detectedMaxThreads ?> 逻辑核心）</span>
                             <div class="settings-select-wrapper">
-                                <select id="settingCpuThreadsSelect" class="settings-select">
-                                    <option value="1" <?= $cpuThreads == 1 ? 'selected' : '' ?>>1 核心 (超低占用 · 节能静音)</option>
-                                    <option value="2" <?= $cpuThreads == 2 ? 'selected' : '' ?>>2 核心 (轻度并发)</option>
-                                    <option value="4" <?= $cpuThreads == 4 ? 'selected' : '' ?>>4 核心 (推荐平衡)</option>
-                                    <option value="6" <?= $cpuThreads == 6 ? 'selected' : '' ?>>6 核心 (高速计算)</option>
-                                    <option value="8" <?= $cpuThreads == 8 ? 'selected' : '' ?>>8 核心 (极限性能 · 推荐)</option>
-                                    <option value="12" <?= $cpuThreads == 12 ? 'selected' : '' ?>>12 核心 (高负载并发)</option>
-                                    <option value="16" <?= $cpuThreads == 16 ? 'selected' : '' ?>>16 核心 (全物理核心并发)</option>
+                                <select id="settingCpuThreadsSelect" class="settings-select" data-max-threads="<?= $detectedMaxThreads ?>" aria-label="CPU 占用档位">
+                                    <?php foreach ($cpuTierDescs as $tierPct => $tierDesc): ?>
+                                        <?php $tierThreads = $calcThreads($tierPct, $detectedMaxThreads); ?>
+                                        <option value="<?= $tierPct ?>" <?= $cpuUsagePercent === $tierPct ? 'selected' : '' ?>><?= $tierPct ?>% 占用 (自动分配 <?= $tierThreads ?> / <?= $detectedMaxThreads ?> 线程 · <?= $tierDesc ?>)</option>
+                                    <?php endforeach; ?>
                                 </select>
                                 <i class="fa fa-chevron-down select-chevron"></i>
                             </div>
                             <div class="settings-camera-hint" id="settingCpuThreadsHint">
-                                <i class="fa fa-info-circle"></i> 纯 CPU 多核推理模式 · 单张耗时约 8~10 秒
+                                <i class="fa fa-info-circle"></i> 已自动探测 <?= $detectedMaxThreads ?> 逻辑核心 · 当前 <?= $cpuUsagePercent ?>% 档位（分配 <?= $allocatedThreads ?> 线程）
                             </div>
                         </div>
                     </div>

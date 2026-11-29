@@ -404,7 +404,14 @@ var photoBooth = function () {
     gallery.find('.gallery__inner').hide();
     previewVideo.hide();
     previewFramePicture.hide();
-    previewVideo.css('z-index', 0);
+    previewVideo.css('z-index', '');
+    var beautyCanvasReset = document.getElementById('preview--beauty-canvas');
+    if (beautyCanvasReset) {
+      beautyCanvasReset.style.opacity = '0';
+      beautyCanvasReset.style.display = 'none';
+      _lastBeautyCanvasOpacity = '0';
+      _lastBeautyCanvasDisplay = 'none';
+    }
     videoSensor.hide();
     previewIpcam.hide();
     photoboothTools.overlay.close();
@@ -485,7 +492,9 @@ var photoBooth = function () {
     function syncMiniVideo() {
       if (miniVideo && window.photoboothPreview && window.photoboothPreview.stream) {
         try {
+          miniVideo.muted = true;
           miniVideo.srcObject = window.photoboothPreview.stream;
+          miniVideo.play()["catch"](function () {});
           $(miniVideo).show();
           placeholder.hide();
         } catch (e) {
@@ -564,18 +573,65 @@ var photoBooth = function () {
       refreshCameraList();
     });
 
-    // 4. AI 推理设备与 CPU 线程数设置（严格按下拉选择生效）
+    // 4. AI 推理设备与 CPU 占用档位设置（自动探测核心数并按 20/40/60/80/100% 分配）
     var selectDevice = $('#settingInferenceDevice');
     var gpuInfoBox = $('#settingsGpuInfoBox');
     var cpuBox = $('#settingsCpuBox');
     var gpuNameEl = $('#settingsGpuName');
     var selectCpu = $('#settingCpuThreadsSelect');
+    var cpuCoresLabel = $('#settingCpuCoresLabel');
     var selectEngine = $('#settingMattingEngine');
     var selectRelightModel = $('#settingRelightModel');
+    var chkCpuDisableRelight = $('#settingCpuDisableRelight');
     var relightHint = $('#settingRelightHint');
     var cpuHint = $('#settingCpuThreadsHint');
     var appliedDeviceMode = String(selectDevice.val() || 'auto');
     var appliedRelightModel = String(selectRelightModel.val() || 'dpr_lightweight');
+    var CPU_USAGE_TIERS = [20, 40, 60, 80, 100];
+    var CPU_TIER_DESCS = {
+      20: '节能静音',
+      40: '轻度并发',
+      60: '均衡负载',
+      80: '推荐极速',
+      100: '全核满载'
+    };
+    var detectedMaxThreads = parseInt(selectCpu.attr('data-max-threads'), 10) || (typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 8);
+    function snapCpuUsagePercent(val) {
+      var n = parseFloat(val);
+      if (!isFinite(n)) return 80;
+      if (n <= 30) return 20;
+      if (n <= 50) return 40;
+      if (n <= 70) return 60;
+      if (n <= 90) return 80;
+      return 100;
+    }
+    function threadsForUsagePercent(pct, maxT) {
+      var maxThreads = Math.max(1, parseInt(maxT, 10) || detectedMaxThreads || 8);
+      var tier = snapCpuUsagePercent(pct);
+      if (tier >= 100) return maxThreads;
+      return Math.max(1, Math.min(maxThreads, Math.floor((maxThreads * tier + 50) / 100)));
+    }
+    function renderCpuTierOptions(maxT, selectedPct) {
+      var maxThreads = Math.max(1, parseInt(maxT, 10) || detectedMaxThreads || 8);
+      detectedMaxThreads = maxThreads;
+      if (!selectCpu.length) return;
+      selectCpu.attr('data-max-threads', String(maxThreads));
+      if (cpuCoresLabel.length) {
+        cpuCoresLabel.text('CPU 占用档位（已自动探测 ' + maxThreads + ' 逻辑核心）');
+      }
+      var tier = snapCpuUsagePercent(selectedPct);
+      for (var i = 0; i < CPU_USAGE_TIERS.length; i++) {
+        var tPct = CPU_USAGE_TIERS[i];
+        var tCnt = threadsForUsagePercent(tPct, maxThreads);
+        var desc = CPU_TIER_DESCS[tPct] || '';
+        var label = tPct + '% 占用 (自动分配 ' + tCnt + ' / ' + maxThreads + ' 线程 · ' + desc + ')';
+        var opt = selectCpu.find('option[value="' + tPct + '"]');
+        if (opt.length) {
+          opt.text(label);
+        }
+      }
+      selectCpu.val(String(tier));
+    }
     var updateDeviceVisibility = function updateDeviceVisibility(mode) {
       var isCpu = mode === 'cpu';
       gpuInfoBox.toggle(!isCpu);
@@ -595,6 +651,14 @@ var photoBooth = function () {
         window.config.rembg.cpu_threads = patch.cpu_threads;
         if (typeof config !== 'undefined' && config && config.rembg) config.rembg.cpu_threads = patch.cpu_threads;
       }
+      if (patch && patch.cpu_usage_percent !== undefined) {
+        window.config.rembg.cpu_usage_percent = patch.cpu_usage_percent;
+        if (typeof config !== 'undefined' && config && config.rembg) config.rembg.cpu_usage_percent = patch.cpu_usage_percent;
+      }
+      if (patch && patch.max_threads !== undefined) {
+        window.config.rembg.max_threads = patch.max_threads;
+        if (typeof config !== 'undefined' && config && config.rembg) config.rembg.max_threads = patch.max_threads;
+      }
       if (patch && patch.live_device) {
         window.config.rembg.live_device = patch.live_device;
         if (typeof config !== 'undefined' && config && config.rembg) config.rembg.live_device = patch.live_device;
@@ -611,9 +675,17 @@ var photoBooth = function () {
         window.config.rembg.relight_model = patch.relight_model;
         if (typeof config !== 'undefined' && config && config.rembg) config.rembg.relight_model = patch.relight_model;
       }
+      if (patch && patch.cpu_disable_relight !== undefined) {
+        var disRelight = !!patch.cpu_disable_relight;
+        window.config.rembg.cpu_disable_relight = disRelight;
+        if (typeof config !== 'undefined' && config && config.rembg) config.rembg.cpu_disable_relight = disRelight;
+      }
+      if (typeof window.syncRelightCheckboxPolicy === 'function') {
+        window.syncRelightCheckboxPolicy();
+      }
     }
     function loadDeviceConfig() {
-      if (!selectDevice.length && !selectCpu.length && !selectRelightModel.length) return;
+      if (!selectDevice.length && !selectCpu.length && !selectRelightModel.length && !chkCpuDisableRelight.length) return;
       $.ajax({
         url: 'api/rembgCpuConfig.php',
         type: 'GET',
@@ -629,14 +701,22 @@ var photoBooth = function () {
               selectRelightModel.val(res.relight_model);
               appliedRelightModel = res.relight_model;
             }
-            var threads = res.live_threads || res.threads || 8;
+            if (chkCpuDisableRelight.length && res.cpu_disable_relight !== undefined) {
+              chkCpuDisableRelight.prop('checked', !!res.cpu_disable_relight);
+            }
+            var maxThreads = parseInt(res.max_threads, 10) || detectedMaxThreads || 8;
+            var usagePct = snapCpuUsagePercent(res.cpu_usage_percent || res.live_cpu_usage_percent || (res.live_threads ? Math.round(res.live_threads / maxThreads * 100) : 80));
+            var threads = res.live_threads || res.threads || threadsForUsagePercent(usagePct, maxThreads);
             syncRuntimeRembgConfig({
               gpu_mode: mode,
               cpu_threads: threads,
+              cpu_usage_percent: usagePct,
+              max_threads: maxThreads,
               live_device: res.live_device,
               is_gpu_active: !!res.is_gpu_active,
               engine: res.engine,
-              relight_model: res.relight_model
+              relight_model: res.relight_model,
+              cpu_disable_relight: !!res.cpu_disable_relight
             });
             updateDeviceVisibility(mode);
             if (res.gpu_name) {
@@ -648,13 +728,13 @@ var photoBooth = function () {
             } else {
               gpuNameEl.text('抠图运行时设备：CPU');
             }
-            selectCpu.val(String(threads));
-            cpuHint.html('<i class="fa fa-info-circle"></i> 纯 CPU 多核推理模式 · ' + threads + ' 核心并行计算');
+            renderCpuTierOptions(maxThreads, usagePct);
+            cpuHint.html('<i class="fa fa-info-circle"></i> 已自动探测 ' + maxThreads + ' 逻辑核心 · 当前 ' + usagePct + '% 档位（分配 ' + threads + ' 线程）');
           }
         },
         error: function error() {
-          var fallbackThreads = config.rembg && config.rembg.cpu_threads ? config.rembg.cpu_threads : 8;
-          selectCpu.val(String(fallbackThreads));
+          var fallbackPct = config.rembg && config.rembg.cpu_usage_percent ? snapCpuUsagePercent(config.rembg.cpu_usage_percent) : config.rembg && config.rembg.cpu_threads ? snapCpuUsagePercent(Math.round(config.rembg.cpu_threads / detectedMaxThreads * 100)) : 80;
+          renderCpuTierOptions(detectedMaxThreads, fallbackPct);
         }
       });
     }
@@ -666,7 +746,12 @@ var photoBooth = function () {
       var payload = {
         gpu_mode: mode
       };
-      if (isCpu) payload.threads = parseInt(selectCpu.val(), 10) || 8;
+      var usagePct = snapCpuUsagePercent(selectCpu.val());
+      var derivedThreads = threadsForUsagePercent(usagePct, detectedMaxThreads);
+      if (isCpu) {
+        payload.cpu_usage_percent = usagePct;
+        payload.threads = derivedThreads;
+      }
       selectDevice.prop('disabled', true);
       $.ajax({
         url: 'api/rembgCpuConfig.php',
@@ -679,7 +764,9 @@ var photoBooth = function () {
           appliedDeviceMode = mode;
           syncRuntimeRembgConfig({
             gpu_mode: mode,
-            cpu_threads: isCpu ? parseInt(selectCpu.val(), 10) || 8 : undefined,
+            cpu_usage_percent: isCpu ? usagePct : undefined,
+            cpu_threads: isCpu ? res.threads || derivedThreads : undefined,
+            max_threads: res.max_threads || detectedMaxThreads,
             live_device: res.device || mode,
             is_gpu_active: !isCpu && !!res.is_gpu_active
           });
@@ -757,11 +844,51 @@ var photoBooth = function () {
         });
       });
     }
+    if (chkCpuDisableRelight.length) {
+      chkCpuDisableRelight.on('change', function () {
+        var disabledFlag = $(this).is(':checked');
+        var prevFlag = !disabledFlag;
+        syncRuntimeRembgConfig({
+          cpu_disable_relight: disabledFlag
+        });
+        chkCpuDisableRelight.prop('disabled', true);
+        $.ajax({
+          url: 'api/rembgCpuConfig.php',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({
+            cpu_disable_relight: disabledFlag
+          }),
+          dataType: 'json'
+        }).done(function (res) {
+          if (res && res.success) {
+            var saved = res.cpu_disable_relight !== undefined ? !!res.cpu_disable_relight : disabledFlag;
+            chkCpuDisableRelight.prop('checked', saved);
+            syncRuntimeRembgConfig({
+              cpu_disable_relight: saved
+            });
+          } else {
+            chkCpuDisableRelight.prop('checked', prevFlag);
+            syncRuntimeRembgConfig({
+              cpu_disable_relight: prevFlag
+            });
+          }
+        }).fail(function () {
+          chkCpuDisableRelight.prop('checked', prevFlag);
+          syncRuntimeRembgConfig({
+            cpu_disable_relight: prevFlag
+          });
+        }).always(function () {
+          chkCpuDisableRelight.prop('disabled', false);
+        });
+      });
+    }
     if (selectCpu.length) {
       loadDeviceConfig();
       selectCpu.on('change', function () {
-        var newThreads = parseInt($(this).val(), 10) || 8;
-        cpuHint.html('<i class="fa fa-spinner fa-spin"></i> 正在即时应用核心配置...');
+        var newPct = snapCpuUsagePercent($(this).val());
+        var newThreads = threadsForUsagePercent(newPct, detectedMaxThreads);
+        cpuHint.html('<i class="fa fa-spinner fa-spin"></i> 正在应用 ' + newPct + '% CPU 占用档位...');
         selectCpu.prop('disabled', true);
         $.ajax({
           url: 'api/rembgCpuConfig.php',
@@ -769,19 +896,26 @@ var photoBooth = function () {
           contentType: 'application/json',
           data: JSON.stringify({
             gpu_mode: selectDevice.val() || 'cpu',
+            cpu_usage_percent: newPct,
             threads: newThreads
           }),
           dataType: 'json',
           success: function success(res) {
             selectCpu.prop('disabled', false);
             if (res && res.success) {
+              var maxT = parseInt(res.max_threads, 10) || detectedMaxThreads;
+              var savedPct = snapCpuUsagePercent(res.cpu_usage_percent || newPct);
+              var savedThreads = parseInt(res.threads, 10) || threadsForUsagePercent(savedPct, maxT);
+              renderCpuTierOptions(maxT, savedPct);
               syncRuntimeRembgConfig({
                 gpu_mode: selectDevice.val() || 'cpu',
-                cpu_threads: newThreads,
+                cpu_usage_percent: savedPct,
+                cpu_threads: savedThreads,
+                max_threads: maxT,
                 live_device: res.device || selectDevice.val() || 'cpu',
                 is_gpu_active: !!res.is_gpu_active
               });
-              cpuHint.html('<i class="fa fa-circle-check" style="color: #10b981; font-weight: bold;"></i> ' + (res.message || '已即时生效为 ' + newThreads + ' 核心并行计算'));
+              cpuHint.html('<i class="fa fa-circle-check" style="color: #10b981; font-weight: bold;"></i> ' + (res.message || '已生效：' + savedPct + '% 占用（分配 ' + savedThreads + ' / ' + maxT + ' 线程）'));
             } else {
               cpuHint.html('<i class="fa fa-circle-exclamation" style="color: #ef4444;"></i> 设置失败：' + (res.error || '未知错误'));
             }
@@ -811,7 +945,15 @@ var photoBooth = function () {
       }
     }
     function closeModal() {
+      if (miniVideo) {
+        try {
+          miniVideo.srcObject = null;
+        } catch (e) {}
+      }
       modal.fadeOut(150).attr('aria-hidden', 'true');
+      if (window.photoboothPreview && typeof window.photoboothPreview.ensureVideoPlaying === 'function') {
+        window.photoboothPreview.ensureVideoPlaying();
+      }
     }
     btnOpen.on('click', function (e) {
       e.preventDefault();
@@ -877,18 +1019,34 @@ var photoBooth = function () {
       // applies consistent, high-precision single-pass processing without double-baking or ghosting artifacts.
       var sourceEl = vid && vid.videoWidth > 0 ? vid : beautyCanvas && beautyCanvas.width > 0 ? beautyCanvas : vid;
       window.__capturedFromBeautyCanvas = Boolean(sourceEl && sourceEl === beautyCanvas);
+      var isPortraitUi = document.documentElement && document.documentElement.getAttribute('data-ui-orientation') === 'portrait';
       if (sourceEl && (sourceEl.videoWidth > 0 || sourceEl.width > 0)) {
         var w = sourceEl.videoWidth || sourceEl.width;
         var h = sourceEl.videoHeight || sourceEl.height;
-        canvas.width = w;
-        canvas.height = h;
-        canvas.getContext('2d').drawImage(sourceEl, 0, 0);
-      } else if (canvas && (canvas.width <= 0 || canvas.height <= 0)) {
-        canvas.width = 1280;
-        canvas.height = 720;
         var ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(0, 0, 1280, 720);
+        if (isPortraitUi && w / h > 9 / 16 + 0.01) {
+          var cropW = Math.max(1, Math.round(h * 9 / 16));
+          var cropX = Math.max(0, Math.round((w - cropW) / 2));
+          var outH = Math.max(1920, h);
+          var outW = Math.round(outH * 9 / 16);
+          canvas.width = outW;
+          canvas.height = outH;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(sourceEl, cropX, 0, cropW, h, 0, 0, outW, outH);
+        } else {
+          canvas.width = w;
+          canvas.height = h;
+          ctx.drawImage(sourceEl, 0, 0);
+        }
+      } else if (canvas && (canvas.width <= 0 || canvas.height <= 0)) {
+        var defW = isPortraitUi ? 1080 : 1280;
+        var defH = isPortraitUi ? 1920 : 720;
+        canvas.width = defW;
+        canvas.height = defH;
+        var fallbackCtx = canvas.getContext('2d');
+        fallbackCtx.fillStyle = '#1e293b';
+        fallbackCtx.fillRect(0, 0, defW, defH);
       }
     }
     if (!config.commands.preview_kill || config.preview.camTakesPic) {
@@ -2701,12 +2859,13 @@ var photoBooth = function () {
       var isShootMode = currentActiveMode === 'shoot' && !isWorkshop;
       $('body').toggleClass('mode--result-shoot', isShootMode);
 
-      // 通用修图侧边栏显示，但排除自定义背景按钮
+      // 通用修图侧边栏显示，但排除自定义背景按钮与撤销合层按钮
       $('#resultSidebar .sidebar-section--edit').show();
-      $('#resultSidebar .classic-result-action').not('#btnClassicCustomBg, .rembgbtn, [data-command="rembgbtn"]').show();
+      $('#resultSidebar .classic-result-action').not('#btnClassicCustomBg, .rembgbtn, [data-command="rembgbtn"], #btnUndoRembgMerge, .rembg-undo-btn').show();
 
       // 自定义背景按钮只在【拍摄】板块出现，美颜大头贴、AI魔法变身照、创意工坊彻底隐藏
       $('#resultSidebar .rembgbtn, #btnClassicCustomBg, [data-command="rembgbtn"]').toggle(isShootMode);
+      $('#btnUndoRembgMerge').hide();
       $('#stagePersonResizerBar #btnResizerChangeBg').toggle(isShootMode);
       if (!isShootMode) {
         $('#rembgModal').removeClass('active sidenav--open').hide();
@@ -3613,13 +3772,8 @@ var photoBooth = function () {
   var _renderLiveBeautyFrame = function renderLiveBeautyFrame() {
     var canvas = document.getElementById('preview--beauty-canvas');
     var video = document.getElementById('preview--video');
-    if (!canvas || !video || !video.videoWidth || !video.videoHeight) {
-      liveBeautyRaf = window.requestAnimationFrame(_renderLiveBeautyFrame);
-      return;
-    }
-    var p = liveBeautyParams;
-    var hasBeauty = window.photoboothMode !== 'ai_swap' && (p.smooth > 0 || p.white > 0 || p.rosy > 0 || p.clarity > 0 || p.eye > 0 || p.slim > 0);
-    if (!hasBeauty) {
+    function hideBeautyCanvas() {
+      if (!canvas) return;
       if (_lastBeautyCanvasOpacity !== '0') {
         canvas.style.opacity = '0';
         _lastBeautyCanvasOpacity = '0';
@@ -3628,28 +3782,30 @@ var photoBooth = function () {
         canvas.style.display = 'none';
         _lastBeautyCanvasDisplay = 'none';
       }
+    }
+    if (video && video.srcObject && video.paused) {
+      video.play()["catch"](function () {});
+    }
+    if (!canvas || !video || !video.videoWidth || !video.videoHeight || video.readyState < 2) {
+      hideBeautyCanvas();
       liveBeautyRaf = window.requestAnimationFrame(_renderLiveBeautyFrame);
       return;
     }
-
+    var p = liveBeautyParams;
+    var hasBeauty = window.photoboothMode !== 'ai_swap' && (p.smooth > 0 || p.white > 0 || p.rosy > 0 || p.clarity > 0 || p.eye > 0 || p.slim > 0);
+    if (!hasBeauty) {
+      hideBeautyCanvas();
+      liveBeautyRaf = window.requestAnimationFrame(_renderLiveBeautyFrame);
+      return;
+    }
+    if (window.beautyGl && typeof window.beautyGl.isReady === 'function' && !window.beautyGl.isReady()) {
+      beautyGlInitialized = false;
+    }
     // Initialize WebGL engine on the preview beauty canvas
     if (!beautyGlInitialized && window.beautyGl) {
       beautyGlInitialized = window.beautyGl.init(canvas);
     }
     if (beautyGlInitialized && window.beautyGl) {
-      var nextFilter = p.baseFilter || 'none';
-      if (_lastBeautyCanvasFilter !== nextFilter) {
-        canvas.style.filter = nextFilter;
-        _lastBeautyCanvasFilter = nextFilter;
-      }
-      if (_lastBeautyCanvasOpacity !== '1') {
-        canvas.style.opacity = '1';
-        _lastBeautyCanvasOpacity = '1';
-      }
-      if (_lastBeautyCanvasDisplay !== 'block') {
-        canvas.style.display = 'block';
-        _lastBeautyCanvasDisplay = 'block';
-      }
       var primaryFace = trackedFaces && trackedFaces.length > 0 ? trackedFaces[0] : null;
       var renderFace = window.faceBeautyTracker && typeof window.faceBeautyTracker.getRenderFace === 'function' ? window.faceBeautyTracker.getRenderFace(video) || primaryFace : primaryFace;
       if (renderFace === primaryFace && primaryFace && primaryFace.bounds && primaryFace.bounds.center && primaryFace._vx !== undefined && primaryFace._time) {
@@ -3682,7 +3838,26 @@ var photoBooth = function () {
           };
         }
       }
-      window.beautyGl.render(video, p, renderFace);
+      var rendered = window.beautyGl.render(video, p, renderFace);
+      if (rendered === true) {
+        var nextFilter = p.baseFilter || 'none';
+        if (_lastBeautyCanvasFilter !== nextFilter) {
+          canvas.style.filter = nextFilter;
+          _lastBeautyCanvasFilter = nextFilter;
+        }
+        if (_lastBeautyCanvasOpacity !== '1') {
+          canvas.style.opacity = '1';
+          _lastBeautyCanvasOpacity = '1';
+        }
+        if (_lastBeautyCanvasDisplay !== 'block') {
+          canvas.style.display = 'block';
+          _lastBeautyCanvasDisplay = 'block';
+        }
+      } else {
+        hideBeautyCanvas();
+      }
+    } else {
+      hideBeautyCanvas();
     }
     liveBeautyRaf = window.requestAnimationFrame(_renderLiveBeautyFrame);
   };
