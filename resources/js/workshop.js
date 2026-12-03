@@ -341,7 +341,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (typeof photoBooth.stopFacePoseAlignmentLoop === 'function') photoBooth.stopFacePoseAlignmentLoop();
     if (previewContainer && previewOriginalParent) {
       if (previewOriginalNextSibling && previewOriginalNextSibling.parentNode === previewOriginalParent) previewOriginalParent.insertBefore(previewContainer, previewOriginalNextSibling);else previewOriginalParent.appendChild(previewContainer);
-      $(previewContainer).hide();
+      previewContainer.style.display = '';
     }
     if (ownsCamera && cameraStream) {
       cameraStream.getTracks().forEach(function (track) {
@@ -396,7 +396,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function _prepareCamera() {
     _prepareCamera = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee4(id) {
       var _navigator$mediaDevic, _cameraStream2;
-      var preferred, incoming, primaryConstraints, attempt, _cameraStream, _t2;
+      var preferred, incoming, existingStream, tracks, liveTrack, curId, primaryConstraints, attempt, _cameraStream, _t2;
       return _regenerator().w(function (_context4) {
         while (1) switch (_context4.p = _context4.n) {
           case 0:
@@ -424,12 +424,40 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             // Reuse the project's existing preview node and beauty pipeline so camera choice,
             // framing, mirror direction and WebGL retouching stay identical to normal capture.
             if (previewContainer && previewSlot) previewSlot.appendChild(previewContainer);
+            previewContainer.style.display = '';
             $(previewContainer).show();
             _context4.n = 3;
             return photoboothPreview.resolveTargetDeviceId();
           case 3:
             preferred = _context4.v;
             check(id);
+            incoming = null;
+            existingStream = window.photoboothPreview && window.photoboothPreview.stream;
+            if (existingStream && existingStream.active) {
+              tracks = existingStream.getVideoTracks ? existingStream.getVideoTracks() : [];
+              liveTrack = tracks.find(function (t) {
+                return t && t.readyState === 'live';
+              });
+              curId = liveTrack && liveTrack.getSettings ? liveTrack.getSettings().deviceId || '' : '';
+              if (liveTrack && (!preferred || curId === preferred)) {
+                incoming = existingStream;
+                ownsCamera = false;
+              }
+            }
+            if (incoming) {
+              _context4.n = 13;
+              break;
+            }
+            if (!(existingStream && window.photoboothPreview && typeof window.photoboothPreview.stopVideo === 'function')) {
+              _context4.n = 5;
+              break;
+            }
+            window.photoboothPreview.stopVideo();
+            _context4.n = 4;
+            return wait(250);
+          case 4:
+            check(id);
+          case 5:
             primaryConstraints = preferred ? {
               deviceId: {
                 exact: preferred
@@ -437,24 +465,24 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             } : {
               facingMode: config.preview.camera_mode || 'user'
             };
-            _context4.p = 4;
-            _context4.n = 5;
+            _context4.p = 6;
+            _context4.n = 7;
             return navigator.mediaDevices.getUserMedia({
               audio: false,
               video: primaryConstraints
             });
-          case 5:
+          case 7:
             incoming = _context4.v;
-            _context4.n = 9;
+            _context4.n = 11;
             break;
-          case 6:
-            _context4.p = 6;
+          case 8:
+            _context4.p = 8;
             _t2 = _context4.v;
             if (!(preferred && (_t2.name === 'OverconstrainedError' || _t2.name === 'NotFoundError'))) {
-              _context4.n = 8;
+              _context4.n = 10;
               break;
             }
-            _context4.n = 7;
+            _context4.n = 9;
             return navigator.mediaDevices.getUserMedia({
               audio: false,
               video: {
@@ -466,60 +494,68 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 video: true
               });
             });
-          case 7:
-            incoming = _context4.v;
-            _context4.n = 9;
-            break;
-          case 8:
-            throw _t2;
           case 9:
+            incoming = _context4.v;
+            _context4.n = 11;
+            break;
+          case 10:
+            throw _t2;
+          case 11:
             if (!(!active || id !== generation)) {
-              _context4.n = 10;
+              _context4.n = 12;
               break;
             }
             incoming.getTracks().forEach(function (track) {
               return track.stop();
             });
             return _context4.a(2);
-          case 10:
-            cameraStream = incoming;
+          case 12:
             ownsCamera = true;
-            previewVideo.srcObject = cameraStream;
-            _context4.n = 11;
+            if (window.photoboothPreview) {
+              window.photoboothPreview.stream = incoming;
+            }
+          case 13:
+            cameraStream = incoming;
+            previewVideo.muted = true;
+            if (previewVideo.srcObject !== cameraStream) {
+              previewVideo.srcObject = cameraStream;
+            }
+            $(previewVideo).show();
+            _context4.n = 14;
             return previewVideo.play();
-          case 11:
+          case 14:
             if (typeof photoBooth.startFacePoseAlignmentLoop === 'function') photoBooth.startFacePoseAlignmentLoop();
             attempt = 0;
-          case 12:
+          case 15:
             if (!((!((_cameraStream = cameraStream) !== null && _cameraStream !== void 0 && _cameraStream.active) || !previewVideo.videoWidth || previewVideo.readyState < 2) && attempt < 100)) {
-              _context4.n = 15;
+              _context4.n = 18;
               break;
             }
-            _context4.n = 13;
+            _context4.n = 16;
             return wait(100);
-          case 13:
+          case 16:
             check(id);
-          case 14:
+          case 17:
             attempt++;
-            _context4.n = 12;
+            _context4.n = 15;
             break;
-          case 15:
+          case 18:
             check(id);
             if (!(!((_cameraStream2 = cameraStream) !== null && _cameraStream2 !== void 0 && _cameraStream2.active) || !previewVideo.videoWidth || previewVideo.readyState < 2)) {
-              _context4.n = 16;
+              _context4.n = 19;
               break;
             }
             throw new Error('摄像头还没有画面，请检查连接后重试。');
-          case 16:
+          case 19:
             cameraReady = true;
             syncCaptureButton();
             fitViewfinder();
             el('workshopCameraStatus').textContent = '摄像头已就绪 · 与普通拍照使用同一套美颜与镜像设置';
             status('对准取景框，准备好后开始连拍。');
-          case 17:
+          case 20:
             return _context4.a(2);
         }
-      }, _callee4, null, [[4, 6]]);
+      }, _callee4, null, [[6, 8]]);
     }));
     return _prepareCamera.apply(this, arguments);
   }
@@ -805,7 +841,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             return prepareCamera(id);
           case 4:
             if (!(photos.length < layout.cells.length)) {
-              _context8.n = 11;
+              _context8.n = 10;
               break;
             }
             check(id);
@@ -840,47 +876,41 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 8:
             captured = _context8.v;
             photos.push(captured);
-            el('workshopFlash').hidden = false;
             paper(el('workshopProgressPaper'), layout, photos);
             el('workshopCounter').textContent = "".concat(photos.length, " / ").concat(layout.cells.length);
             el('workshopProgressText').textContent = "\u5DF2\u5B8C\u6210 ".concat(photos.length, " \u5F20\uFF0C\u8FD8\u5269 ").concat(layout.cells.length - photos.length, " \u5F20");
             status(photos.length < layout.cells.length ? "\u7B2C ".concat(number, " \u5F20\u62CD\u597D\u4E86\uFF01\u6362\u4E2A\u59FF\u52BF\uFF0C\u4E0B\u4E00\u5F20\u5373\u5C06\u5F00\u59CB\u3002") : '全部拍好了！');
-            _context8.n = 9;
-            return wait(160);
-          case 9:
-            check(id);
-            el('workshopFlash').hidden = true;
             if (!(photos.length < layout.cells.length)) {
-              _context8.n = 10;
+              _context8.n = 9;
               break;
             }
-            _context8.n = 10;
+            _context8.n = 9;
             return wait(700);
-          case 10:
+          case 9:
             _context8.n = 4;
             break;
-          case 11:
+          case 10:
             check(id);
-            _context8.n = 12;
+            _context8.n = 11;
             return save(id);
-          case 12:
-            _context8.n = 14;
+          case 11:
+            _context8.n = 13;
             break;
-          case 13:
-            _context8.p = 13;
+          case 12:
+            _context8.p = 12;
             _t5 = _context8.v;
             if (id === generation) fail(_t5, run);
-          case 14:
-            _context8.p = 14;
+          case 13:
+            _context8.p = 13;
             if (id === generation) {
               running = false;
               if (active) syncCaptureButton();
             }
-            return _context8.f(14);
-          case 15:
+            return _context8.f(13);
+          case 14:
             return _context8.a(2);
         }
-      }, _callee8, null, [[2, 13, 14, 15]]);
+      }, _callee8, null, [[2, 12, 13, 14]]);
     }));
     return _run.apply(this, arguments);
   }

@@ -243,31 +243,33 @@
     }
     this.el.classList.remove('is-exiting');
     this.el.classList.remove('is-prompting');
-    this.el.style.display = 'block';
     this.hidePrompt();
     this.init();
 
     // Pace animation naturally to reflect expected operation duration while awaiting real completion
-    this.MIN = opts.mode === 'ai_swap' ? 6800 : 3200;
+    this.MIN = opts.mode === 'ai_swap' ? 6800 : 1200;
     this.T0 = performance.now();
     this.lastNow = this.T0;
     this.loaded = false;
     this.realFloor = clamp((opts.initialProgress || 0) / 100, 0, 0.92);
-    this.shown = 0;
+    this.shown = Math.max(0.12, this.realFloor);
     this.doneAt = 0;
     this.exitCallback = null;
     this.exiting = false;
     if (this.elSub) {
       this.elSub.textContent = opts.subText || 'AI 抠图 · 换脸引擎初始化';
     }
-    if (this.elNum) this.elNum.textContent = '0';
-    if (this.elBar) this.elBar.style.width = '0%';
+    if (this.elNum) this.elNum.textContent = String(Math.round(this.shown * 100));
+    if (this.elBar) this.elBar.style.width = this.shown * 100 + '%';
     if (this.elStage) this.elStage.textContent = STAGES[0][1];
     if (this.elNo) this.elNo.textContent = '01';
     window.removeEventListener('resize', this._onResize);
     window.addEventListener('resize', this._onResize);
+
+    // Paint frame 0 synchronously before showing the overlay to eliminate initial blank flash
     this.running = true;
-    this.rafId = requestAnimationFrame(this._frame);
+    this.frame(this.T0);
+    this.el.style.display = 'block';
   };
 
   // Update floor progress from actual HTTP pipeline milestones without changing visual animation style

@@ -39,29 +39,146 @@ var photoboothPreview = function () {
     loader,
     url,
     pictureFrame,
-    retryGetMedia = 3;
+    retryGetMedia = 4,
+    mediaInitPromise = null,
+    mediaInitTargetKey = '',
+    mediaInitCallbacks = [],
+    mediaRequestSeq = 0,
+    lastStopTime = 0,
+    watchdogTimer = null,
+    watchdogStallTicks = 0,
+    watchdogRecoveryCount = 0;
+  var isStreamLive = function isStreamLive(stream) {
+    if (!stream || !stream.active) {
+      return false;
+    }
+    try {
+      var tracks = stream.getVideoTracks ? stream.getVideoTracks() : [];
+      return tracks.some(function (t) {
+        return t && t.readyState === 'live';
+      });
+    } catch (e) {
+      return Boolean(stream && stream.active);
+    }
+  };
+  var showPreviewContainers = function showPreviewContainers() {
+    $('#preview-container, #preview--video-container').show();
+  };
+  var playVideoSafe = function playVideoSafe(vEl) {
+    if (!vEl) return;
+    vEl.muted = true;
+    var tryPlay = function tryPlay() {
+      if (!vEl || !vEl.srcObject) return;
+      var p = vEl.play();
+      if (p && typeof p['catch'] === 'function') {
+        p['catch'](function () {
+          setTimeout(function () {
+            if (vEl && vEl.srcObject && vEl.paused) {
+              vEl.play()["catch"](function () {});
+            }
+          }, 150);
+        });
+      }
+    };
+    if (!vEl.__pbPlayListenerBound) {
+      vEl.__pbPlayListenerBound = true;
+      var resumeOnReady = function resumeOnReady() {
+        if (vEl.srcObject && vEl.paused) {
+          vEl.play()["catch"](function () {});
+        }
+      };
+      vEl.addEventListener('loadedmetadata', resumeOnReady);
+      vEl.addEventListener('canplay', resumeOnReady);
+    }
+    if (vEl.paused || vEl.readyState < 2) {
+      tryPlay();
+    }
+  };
   var ensureVideoPlaying = function ensureVideoPlaying() {
     if (!video || !video.length) {
       video = $('#preview--video');
     }
-    if (video && video.length && api.stream && api.stream.active) {
+    if (video && video.length && isStreamLive(api.stream)) {
+      showPreviewContainers();
       var vEl = video.get(0);
-      vEl.muted = true;
       if (vEl.srcObject !== api.stream) {
         vEl.srcObject = api.stream;
       }
-      video.show();
-      if (vEl.paused || vEl.readyState < 2) {
-        vEl.play()["catch"](function () {});
+      if ($('body').hasClass('mode--studio') || $('body').hasClass('is-capturing') || config.preview && config.preview.asBackground) {
+        video.show();
       }
+      playVideoSafe(vEl);
     }
   };
   api.ensureVideoPlaying = ensureVideoPlaying;
+  api.resetRecoveryCounter = function () {
+    watchdogStallTicks = 0;
+    watchdogRecoveryCount = 0;
+  };
+  api.startHealthWatchdog = function () {
+    if (watchdogTimer) {
+      return;
+    }
+    watchdogTimer = setInterval(function () {
+      var body = $('body');
+      var inCaptureView = body.hasClass('mode--studio') || body.hasClass('is-capturing');
+      if (!inCaptureView || window.creativeWorkshop && window.creativeWorkshop.active) {
+        watchdogStallTicks = 0;
+        return;
+      }
+      if (!video || !video.length) {
+        video = $('#preview--video');
+      }
+      if (!video || !video.length) {
+        return;
+      }
+      showPreviewContainers();
+      video.show();
+      var vEl = video.get(0);
+      if (isStreamLive(api.stream)) {
+        if (vEl.srcObject !== api.stream) {
+          vEl.srcObject = api.stream;
+        }
+        if (vEl.paused) {
+          playVideoSafe(vEl);
+        }
+        if (vEl.readyState >= 2 && vEl.videoWidth > 0) {
+          watchdogStallTicks = 0;
+          watchdogRecoveryCount = 0;
+          return;
+        }
+      }
+      if (mediaInitPromise) {
+        return;
+      }
+      watchdogStallTicks += 1;
+      if (watchdogStallTicks >= 2 && watchdogRecoveryCount < 5) {
+        watchdogRecoveryCount += 1;
+        watchdogStallTicks = 0;
+        photoboothTools.console.log('Preview: Watchdog detected black/stalled camera, recovering attempt ' + watchdogRecoveryCount);
+        if (api.stream) {
+          try {
+            api.stream.getTracks().forEach(function (track) {
+              try {
+                track.stop();
+              } catch (e) {}
+            });
+          } catch (e) {}
+          api.stream = null;
+          lastStopTime = Date.now();
+        }
+        api.initializeMedia(function () {
+          ensureVideoPlaying();
+        });
+      }
+    }, 1500);
+  };
   api.changeVideoMode = function (mode) {
     photoboothTools.console.logDev('Preview: Changing video mode: ' + mode);
     if (mode !== CameraDisplayMode.BACKGROUND) {
       loader.css('--stage-background', 'transparent');
     }
+    showPreviewContainers();
     video.show();
     ensureVideoPlaying();
   };
@@ -143,126 +260,205 @@ var photoboothPreview = function () {
     photoboothTools.console.logDev('Preview: Trying to initialize media...');
     if (!navigator.mediaDevices || config.preview.mode === PreviewMode.NONE.valueOf() || config.preview.mode === PreviewMode.URL.valueOf()) {
       photoboothTools.console.logDev('Preview: No preview from device cam or no webcam available!');
-      return;
+      if (cb) cb(false);
+      return Promise.resolve(false);
     }
     var getMedia = navigator.mediaDevices.getUserMedia || navigator.mediaDevices.webkitGetUserMedia || navigator.mediaDevices.mozGetUserMedia || false;
     if (!getMedia) {
       photoboothTools.console.logDev('Preview: Could not get media!');
-      return;
+      if (cb) cb(false);
+      return Promise.resolve(false);
+    }
+    var targetKey = explicitTargetId || '__default__';
+    if (retry === 0 && mediaInitPromise && mediaInitTargetKey === targetKey) {
+      mediaInitCallbacks.push(cb);
+      return mediaInitPromise;
     }
     var isPortraitUi = document.documentElement && document.documentElement.getAttribute('data-ui-orientation') === 'portrait';
     var videoWidthDefault = config.preview.videoWidth || (isPortraitUi ? 1920 : 1280);
     var videoHeightDefault = config.preview.videoHeight || (isPortraitUi ? 1080 : 720);
-    var targetPromise = explicitTargetId ? Promise.resolve(explicitTargetId) : api.resolveTargetDeviceId();
-    targetPromise.then(function (targetDeviceId) {
-      photoboothTools.console.log('Preview: Initializing media with targetDeviceId: [' + targetDeviceId + ']');
-      var attachStream = function attachStream(stream) {
-        api.stream = stream;
+    if (retry === 0) {
+      mediaInitCallbacks = [cb];
+      mediaInitTargetKey = targetKey;
+    } else if (cb && mediaInitCallbacks.indexOf(cb) === -1) {
+      mediaInitCallbacks.push(cb);
+    }
+    var flushCallbacks = function flushCallbacks(ok) {
+      var list = mediaInitCallbacks.slice();
+      mediaInitCallbacks = [];
+      mediaInitPromise = null;
+      mediaInitTargetKey = '';
+      list.forEach(function (fn) {
         try {
-          var activeTrack = stream.getVideoTracks()[0];
-          var settings = activeTrack.getSettings ? activeTrack.getSettings() : {};
-          photoboothTools.console.log('Preview: Stream active! Camera: ' + activeTrack.label + ' (DeviceId: ' + settings.deviceId + ')');
+          if (typeof fn === 'function') fn(ok);
         } catch (e) {}
-        if (video && video.length) {
-          var vEl = video.get(0);
-          vEl.muted = true;
-          vEl.srcObject = stream;
-          if ($('body').hasClass('mode--studio') || config.preview && config.preview.asBackground) {
-            video.show();
-          }
-          vEl.play()["catch"](function () {});
+      });
+      return ok;
+    };
+    var _runAttempt = function runAttempt(attemptRetry) {
+      var reqSeq = ++mediaRequestSeq;
+      var targetPromise = explicitTargetId ? Promise.resolve(explicitTargetId) : api.resolveTargetDeviceId();
+      var waitMs = Math.max(0, 250 - (Date.now() - lastStopTime));
+      return new Promise(function (resolve) {
+        setTimeout(resolve, waitMs);
+      }).then(function () {
+        return targetPromise;
+      }).then(function (targetDeviceId) {
+        if (reqSeq !== mediaRequestSeq) {
+          return false;
         }
-        var miniVideo = document.getElementById('settingCameraMiniVideo');
-        if (miniVideo) {
-          miniVideo.muted = true;
-          miniVideo.srcObject = stream;
-          miniVideo.play()["catch"](function () {});
-          $(miniVideo).show();
-          $('.settings-camera-preview-placeholder').hide();
-        }
-        cb(true);
-      };
-
-      // Progressive Constraint Negotiation Ladder (强制锁定目标摄像头，绝不静默回退至默认设备)
-      var tryLevel1 = function tryLevel1() {
-        var videoConstraints = {
-          width: {
-            ideal: videoWidthDefault
-          },
-          height: {
-            ideal: videoHeightDefault
+        photoboothTools.console.log('Preview: Initializing media with targetDeviceId: [' + targetDeviceId + ']');
+        var attachStream = function attachStream(stream) {
+          if (reqSeq !== mediaRequestSeq) {
+            try {
+              stream.getTracks().forEach(function (t) {
+                try {
+                  t.stop();
+                } catch (e) {}
+              });
+            } catch (e) {}
+            return false;
           }
+          if (api.stream && api.stream !== stream) {
+            try {
+              api.stream.getTracks().forEach(function (t) {
+                try {
+                  t.stop();
+                } catch (e) {}
+              });
+            } catch (e) {}
+          }
+          api.stream = stream;
+          watchdogStallTicks = 0;
+          try {
+            var activeTrack = stream.getVideoTracks()[0];
+            var settings = activeTrack && activeTrack.getSettings ? activeTrack.getSettings() : {};
+            photoboothTools.console.log('Preview: Stream active! Camera: ' + (activeTrack ? activeTrack.label : '') + ' (DeviceId: ' + settings.deviceId + ')');
+            if (activeTrack) {
+              activeTrack.onended = function () {
+                if (api.stream === stream) {
+                  photoboothTools.console.log('Preview: Active video track ended unexpectedly, triggering recovery.');
+                  api.stream = null;
+                  lastStopTime = Date.now();
+                  var body = $('body');
+                  if ((body.hasClass('mode--studio') || body.hasClass('is-capturing')) && !(window.creativeWorkshop && window.creativeWorkshop.active) && !mediaInitPromise) {
+                    api.initializeMedia(function () {
+                      ensureVideoPlaying();
+                    });
+                  }
+                }
+              };
+            }
+          } catch (e) {}
+          if (video && video.length) {
+            showPreviewContainers();
+            var vEl = video.get(0);
+            vEl.muted = true;
+            if (vEl.srcObject !== stream) {
+              vEl.srcObject = stream;
+            }
+            if ($('body').hasClass('mode--studio') || $('body').hasClass('is-capturing') || config.preview && config.preview.asBackground) {
+              video.show();
+            }
+            playVideoSafe(vEl);
+          }
+          var miniVideo = document.getElementById('settingCameraMiniVideo');
+          if (miniVideo) {
+            miniVideo.muted = true;
+            miniVideo.srcObject = stream;
+            playVideoSafe(miniVideo);
+            $(miniVideo).show();
+            $('.settings-camera-preview-placeholder').hide();
+          }
+          return flushCallbacks(true);
         };
-        if (targetDeviceId) {
-          videoConstraints.deviceId = {
-            exact: targetDeviceId
+
+        // Progressive Constraint Negotiation Ladder (强制锁定目标摄像头，绝不静默回退至默认设备)
+        var tryLevel1 = function tryLevel1() {
+          var videoConstraints = {
+            width: {
+              ideal: videoWidthDefault
+            },
+            height: {
+              ideal: videoHeightDefault
+            }
           };
-        } else if (config.preview.camera_mode) {
-          videoConstraints.facingMode = config.preview.camera_mode;
-        }
-        return getMedia.call(navigator.mediaDevices, {
-          audio: false,
-          video: videoConstraints
-        });
-      };
-      var tryLevel2 = function tryLevel2() {
-        // 自适应任何原生分辨率，强制锁定指定 targetDeviceId
-        var videoConstraints = targetDeviceId ? {
-          deviceId: {
-            exact: targetDeviceId
+          if (targetDeviceId) {
+            videoConstraints.deviceId = {
+              exact: targetDeviceId
+            };
+          } else if (config.preview.camera_mode) {
+            videoConstraints.facingMode = config.preview.camera_mode;
           }
-        } : true;
-        return getMedia.call(navigator.mediaDevices, {
-          audio: false,
-          video: videoConstraints
-        });
-      };
-      var tryLevel3 = function tryLevel3() {
-        if (targetDeviceId) {
           return getMedia.call(navigator.mediaDevices, {
             audio: false,
-            video: {
-              deviceId: {
-                ideal: targetDeviceId
-              }
-            }
+            video: videoConstraints
           });
-        }
-        return getMedia.call(navigator.mediaDevices, {
-          audio: false,
-          video: true
-        });
-      };
-      tryLevel1().then(attachStream)['catch'](function (err1) {
-        photoboothTools.console.log('Preview: Level 1 exact constraint failed, trying Level 2: ', err1);
-        return tryLevel2().then(attachStream)['catch'](function (err2) {
-          photoboothTools.console.log('Preview: Level 2 constraint failed, trying fallback: ', err2);
-          return tryLevel3().then(attachStream)['catch'](function (err3) {
-            photoboothTools.console.log('ERROR: Preview: All getUserMedia attempts failed: ', err3);
-            if (retry < retryGetMedia) {
-              retry += 1;
-              setTimeout(function () {
-                api.initializeMedia(cb, retry, targetDeviceId);
-              }, 800);
-            } else {
-              cb(false);
+        };
+        var tryLevel2 = function tryLevel2() {
+          var videoConstraints = targetDeviceId ? {
+            deviceId: {
+              exact: targetDeviceId
             }
+          } : true;
+          return getMedia.call(navigator.mediaDevices, {
+            audio: false,
+            video: videoConstraints
+          });
+        };
+        var tryLevel3 = function tryLevel3() {
+          if (targetDeviceId) {
+            return getMedia.call(navigator.mediaDevices, {
+              audio: false,
+              video: {
+                deviceId: {
+                  ideal: targetDeviceId
+                }
+              }
+            });
+          }
+          return getMedia.call(navigator.mediaDevices, {
+            audio: false,
+            video: true
+          });
+        };
+        return tryLevel1().then(attachStream)['catch'](function (err1) {
+          if (reqSeq !== mediaRequestSeq) return false;
+          photoboothTools.console.log('Preview: Level 1 exact constraint failed, trying Level 2: ', err1);
+          return tryLevel2().then(attachStream)['catch'](function (err2) {
+            if (reqSeq !== mediaRequestSeq) return false;
+            photoboothTools.console.log('Preview: Level 2 constraint failed, trying fallback: ', err2);
+            return tryLevel3().then(attachStream)['catch'](function (err3) {
+              if (reqSeq !== mediaRequestSeq) return false;
+              photoboothTools.console.log('ERROR: Preview: All getUserMedia attempts failed: ', err3);
+              var maxRetries = Math.max(4, retryGetMedia);
+              if (attemptRetry < maxRetries) {
+                return new Promise(function (resolve) {
+                  setTimeout(function () {
+                    resolve(_runAttempt(attemptRetry + 1));
+                  }, 600);
+                });
+              }
+              return flushCallbacks(false);
+            });
           });
         });
       });
-    });
+    };
+    mediaInitPromise = _runAttempt(retry);
+    return mediaInitPromise;
   };
   api.getAndDisplayMedia = function (mode) {
     var pref = api.getPreferredCamera();
     var isCurrentStreamMatching = false;
-    if (api.stream && api.stream.active) {
-      if (!pref.id) {
+    if (isStreamLive(api.stream)) {
+      if (mode === CameraDisplayMode.COUNTDOWN || !pref.id) {
         isCurrentStreamMatching = true;
       } else {
         try {
           var curTrack = api.stream.getVideoTracks()[0];
-          var curSettings = curTrack.getSettings ? curTrack.getSettings() : {};
-          if (curSettings.deviceId === pref.id || pref.label && curTrack.label && curTrack.label.indexOf(pref.label) !== -1) {
+          var curSettings = curTrack && curTrack.getSettings ? curTrack.getSettings() : {};
+          if (curSettings.deviceId === pref.id || pref.label && curTrack && curTrack.label && curTrack.label.indexOf(pref.label) !== -1) {
             isCurrentStreamMatching = true;
           }
         } catch (e) {}
@@ -274,13 +470,18 @@ var photoboothPreview = function () {
       if (api.stream) {
         try {
           api.stream.getTracks().forEach(function (t) {
-            t.stop();
+            try {
+              t.stop();
+            } catch (e) {}
           });
         } catch (e) {}
         api.stream = null;
+        lastStopTime = Date.now();
       }
-      api.initializeMedia(function () {
-        api.changeVideoMode(mode);
+      api.initializeMedia(function (ok) {
+        if (ok !== false) {
+          api.changeVideoMode(mode);
+        }
       });
     }
   };
@@ -308,8 +509,8 @@ var photoboothPreview = function () {
   };
   api.startVideo = function (mode) {
     var retry = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : 0;
-    var maxGetMediaRetry = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : 3;
-    retryGetMedia = maxGetMediaRetry;
+    var maxGetMediaRetry = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : 4;
+    retryGetMedia = Math.max(4, maxGetMediaRetry || 4);
     photoboothTools.console.log('Preview: startVideo mode: ' + mode);
     if (config.preview.mode !== PreviewMode.URL.valueOf()) {
       if (!navigator.mediaDevices || config.preview.mode === PreviewMode.NONE.valueOf()) {
@@ -374,13 +575,25 @@ var photoboothPreview = function () {
     }
   };
   api.stopVideo = function () {
+    mediaRequestSeq += 1;
+    mediaInitPromise = null;
+    mediaInitCallbacks = [];
+    mediaInitTargetKey = '';
     loader.css('--stage-background', 'var(--background-countdown-color)');
     if (api.stream) {
       var tracks = api.stream.getTracks();
       tracks.forEach(function (track) {
-        return track.stop();
+        try {
+          track.stop();
+        } catch (e) {}
       });
       api.stream = null;
+      lastStopTime = Date.now();
+    }
+    if (video && video.length) {
+      try {
+        video.get(0).srcObject = null;
+      } catch (e) {}
     }
     url.removeClass('streaming');
     url.hide();
@@ -409,33 +622,36 @@ var photoboothPreview = function () {
         return videoDevices;
       });
     };
-    if (api.stream && api.stream.active) {
-      return doEnumerate();
-    }
-    return navigator.mediaDevices.enumerateDevices().then(function (devices) {
-      var hasLabels = devices.some(function (d) {
-        return d.kind === 'videoinput' && d.label;
-      });
-      if (hasLabels) {
+    var waitForPendingInit = mediaInitPromise ? mediaInitPromise['catch'](function () {}) : Promise.resolve();
+    return waitForPendingInit.then(function () {
+      if (isStreamLive(api.stream)) {
         return doEnumerate();
       }
-      var targetId = api.getPreferredCamera().id;
-      var probeConstraint = targetId ? {
-        deviceId: {
-          ideal: targetId
+      return navigator.mediaDevices.enumerateDevices().then(function (devices) {
+        var hasLabels = devices.some(function (d) {
+          return d.kind === 'videoinput' && d.label;
+        });
+        if (hasLabels) {
+          return doEnumerate();
         }
-      } : true;
-      return navigator.mediaDevices.getUserMedia({
-        video: probeConstraint,
-        audio: false
-      }).then(function (probeStream) {
-        probeStream.getTracks().forEach(function (t) {
-          t.stop();
-        });
-        return new Promise(function (resolve) {
-          setTimeout(resolve, 200);
-        });
-      })['catch'](function () {}).then(doEnumerate);
+        var targetId = api.getPreferredCamera().id;
+        var probeConstraint = targetId ? {
+          deviceId: {
+            ideal: targetId
+          }
+        } : true;
+        return navigator.mediaDevices.getUserMedia({
+          video: probeConstraint,
+          audio: false
+        }).then(function (probeStream) {
+          probeStream.getTracks().forEach(function (t) {
+            t.stop();
+          });
+          return new Promise(function (resolve) {
+            setTimeout(resolve, 250);
+          });
+        })['catch'](function () {}).then(doEnumerate);
+      });
     })['catch'](function (err) {
       photoboothTools.console.log('Error enumerating cameras: ', err);
       if (cb) cb([]);
@@ -449,6 +665,10 @@ var photoboothPreview = function () {
     }
     photoboothTools.console.log('Preview: Switching camera to: ' + deviceId + ' (' + label + ')');
     api.setPreferredCamera(deviceId, label);
+    mediaRequestSeq += 1;
+    mediaInitPromise = null;
+    mediaInitCallbacks = [];
+    mediaInitTargetKey = '';
     if (api.stream) {
       var tracks = api.stream.getTracks();
       tracks.forEach(function (track) {
@@ -457,9 +677,15 @@ var photoboothPreview = function () {
         } catch (e) {}
       });
       api.stream = null;
+      lastStopTime = Date.now();
+    }
+    if (video && video.length) {
+      try {
+        video.get(0).srcObject = null;
+      } catch (e) {}
     }
 
-    // Cooldown 200ms for Windows DirectShow/MF driver handle release
+    // Cooldown 250ms for Windows DirectShow/MF driver handle release
     setTimeout(function () {
       api.initializeMedia(function (success) {
         if (success !== false) {
@@ -467,7 +693,7 @@ var photoboothPreview = function () {
         }
         if (cb) cb(success !== false);
       }, 0, deviceId);
-    }, 200);
+    }, 250);
   };
   api.setFlip = function (isFlipped) {
     var videoEl = $('#preview--video, #preview--beauty-canvas, #previewframe--picture, #settingCameraMiniVideo');

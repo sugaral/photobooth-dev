@@ -219,7 +219,7 @@
         if (previewContainer && previewOriginalParent) {
             if (previewOriginalNextSibling && previewOriginalNextSibling.parentNode === previewOriginalParent) previewOriginalParent.insertBefore(previewContainer, previewOriginalNextSibling);
             else previewOriginalParent.appendChild(previewContainer);
-            $(previewContainer).hide();
+            previewContainer.style.display = '';
         }
         if (ownsCamera && cameraStream) {
             cameraStream.getTracks().forEach(track => track.stop());
@@ -285,28 +285,53 @@
         // Reuse the project's existing preview node and beauty pipeline so camera choice,
         // framing, mirror direction and WebGL retouching stay identical to normal capture.
         if (previewContainer && previewSlot) previewSlot.appendChild(previewContainer);
+        previewContainer.style.display = '';
         $(previewContainer).show();
         const preferred = await photoboothPreview.resolveTargetDeviceId();
         check(id);
-        let incoming;
-        const primaryConstraints = preferred ? { deviceId: { exact: preferred } } : { facingMode: config.preview.camera_mode || 'user' };
-        try {
-            incoming = await navigator.mediaDevices.getUserMedia({ audio: false, video: primaryConstraints });
-        } catch (err) {
-            if (preferred && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
-                incoming = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: config.preview.camera_mode || 'user' } })
-                    .catch(() => navigator.mediaDevices.getUserMedia({ audio: false, video: true }));
-            } else {
-                throw err;
+        let incoming = null;
+        const existingStream = window.photoboothPreview && window.photoboothPreview.stream;
+        if (existingStream && existingStream.active) {
+            const tracks = existingStream.getVideoTracks ? existingStream.getVideoTracks() : [];
+            const liveTrack = tracks.find(t => t && t.readyState === 'live');
+            const curId = liveTrack && liveTrack.getSettings ? (liveTrack.getSettings().deviceId || '') : '';
+            if (liveTrack && (!preferred || curId === preferred)) {
+                incoming = existingStream;
+                ownsCamera = false;
             }
         }
-        if (!active || id !== generation) {
-            incoming.getTracks().forEach(track => track.stop());
-            return;
+        if (!incoming) {
+            if (existingStream && window.photoboothPreview && typeof window.photoboothPreview.stopVideo === 'function') {
+                window.photoboothPreview.stopVideo();
+                await wait(250);
+                check(id);
+            }
+            const primaryConstraints = preferred ? { deviceId: { exact: preferred } } : { facingMode: config.preview.camera_mode || 'user' };
+            try {
+                incoming = await navigator.mediaDevices.getUserMedia({ audio: false, video: primaryConstraints });
+            } catch (err) {
+                if (preferred && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
+                    incoming = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: config.preview.camera_mode || 'user' } })
+                        .catch(() => navigator.mediaDevices.getUserMedia({ audio: false, video: true }));
+                } else {
+                    throw err;
+                }
+            }
+            if (!active || id !== generation) {
+                incoming.getTracks().forEach(track => track.stop());
+                return;
+            }
+            ownsCamera = true;
+            if (window.photoboothPreview) {
+                window.photoboothPreview.stream = incoming;
+            }
         }
         cameraStream = incoming;
-        ownsCamera = true;
-        previewVideo.srcObject = cameraStream;
+        previewVideo.muted = true;
+        if (previewVideo.srcObject !== cameraStream) {
+            previewVideo.srcObject = cameraStream;
+        }
+        $(previewVideo).show();
         await previewVideo.play();
         if (typeof photoBooth.startFacePoseAlignmentLoop === 'function') photoBooth.startFacePoseAlignmentLoop();
         for (let attempt = 0; (!cameraStream?.active || !previewVideo.videoWidth || previewVideo.readyState < 2) && attempt < 100; attempt++) {
@@ -504,14 +529,10 @@
                 status(`正在保存第 ${number} 张，请稍候…`);
                 const captured = await shoot(id);
                 photos.push(captured);
-                el('workshopFlash').hidden = false;
                 paper(el('workshopProgressPaper'), layout, photos);
                 el('workshopCounter').textContent = `${photos.length} / ${layout.cells.length}`;
                 el('workshopProgressText').textContent = `已完成 ${photos.length} 张，还剩 ${layout.cells.length - photos.length} 张`;
                 status(photos.length < layout.cells.length ? `第 ${number} 张拍好了！换个姿势，下一张即将开始。` : '全部拍好了！');
-                await wait(160);
-                check(id);
-                el('workshopFlash').hidden = true;
                 if (photos.length < layout.cells.length) await wait(700);
             }
             check(id);

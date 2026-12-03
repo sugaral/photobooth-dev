@@ -313,7 +313,7 @@ $classicTemplates = [
                             <i class="fa fa-camera-rotate"></i>
                             <span>精选色调滤镜 (点击即时生效)</span>
                         </div>
-                        <span class="wb-section-hint">上方镜头实时所见即所得</span>
+                        <span class="wb-section-hint">左侧镜头实时所见即所得</span>
                     </div>
 
                     <div class="wb-filters-gallery" id="studioFiltersGallery">

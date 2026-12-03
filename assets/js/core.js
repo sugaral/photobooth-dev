@@ -382,7 +382,9 @@ var photoBooth = function () {
       }, timeToLive);
     }
   };
-  api.reset = function () {
+  api.reset = function (options) {
+    var opts = options || {};
+    var preservePreview = Boolean(opts.preservePreview);
     if (window.creativeWorkshop) window.creativeWorkshop.reset();
     window.photoEditState.revision += 1;
     window.photoEditState.rawFile = '';
@@ -398,14 +400,20 @@ var photoBooth = function () {
     resultPage.removeAttr('style data-img');
     resultPage.removeClass('stage--active');
     studioPage.removeClass('stage--active');
-    $('body').removeClass('mode--studio mode--result is-capturing');
+    if (preservePreview) {
+      $('body').removeClass('mode--studio mode--result');
+    } else {
+      $('body').removeClass('mode--studio mode--result is-capturing');
+    }
     gallery.removeClass('gallery--open');
     gallery.find('.gallery__inner').hide();
-    previewVideo.hide();
+    if (!preservePreview) {
+      previewVideo.hide();
+    }
     previewFramePicture.hide();
     previewVideo.css('z-index', '');
     var beautyCanvasReset = document.getElementById('preview--beauty-canvas');
-    if (beautyCanvasReset) {
+    if (beautyCanvasReset && !preservePreview) {
       beautyCanvasReset.style.opacity = '0';
       beautyCanvasReset.style.display = 'none';
       _lastBeautyCanvasOpacity = '0';
@@ -1051,9 +1059,11 @@ var photoBooth = function () {
         fallbackCtx.fillRect(0, 0, defW, defH);
       }
     }
-    if (!config.commands.preview_kill || config.preview.camTakesPic) {
+    if (config.commands.preview_kill || !(config.preview.mode === 'device_cam' && config.preview.camTakesPic)) {
       photoboothTools.console.logDev('Preview: core: stopping preview from stopPreviewAndCaptureFromVideo.');
       photoboothPreview.stopPreview();
+    } else {
+      previewVideo.hide();
     }
   };
   api.countdown = {
@@ -1188,10 +1198,15 @@ var photoBooth = function () {
       }
     },
     start: function start() {
+      var hasCheeseAudio = Boolean(config.sound && config.sound.enabled && config.sound.cheese_enabled);
+      var hasCheeseImg = Boolean(config.ui && config.ui.shutter_cheese_img);
+      if (!hasCheeseAudio && !hasCheeseImg) {
+        return Promise.resolve();
+      }
       photoboothTools.console.log('Cheese: Start');
       api.cheese.create();
       return new Promise(function (resolve) {
-        if (config.sound.enabled && config.sound.cheese_enabled) {
+        if (hasCheeseAudio) {
           var soundfile = photoboothTools.getSound('cheese');
           if (soundfile !== null) {
             api.cheese.audioElement.src = soundfile;
@@ -1356,7 +1371,9 @@ var photoBooth = function () {
             window.sessionPhotoboothMode = savedMode;
             _context.p = 3;
             api.navbar.close();
-            api.reset();
+            api.reset({
+              preservePreview: Boolean(typeof photoboothPreview !== 'undefined' && photoboothPreview && photoboothPreview.stream && photoboothPreview.stream.active)
+            });
             window.photoboothMode = savedMode;
             api.captureRecipe = captureRecipe;
             setFiltersEnabled(false);
@@ -1588,15 +1605,8 @@ var photoBooth = function () {
                     case 1:
                       _context2.p = 1;
                       api.cheese.destroy();
-                      if (!config.ui.shutter_animation) {
-                        _context2.n = 3;
-                        break;
-                      }
-                      _context2.n = 2;
-                      return api.shutter.start();
-                    case 2:
                       _context2.n = 3;
-                      return api.shutter.stop();
+                      break;
                     case 3:
                       endTime = new Date().getTime();
                       totalTime = endTime - startTime;
@@ -3511,7 +3521,16 @@ var photoBooth = function () {
     $('body').addClass('mode--studio');
 
     // Start live camera in left viewport
-    if (!options.workshop) photoboothPreview.startVideo(CameraDisplayMode.BACKGROUND);
+    $('#preview-container, #preview--video-container').show();
+    if (!options.workshop) {
+      if (typeof photoboothPreview.resetRecoveryCounter === 'function') {
+        photoboothPreview.resetRecoveryCounter();
+      }
+      photoboothPreview.startVideo(CameraDisplayMode.BACKGROUND);
+      if (typeof photoboothPreview.startHealthWatchdog === 'function') {
+        photoboothPreview.startHealthWatchdog();
+      }
+    }
     $('#studioStage, #stageStudio').removeClass('is-mode-classic is-mode-ai is-mode-shoot');
     $('body').removeClass('mode--shoot');
     if (mode === 'shoot') {
@@ -4604,6 +4623,7 @@ var photoBooth = function () {
     }
     api.stopStudioPoseCarousel();
     if (window.photoboothMode === 'classic' && (window.studioClassicLayout === 'burst' || window.studioClassicLayout === 'life4cuts')) {
+      $('body').addClass('is-capturing');
       studioPage.removeClass('stage--active');
       $('body').removeClass('mode--studio');
       if (window.studioClassicLayout === 'life4cuts') {
@@ -4618,6 +4638,7 @@ var photoBooth = function () {
     }
 
     // Trigger capture for Single Photo (Classic or AI Swap)
+    $('body').addClass('is-capturing');
     studioPage.removeClass('stage--active');
     $('body').removeClass('mode--studio');
     if (typeof window.rembgReset === 'function') {
