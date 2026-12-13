@@ -7,9 +7,9 @@ use Photobooth\Utility\PathUtility;
 
 $configsetup = require PathUtility::getAbsolutePath('lib/configsetup.inc.php');
 
-$appName = ApplicationService::getInstance()->getTitle();
+$appName = '智能照相亭';
 $appVersion = ApplicationService::getInstance()->getVersion();
-$page = 'Adminpanel';
+$page = '管理后台';
 
 $pageTitle = $page . ' - ' . $appName . ' (' . $appVersion . ')';
 include PathUtility::getAbsolutePath('admin/components/head.admin.php');

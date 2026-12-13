@@ -69,8 +69,6 @@ def download_file(filename, expected_size, desc, max_retries=30):
     print(f"[功能说明] {desc}", flush=True)
 
     ssl_context = ssl.create_default_context()
-    ssl_context.check_hostname = False
-    ssl_context.verify_mode = ssl.CERT_NONE
 
     for attempt in range(1, max_retries + 1):
         start_byte = os.path.getsize(part_path) if os.path.exists(part_path) else 0

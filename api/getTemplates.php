@@ -14,6 +14,13 @@ $templates[] = [
     'path' => 'transparent',
     'type' => 'builtin'
 ];
+$templates[] = [
+    'id' => 'white',
+    'name' => '纯白背景 (推荐)',
+    'thumbnail' => 'resources/img/templates/white.jpg',
+    'path' => 'resources/img/templates/white.jpg',
+    'type' => 'builtin'
+];
 
 $builtinDir = realpath(__DIR__ . '/../resources/img/templates');
 if ($builtinDir && is_dir($builtinDir)) {

@@ -16,6 +16,8 @@ final class MailConfiguration
                 ->booleanNode('enabled')->defaultValue(false)->end()
                 ->booleanNode('send_all_later')->defaultValue(false)->end()
                 ->booleanNode('virtualKeyboard')->defaultValue(false)->end()
+                ->booleanNode('remember_credentials')->defaultValue(true)->end()
+                ->scalarNode('test_recipient')->defaultValue('')->end()
                 ->enumNode('keyboardLayout')
                     ->values(['azerty', 'qwerty', 'qwertz'])
                     ->defaultValue('qwerty')

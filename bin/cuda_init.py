@@ -46,7 +46,11 @@ def setup_cuda_dll_paths(verbose=False):
     # Include sys.prefix Lib/site-packages
     site_packages_list.append(str(Path(sys.prefix) / "Lib" / "site-packages"))
     site_packages_list.append(str(root_dir / ".venv-ai" / "Lib" / "site-packages"))
-    site_packages_list.append(r"C:\Users\WS\AppData\Local\hermes\hermes-agent\venv\Lib\site-packages")
+    # Third-party site-packages are only used when explicitly supplied through
+    # the environment; never reference a developer's home directory in shipped code.
+    _extra_site = os.environ.get("PHOTOBOOTH_EXTRA_SITE_PACKAGES", "")
+    if _extra_site:
+        site_packages_list.append(_extra_site)
 
     # Deduplicate while preserving order
     seen_sp = set()

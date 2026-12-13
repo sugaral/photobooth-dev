@@ -210,7 +210,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var directShoot = el('workshopDirectShoot');
     if (directShoot) {
       directShoot.disabled = running || !cameraReady;
-      directShoot.innerHTML = running ? '<i class="fa fa-spinner fa-spin"></i> 正在拍摄…' : cameraReady ? '<i class="fa fa-camera"></i> 开始拍摄' : '<i class="fa fa-spinner fa-spin"></i> 正在准备摄像头…';
+      directShoot.innerHTML = running ? '<i class="fa fa-spinner fa-spin"></i> 正在拍摄…' : cameraReady ? '<i class="fa fa-sliders"></i> 进入拍摄界面' : '<i class="fa fa-spinner fa-spin"></i> 正在准备摄像头…';
     }
     // Freeze settings throughout a series; retry retains the selected look.
     var hasStarted = running || photos.length > 0;
@@ -736,7 +736,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 11:
             return _context6.a(2, {
               token: response.capture_token,
-              url: "".concat(environment.publicFolders.tmp, "/").concat(encodeURIComponent(response.file))
+              url: canvasImg
             });
         }
       }, _callee6, null, [[7,, 9, 10], [1,, 4, 5]]);
@@ -987,7 +987,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   if (directShoot) directShoot.addEventListener('click', function () {
     if (!cameraReady || running) return;
     notice.close();
-    run();
+    el('studioSmoothSlider').focus();
   });
   el('workshopStart').addEventListener('click', function () {
     notice.close();

@@ -18,10 +18,10 @@ if (isset($_GET['dir']) && !empty($_GET['dir'])) {
     $candidate = str_replace(['..', '\\'], '', $candidate);
     $candidate = ltrim($candidate, '/');
 
-    // Allow only paths under private/, resources/, or data/
+    // Allow only paths under private/ or resources/. data/ contains customer
+    // photos and must never be addressable through a random-image helper.
     if (str_starts_with($candidate, 'private/')
         || str_starts_with($candidate, 'resources/')
-        || str_starts_with($candidate, 'data/')
         || $candidate === 'demoframes'
     ) {
         $directory = $candidate;

@@ -1,7 +1,9 @@
 <?php
+use Photobooth\Service\AssetService;
 use Photobooth\Utility\PathUtility;
 use Photobooth\Utility\StartpageTextPosition;
 
+$assetService = AssetService::getInstance();
 $availableAiTemplates = (new \Photobooth\Service\AiTemplateCatalogService())->all();
 
 $startpageTextPosition = StartpageTextPosition::resolve(
@@ -18,18 +20,71 @@ $startpageTextPosition = StartpageTextPosition::resolve(
         <div class="flat-shape flat-shape--square-1"></div>
         <div class="flat-shape flat-shape--circle-2"></div>
     </div>
+    <div class="start-tech-grid" aria-hidden="true"></div>
+    <div class="start-tech-layer" aria-hidden="true">
+        <span class="tech-orb tech-orb--one"></span>
+        <span class="tech-orb tech-orb--two"></span>
+        <span class="tech-orbit tech-orbit--one"></span>
+        <span class="tech-orbit tech-orbit--two"></span>
+        <span class="tech-scanline"></span>
+        <svg class="tech-network tech-network--left" viewBox="0 0 220 520" fill="none">
+            <path d="M12 92L58 92L92 126L92 210L140 258L140 320L196 372" stroke="currentColor" stroke-width="1"/>
+            <path d="M12 300L54 300L84 270L84 190L128 146L128 76L188 22" stroke="currentColor" stroke-width="1"/>
+            <path d="M32 438L80 438L112 406L112 344L164 292L164 230L206 188" stroke="currentColor" stroke-width="1"/>
+            <circle cx="58" cy="92" r="3"/><circle cx="92" cy="210" r="3"/><circle cx="140" cy="258" r="3"/><circle cx="128" cy="146" r="3"/><circle cx="84" cy="270" r="3"/><circle cx="112" cy="344" r="3"/><circle cx="164" cy="292" r="3"/>
+        </svg>
+        <svg class="tech-network tech-network--right" viewBox="0 0 220 520" fill="none">
+            <path d="M208 82L164 82L128 118L128 198L82 244L82 318L28 368" stroke="currentColor" stroke-width="1"/>
+            <path d="M208 302L166 302L136 272L136 188L92 144L92 72L28 18" stroke="currentColor" stroke-width="1"/>
+            <path d="M188 440L140 440L108 408L108 346L56 294L56 232L14 190" stroke="currentColor" stroke-width="1"/>
+            <circle cx="164" cy="82" r="3"/><circle cx="128" cy="198" r="3"/><circle cx="82" cy="244" r="3"/><circle cx="136" cy="272" r="3"/><circle cx="92" cy="144" r="3"/><circle cx="108" cy="346" r="3"/><circle cx="56" cy="294" r="3"/>
+        </svg>
+
+        <!-- Rich holographic HUD layer -->
+
+        <div class="tech-radar tech-radar--left">
+            <span class="tech-radar__ring tech-radar__ring--outer"></span>
+            <span class="tech-radar__ring tech-radar__ring--inner"></span>
+            <span class="tech-radar__cross tech-radar__cross--h"></span>
+            <span class="tech-radar__cross tech-radar__cross--v"></span>
+            <span class="tech-radar__sweep"></span>
+            <span class="tech-radar__core"></span>
+        </div>
+        <div class="tech-radar tech-radar--right">
+            <span class="tech-radar__ring tech-radar__ring--outer"></span>
+            <span class="tech-radar__ring tech-radar__ring--inner"></span>
+            <span class="tech-radar__cross tech-radar__cross--h"></span>
+            <span class="tech-radar__cross tech-radar__cross--v"></span>
+            <span class="tech-radar__sweep"></span>
+            <span class="tech-radar__core"></span>
+        </div>
+
+        <div class="tech-particles">
+            <?php for ($i = 0; $i < 18; $i++): ?>
+                <i style="--px:<?= (($i * 37 + 11) % 96) ?>%;--py:<?= (($i * 53 + 7) % 88) ?>%;--delay:-<?= ($i % 9) ?>.<?= $i % 10 ?>s;--size:<?= 2 + ($i % 3) ?>px;--dur:<?= 8 + ($i % 7) ?>s"></i>
+            <?php endfor; ?>
+        </div>
+
+        <svg class="tech-waveform" viewBox="0 0 800 80" fill="none" preserveAspectRatio="none">
+            <path d="M0 40H70L92 18L114 62L136 30L158 50L180 40H300L322 24L344 58L366 34L388 48L410 40H540L562 14L584 66L606 28L628 52L650 40H800" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M0 56H120L142 46L164 66L186 52H360L382 44L404 62L426 50H620L642 40L664 64L686 48H800" stroke="currentColor" stroke-width="1" opacity=".45"/>
+        </svg>
+    </div>
 
     <!-- Flat Top Bar -->
     <header class="flat-header">
         <div class="flat-brand">
-            <div class="flat-logo-box">
-                <i class="fa fa-camera"></i>
+            <div class="flat-logo-box flat-logo-box--image">
+                <img src="<?= $assetService->getUrl('resources/img/hainnu-ai-emblem.svg') ?>" alt="海南师范大学校徽">
             </div>
             <div class="flat-brand-text">
                 <span class="flat-title"><?= htmlspecialchars(!empty($config['start_screen']['title']) ? $config['start_screen']['title'] : 'PHOTOBOOTH') ?></span>
-                <span class="flat-status is-online" id="networkStatusBadge" title="正在检测网络...">
-                    <span class="flat-status-dot is-online" id="networkStatusDot"></span>
-                    <span id="networkStatusText">在线</span>
+                <span class="flat-meta">
+                    <span class="flat-school">海南师范大学</span>
+                    <span class="flat-status is-online" id="networkStatusBadge" title="本机拍照服务正常">
+                        <span class="flat-status-dot is-online" id="networkStatusDot"></span>
+                        <span id="networkStatusText">就绪</span>
+                    </span>
                 </span>
             </div>
         </div>
@@ -37,10 +92,6 @@ $startpageTextPosition = StartpageTextPosition::resolve(
             <button type="button" id="btnEnterStandby" class="flat-settings-btn rotaryfocus" title="立即进入待机屏保">
                 <i class="fa fa-moon" aria-hidden="true"></i>
                 <span>进入待机</span>
-            </button>
-            <button type="button" id="btnQuickSettings" class="flat-settings-btn" title="快捷设置">
-                <i class="fa fa-gear"></i>
-                <span class="settings-btn-text">设置</span>
             </button>
             <div class="flat-clock" id="modernAppClock">
                 <i class="fa fa-clock"></i>
@@ -158,7 +209,7 @@ if ($screensaverMode === 'image' && $screensaverImageSource) {
         <video id="screensaver-video" loop muted playsinline></video>
         <div class="screensaver-overlay__bar" aria-hidden="true">
             <div class="screensaver-overlay__brand">
-                <div class="screensaver-overlay__logo"><i class="fa fa-camera"></i></div>
+                <div class="screensaver-overlay__logo screensaver-overlay__logo--image"><img src="<?= $assetService->getUrl('resources/img/hainnu-ai-emblem.svg') ?>" alt=""></div>
                 <div class="screensaver-overlay__brand-text">
                     <span class="screensaver-overlay__title"><?= htmlspecialchars(!empty($config['start_screen']['title']) ? $config['start_screen']['title'] : 'PHOTOBOOTH') ?></span>
                     <span class="screensaver-overlay__status"><span class="screensaver-overlay__status-dot"></span>待机展示中 · 精彩瞬间轮播</span>
@@ -172,267 +223,7 @@ if ($screensaverMode === 'image' && $screensaverImageSource) {
         <div class="screensaver-overlay__dots" aria-hidden="true"></div>
     </div>
 
-    <!-- Quick Settings Modal (多摄像头选择与偏好设置) -->
-    <div id="quickSettingsModal" class="quick-settings-modal" style="display: none;" aria-hidden="true">
-        <div class="quick-settings-backdrop" id="quickSettingsBackdrop"></div>
-        <div class="quick-settings-dialog">
-            <div class="quick-settings-header">
-                <div class="quick-settings-title">
-                    <div class="settings-title-icon"><i class="fa fa-sliders"></i></div>
-                    <div>
-                        <div class="settings-title-text">照相亭快捷设置</div>
-                        <div class="settings-subtitle-text">设备切换与取景偏好调整</div>
-                    </div>
-                </div>
-                <button type="button" id="btnQuickSettingsClose" class="settings-close-btn" title="关闭设置">
-                    <i class="fa fa-xmark"></i>
-                </button>
-            </div>
-
-            <div class="quick-settings-body">
-                <!-- 1. 摄像头选择 -->
-                <div class="settings-card">
-                    <div class="settings-card-header">
-                        <div class="settings-card-icon"><i class="fa fa-video"></i></div>
-                        <div class="settings-card-info">
-                            <span class="settings-card-label">摄像头设备 (Camera)</span>
-                            <span class="settings-card-desc">选择当前用于实时预览和拍照的视频输入设备</span>
-                        </div>
-                        <button type="button" id="btnRefreshCameras" class="settings-icon-btn" title="刷新摄像头列表">
-                            <i class="fa fa-arrows-rotate"></i>
-                        </button>
-                    </div>
-                    <div class="settings-card-content">
-                        <div class="settings-select-wrapper">
-                            <select id="settingCameraSelect" class="settings-select">
-                                <option value="">正在检测可用摄像头...</option>
-                            </select>
-                            <i class="fa fa-chevron-down select-chevron"></i>
-                        </div>
-                        <div class="settings-camera-hint" id="settingCameraHint">
-                            <i class="fa fa-circle-info"></i> 切换摄像头后实时取景画面将即时更新
-                        </div>
-                        <div class="settings-camera-preview-box">
-                            <video id="settingCameraMiniVideo" autoplay playsinline muted style="display: none;"></video>
-                            <div class="settings-camera-preview-placeholder">
-                                <i class="fa fa-video"></i>
-                                <span>实时画面取景预览</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-
-                <!-- 3. AI 抠图计算设备 (GPU / CPU) 设置 -->
-                <?php
-                $gpuMode = $config['rembg']['gpu_mode'] ?? 'auto';
-                $isGpu = in_array($gpuMode, ['cuda', 'directml'], true);
-                $cpuThreads = (int)($config['rembg']['cpu_threads'] ?? 8);
-                $detectedMaxThreads = 8;
-                $envProcs = getenv('NUMBER_OF_PROCESSORS') ?: ($_SERVER['NUMBER_OF_PROCESSORS'] ?? null);
-                if ($envProcs !== null && is_numeric($envProcs) && (int)$envProcs > 0) {
-                    $detectedMaxThreads = max(1, min(256, (int)$envProcs));
-                } elseif (is_readable('/proc/cpuinfo')) {
-                    $cpuinfo = @file_get_contents('/proc/cpuinfo');
-                    if ($cpuinfo !== false) {
-                        $cnt = substr_count($cpuinfo, 'processor');
-                        if ($cnt > 0) {
-                            $detectedMaxThreads = max(1, min(256, $cnt));
-                        }
-                    }
-                }
-                $snapTier = function ($val): int {
-                    $v = is_numeric($val) ? (float)$val : 80.0;
-                    if ($v <= 30.0) return 20;
-                    if ($v <= 50.0) return 40;
-                    if ($v <= 70.0) return 60;
-                    if ($v <= 90.0) return 80;
-                    return 100;
-                };
-                $calcThreads = function (int $pct, int $maxT): int {
-                    if ($pct >= 100) return $maxT;
-                    return max(1, min($maxT, (int)floor(($maxT * $pct + 50) / 100)));
-                };
-                $rawCfgPct = (int)($config['rembg']['cpu_usage_percent'] ?? 0);
-                $cpuUsagePercent = $rawCfgPct > 0
-                    ? $snapTier($rawCfgPct)
-                    : $snapTier(($cpuThreads / max(1, $detectedMaxThreads)) * 100.0);
-                $allocatedThreads = $calcThreads($cpuUsagePercent, $detectedMaxThreads);
-                $cpuTierDescs = [
-                    20 => '节能静音',
-                    40 => '轻度并发',
-                    60 => '均衡负载',
-                    80 => '推荐极速',
-                    100 => '全核满载',
-                ];
-                ?>
-                <div class="settings-card settings-card--device">
-                    <div class="settings-card-header">
-                        <div class="settings-card-icon" style="background: linear-gradient(135deg, #3b82f6, #10b981); color: #fff;">
-                            <i class="fa fa-microchip"></i>
-                        </div>
-                        <div class="settings-card-info">
-                            <span class="settings-card-label">AI 抠图计算设备 (Inference Device)</span>
-                            <span class="settings-card-desc">选择人像发丝抠图的硬件加速引擎（即时生效）</span>
-                        </div>
-                    </div>
-                    <div class="settings-card-content">
-                        <div class="settings-select-wrapper settings-device-select-wrapper">
-                            <select id="settingInferenceDevice" class="settings-select" aria-label="AI 推理设备">
-                                <option value="auto" <?= $gpuMode === 'auto' ? 'selected' : '' ?>>自动选择（允许回退）</option>
-                                <option value="cpu" <?= $gpuMode === 'cpu' ? 'selected' : '' ?>>CPU</option>
-                                <option value="cuda" <?= $gpuMode === 'cuda' ? 'selected' : '' ?>>CUDA</option>
-                                <option value="directml" <?= $gpuMode === 'directml' ? 'selected' : '' ?>>DirectML</option>
-                            </select>
-                            <i class="fa fa-chevron-down select-chevron"></i>
-                        </div>
-                        <div class="settings-select-wrapper settings-device-select-wrapper">
-                            <span class="settings-device-select-label">抠图模型</span>
-                            <select id="settingMattingEngine" class="settings-select" aria-label="AI 抠图模型">
-                                <option value="birefnet" <?= ($config['rembg']['engine'] ?? 'birefnet') === 'birefnet' ? 'selected' : '' ?>>BiRefNet 人像发丝</option>
-                                <option value="rmbg2" <?= ($config['rembg']['engine'] ?? '') === 'rmbg2' ? 'selected' : '' ?>>RMBG-2.0 通用主体</option>
-                            </select>
-                            <i class="fa fa-chevron-down select-chevron"></i>
-                        </div>
-                        <?php $relightModel = (string)($config['rembg']['relight_model'] ?? 'dpr_lightweight'); ?>
-                        <div class="settings-device-select-label" style="margin-top: 0.65rem; margin-bottom: 0.3rem; display: block;">光影重建模型</div>
-                        <div class="settings-select-wrapper">
-                            <select id="settingRelightModel" class="settings-select" aria-label="AI 光影重建模型">
-                                <option value="dpr_lightweight" <?= $relightModel === 'dpr_lightweight' ? 'selected' : '' ?>>CPU 轻量重打光 (DPR · 默认 &lt;10秒)</option>
-                                <option value="lbm_relighting" <?= $relightModel === 'lbm_relighting' ? 'selected' : '' ?>>LBM Relighting (潜空间桥匹配快速重打光)</option>
-                                <option value="ic_light" <?= $relightModel === 'ic_light' ? 'selected' : '' ?>>IC-Light (背景光影一致性扩散重建)</option>
-                            </select>
-                            <i class="fa fa-chevron-down select-chevron"></i>
-                        </div>
-                        <div class="settings-camera-hint" id="settingRelightHint">
-                            <i class="fa fa-sun"></i> 换背景点击“确认合层”时自动按所选模型重建人物光影
-                        </div>
-                        <label class="settings-relight-cpu-disable" for="settingCpuDisableRelight">
-                            <input type="checkbox" id="settingCpuDisableRelight" <?= !empty($config['rembg']['cpu_disable_relight']) ? 'checked' : '' ?> />
-                            <span>CPU 模式下禁用光影重建（勾选后抠图合层界面将灰显禁用光影重建）</span>
-                        </label>
-                        
-                        <!-- GPU Info Box -->
-                        <div class="settings-gpu-info-box" id="settingsGpuInfoBox" style="<?= $isGpu ? '' : 'display:none;' ?>">
-                            <div class="settings-gpu-status">
-                                <i class="fa fa-circle-check" style="color: #10b981;"></i>
-                                <span id="settingsGpuName">运行时设备状态读取中</span>
-                            </div>
-                            <div class="settings-gpu-tip">
-                                <i class="fa fa-gauge-high"></i> DirectML 硬件张量与显存加速 · 耗时约 3 秒（提速超 2.7 倍）
-                            </div>
-                        </div>
-
-                        <!-- CPU Usage Tier Settings (Foldable, only shown when CPU is active) -->
-                        <div class="settings-cpu-box" id="settingsCpuBox" style="<?= !$isGpu ? '' : 'display:none;' ?>">
-                            <span class="settings-device-select-label" id="settingCpuCoresLabel" style="margin-bottom: 0.3rem; display: block;">CPU 占用档位（已自动探测 <?= $detectedMaxThreads ?> 逻辑核心）</span>
-                            <div class="settings-select-wrapper">
-                                <select id="settingCpuThreadsSelect" class="settings-select" data-max-threads="<?= $detectedMaxThreads ?>" aria-label="CPU 占用档位">
-                                    <?php foreach ($cpuTierDescs as $tierPct => $tierDesc): ?>
-                                        <?php $tierThreads = $calcThreads($tierPct, $detectedMaxThreads); ?>
-                                        <option value="<?= $tierPct ?>" <?= $cpuUsagePercent === $tierPct ? 'selected' : '' ?>><?= $tierPct ?>% 占用 (自动分配 <?= $tierThreads ?> / <?= $detectedMaxThreads ?> 线程 · <?= $tierDesc ?>)</option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <i class="fa fa-chevron-down select-chevron"></i>
-                            </div>
-                            <div class="settings-camera-hint" id="settingCpuThreadsHint">
-                                <i class="fa fa-info-circle"></i> 已自动探测 <?= $detectedMaxThreads ?> 逻辑核心 · 当前 <?= $cpuUsagePercent ?>% 档位（分配 <?= $allocatedThreads ?> 线程）
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 4. AI 智能人像美颜设置 -->
-                <?php
-                $beautyEnabled = !isset($config['beauty']['enabled']) || !empty($config['beauty']['enabled']);
-                $beautyAuto = $beautyEnabled && (!isset($config['beauty']['auto_apply']) || !empty($config['beauty']['auto_apply']));
-                $bEye = (int)($config['beauty']['default_eye'] ?? 15);
-                $bSlim = (int)($config['beauty']['default_slim'] ?? 15);
-                $bSmooth = (int)($config['beauty']['default_smooth'] ?? 20);
-                $bWhite = (int)($config['beauty']['default_white'] ?? 15);
-                $bRosy = (int)($config['beauty']['default_rosy'] ?? 20);
-                $bClarity = (int)($config['beauty']['default_clarity'] ?? 15);
-                ?>
-                <div class="settings-card settings-card--beauty">
-                    <div class="settings-card-header">
-                        <div class="settings-card-icon" style="background: linear-gradient(135deg, #ec4899, #8b5cf6); color: #fff;">
-                            <i class="fa fa-wand-magic-sparkles"></i>
-                        </div>
-                        <div class="settings-card-info">
-                            <span class="settings-card-label">拍照自动微量美颜 (Auto Beauty)</span>
-                            <span class="settings-card-desc">拍摄及上传后默认赋予自然初修效果，合影中所有人脸自动同步</span>
-                        </div>
-                        <label class="settings-switch">
-                            <input type="checkbox" id="settingBeautyAutoApply" <?= $beautyAuto ? 'checked' : '' ?>>
-                            <span class="settings-slider"></span>
-                        </label>
-                    </div>
-                    <div class="settings-card-content" id="settingBeautySlidersBox" style="<?= $beautyAuto ? '' : 'display:none;' ?>">
-                        <div class="settings-beauty-row">
-                            <div class="settings-beauty-label">
-                                <span><i class="fa fa-eye"></i> 默认大眼强度</span>
-                                <span class="settings-beauty-val" id="lblSettingBeautyEye"><?= $bEye ?>%</span>
-                            </div>
-                            <input type="range" id="settingBeautyEye" min="0" max="100" value="<?= $bEye ?>" class="settings-beauty-slider">
-                        </div>
-                        <div class="settings-beauty-row">
-                            <div class="settings-beauty-label">
-                                <span><i class="fa fa-heart"></i> 默认瘦脸强度</span>
-                                <span class="settings-beauty-val" id="lblSettingBeautySlim"><?= $bSlim ?>%</span>
-                            </div>
-                            <input type="range" id="settingBeautySlim" min="0" max="100" value="<?= $bSlim ?>" class="settings-beauty-slider">
-                        </div>
-                        <div class="settings-beauty-row">
-                            <div class="settings-beauty-label">
-                                <span><i class="fa fa-sparkles"></i> 默认磨皮强度</span>
-                                <span class="settings-beauty-val" id="lblSettingBeautySmooth"><?= $bSmooth ?>%</span>
-                            </div>
-                            <input type="range" id="settingBeautySmooth" min="0" max="100" value="<?= $bSmooth ?>" class="settings-beauty-slider">
-                        </div>
-                        <div class="settings-beauty-row">
-                            <div class="settings-beauty-label">
-                                <span><i class="fa fa-sun"></i> 默认美白强度</span>
-                                <span class="settings-beauty-val" id="lblSettingBeautyWhite"><?= $bWhite ?>%</span>
-                            </div>
-                            <input type="range" id="settingBeautyWhite" min="0" max="100" value="<?= $bWhite ?>" class="settings-beauty-slider">
-                        </div>
-                        <div class="settings-beauty-row">
-                            <div class="settings-beauty-label">
-                                <span><i class="fa fa-droplet"></i> 默认红润强度</span>
-                                <span class="settings-beauty-val" id="lblSettingBeautyRosy"><?= $bRosy ?>%</span>
-                            </div>
-                            <input type="range" id="settingBeautyRosy" min="0" max="100" value="<?= $bRosy ?>" class="settings-beauty-slider">
-                        </div>
-                        <div class="settings-beauty-row">
-                            <div class="settings-beauty-label">
-                                <span><i class="fa fa-sliders"></i> 默认立体修容</span>
-                                <span class="settings-beauty-val" id="lblSettingBeautyClarity"><?= $bClarity ?>%</span>
-                            </div>
-                            <input type="range" id="settingBeautyClarity" min="0" max="100" value="<?= $bClarity ?>" class="settings-beauty-slider">
-                        </div>
-                    </div>
-                    <div class="settings-camera-hint" id="settingBeautyHint" style="margin-top: 0.5rem; padding: 0.5rem 0.75rem;">
-                        <?php if ($beautyAuto): ?>
-                            <i class="fa fa-circle-check" style="color: #10b981;"></i> 默认美颜参数已生效 · 新拍照片自动同步初修
-                        <?php else: ?>
-                            <i class="fa fa-circle-info" style="color: #94a3b8;"></i> 已停用美颜 · 拍照将保留原始生动镜头画面
-                        <?php endif; ?>
-                    </div>
-                </div>
-
-            </div>
-
-            <div class="quick-settings-footer">
-                <button type="button" id="btnQuickSettingsDone" class="settings-btn settings-btn--primary">
-                    <i class="fa fa-check"></i> 完成设置
-                </button>
-            </div>
-        </div>
-    </div>
-
-
-
-    <!-- 连拍选片工作台与局部重拍 Modal (Stage 4.1 & 4.2) -->
+        <!-- 连拍选片工作台与局部重拍 Modal (Stage 4.1 & 4.2) -->
     <div class="burst-workbench-modal rotarygroup" id="burstWorkbenchModal" style="display:none;" aria-hidden="true">
         <div class="burst-workbench-backdrop" id="burstWorkbenchBackdrop"></div>
         <div class="burst-workbench-dialog">
@@ -546,7 +337,8 @@ if ($screensaverMode === 'image' && $screensaverImageSource) {
             updateClock();
             setInterval(updateClock, 1000);
 
-            // Network ping monitor (Ping Baidu to verify connectivity)
+            // Local readiness monitor. Never probe the public internet from a
+            // kiosk: no uplink is a normal operating state.
             var statusBadge = document.getElementById('networkStatusBadge');
             var statusDot = document.getElementById('networkStatusDot');
             var statusText = document.getElementById('networkStatusText');
@@ -559,8 +351,8 @@ if ($screensaverMode === 'image' && $screensaverImageSource) {
                     statusBadge.classList.add('is-online');
                     statusDot.classList.remove('is-offline');
                     statusDot.classList.add('is-online');
-                    statusText.textContent = '在线';
-                    statusBadge.title = '网络连接正常 · 百度 ping 成功' + (latency ? ' (' + latency + 'ms)' : '');
+                    statusText.textContent = '就绪';
+                    statusBadge.title = '本机拍照服务正常' + (latency ? ' (' + latency + 'ms)' : '');
                 } else {
                     statusBadge.classList.remove('is-online');
                     statusBadge.classList.add('is-offline');
@@ -594,25 +386,8 @@ if ($screensaverMode === 'image' && $screensaverImageSource) {
                 })
                 .catch(function() {
                     clearTimeout(timeoutId);
-                    // Fallback: direct browser ping probe to Baidu
-                    var img = new Image();
-                    var imgTimer = setTimeout(function() {
-                        img.src = '';
-                        isChecking = false;
-                        setOnline(false);
-                    }, 2200);
-
-                    img.onload = function() {
-                        clearTimeout(imgTimer);
-                        isChecking = false;
-                        setOnline(true);
-                    };
-                    img.onerror = function() {
-                        clearTimeout(imgTimer);
-                        isChecking = false;
-                        setOnline(false);
-                    };
-                    img.src = 'https://www.baidu.com/favicon.ico?_=' + Date.now();
+                    isChecking = false;
+                    setOnline(false);
                 });
             }
 

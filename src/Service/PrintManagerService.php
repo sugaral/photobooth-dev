@@ -70,7 +70,10 @@ class PrintManagerService
                 $linecount = 0;
                 while (!feof($handle)) {
                     $line = (string) fgets($handle, 4096);
-                    $linecount += substr_count($line, PHP_EOL);
+                    // fputcsv always terminates rows with LF, while PHP_EOL is
+                    // CRLF on Windows. Counting PHP_EOL made every Windows
+                    // installation report zero prints and lock after print #1.
+                    $linecount += substr_count($line, "\n");
                 }
                 fclose($handle);
                 return $linecount;

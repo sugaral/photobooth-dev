@@ -41,11 +41,13 @@ except ImportError:
 
 def find_model_path():
     candidates = [
+        os.environ.get("PHOTOBOOTH_FACE_LANDMARKER", ""),
         os.path.expanduser("~/.rembg/models/face_landmarker/face_landmarker.task"),
         os.path.join(os.path.dirname(__file__), "..", "models", "face_landmarker.task"),
-        r"C:\Users\WS\.rembg\models\face_landmarker\face_landmarker.task",
     ]
     for c in candidates:
+        if not c:
+            continue
         if os.path.isfile(c) and os.path.getsize(c) > 1000000:
             return os.path.abspath(c)
     return None

@@ -230,7 +230,7 @@ $font_styles .= '</style>';
     <div class="w-full flex items-center justify-center flex-col">
         <div class="w-full max-w-[1500px] rounded-lg p-4 md:p-8 bg-white flex flex-col shadow-xl place-items-center relative">
             <div class="w-full text-center flex flex-col items-center justify-center text-2xl font-bold text-brand-1 mb-2">
-                Collage Layout Generator
+                拼图版式生成器
             </div>
             <div class="result_section mt-4 w-full flex gap-4 flex-col md:flex-row">
                 <div class="result_positions md:max-h-[75vh] p-2 md:p-4 overflow-y-auto overflow-x-hidden flex-1">

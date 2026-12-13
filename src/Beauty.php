@@ -85,8 +85,8 @@ class Beauty
                     $python = 'python';
                     if (is_file(dirname(__DIR__) . '/.venv-ai/Scripts/python.exe')) {
                         $python = dirname(__DIR__) . '/.venv-ai/Scripts/python.exe';
-                    } elseif (is_file('C:\\Users\\WS\\AppData\\Local\\hermes\\hermes-agent\\venv\\Scripts\\python.exe')) {
-                        $python = 'C:\\Users\\WS\\AppData\\Local\\hermes\\hermes-agent\\venv\\Scripts\\python.exe';
+                    } elseif (is_file(dirname(__DIR__) . '/.venv-ai/bin/python')) {
+                        $python = dirname(__DIR__) . '/.venv-ai/bin/python';
                     }
                     $cmd = sprintf(
                         '%s -X utf8 %s --input %s --output %s --eye %f --slim %f --smooth %f --white %f --rosy %f --clarity %f',

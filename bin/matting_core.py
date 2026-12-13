@@ -216,7 +216,7 @@ def resolve_rmbg14_model_path(device_mode="auto"):
     return os.path.join(MODELS_ROOT, "bria-rmbg", "bria-rmbg.onnx")
 
 VALID_ENGINES = ("birefnet", "rmbg2", "rmbg14")
-DEFAULT_ENGINE = "birefnet"
+DEFAULT_ENGINE = "rmbg14"
 
 ENGINE_ALIASES = {
     "birefnet": "birefnet",
@@ -944,7 +944,7 @@ class MattingEngineManager:
 
     def warmup(self, engine_name=None):
         """Warm up engine model session asynchronously or synchronously to eliminate cold-start latency."""
-        eng_key = self.resolve_engine_name(engine_name or self.default_engine)
+        eng_key = self.resolve_engine_name(engine_name or "auto")
         eng = self.engines.get(eng_key)
         if eng:
             try:
@@ -983,11 +983,14 @@ class MattingEngineManager:
 
     def resolve_engine_name(self, requested):
         req = str(requested or "").lower().strip()
-        canonical = ENGINE_ALIASES.get(req, self.default_engine)
-        if (self.prefer_cpu or self.device_mode == "cpu") and canonical in ("birefnet", "rmbg2"):
-            if os.path.isfile(resolve_rmbg14_model_path("cpu")):
+        # "auto" is the only request that may use the CPU fast path. An
+        # explicit birefnet/rmbg2 selection must run that engine, otherwise
+        # the settings page and the actual result disagree.
+        if req in ("", "auto"):
+            if (self.prefer_cpu or self.device_mode == "cpu") and os.path.isfile(resolve_rmbg14_model_path("cpu")):
                 return "rmbg14"
-        return canonical
+            return self.default_engine
+        return ENGINE_ALIASES.get(req, self.default_engine)
 
     def predict(self, image, requested_engine=None, auto_fallback=True):
         canonical = self.resolve_engine_name(requested_engine)
@@ -1197,10 +1200,77 @@ def harmonize_portrait_relighting(person_rgba, bg_rgba, strength=0.60):
         return person_rgba
 
 
-def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset_x_ratio=0.0, offset_y_ratio=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True, relight=False, relight_model="dpr_lightweight", relight_info_out=None, prefer_cpu=False):
-    """Accurately composite extracted person onto background template with optical DOF,
-    depth-weighted ground contact shadow (never floating behind hair), lighting harmonization,
-    and unified camera sensor grain.
+def _resolve_output_size(width, height, min_width=1280, min_height=720):
+    """Return a safe output canvas without blindly enlarging low-resolution portraits."""
+    width = max(10, int(width))
+    height = max(10, int(height))
+    min_width = max(10, int(min_width))
+    min_height = max(10, int(min_height))
+    scale = max(min_width / float(width), min_height / float(height), 1.0)
+    if scale <= 1.001:
+        return width, height, False, ""
+    megapixels = width * height / 1000000.0
+    if megapixels < 0.65 or scale > 1.6:
+        note = f"原始照片为 {width}×{height}，已保留原尺寸以避免人物被过度放大；建议使用 1280×720 及以上照片。"
+        return width, height, False, note
+    out_w = max(10, int(round(width * scale)))
+    out_h = max(10, int(round(height * scale)))
+    note = f"原始照片为 {width}×{height}，已轻度放大至 {out_w}×{out_h} 以满足输出尺寸。"
+    return out_w, out_h, True, note
+
+
+def _apply_background_dof(canvas_bg, mode="natural"):
+    """Apply restrained, depth-weighted background blur instead of uniform heavy softening."""
+    factors = {"off": 0.0, "natural": 0.0015, "strong": 0.0040}
+    factor = factors.get(str(mode).lower(), factors["natural"])
+    if factor <= 0:
+        return canvas_bg
+    try:
+        import cv2
+        arr = np.array(canvas_bg, dtype=np.uint8)
+        h, w = arr.shape[:2]
+        sigma = max(0.35, min(w, h) * factor)
+        kernel = max(3, int(round(sigma * 3)) | 1)
+        blurred = cv2.GaussianBlur(arr[:, :, :3], (kernel, kernel), sigma)
+        if str(mode).lower() == "natural":
+            # Keep lower foreground grounding area crisper; soften distant upper background more.
+            y = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None, None]
+            weight = np.clip(0.30 + 0.55 * (1.0 - y), 0.0, 1.0)
+            mixed = arr[:, :, :3].astype(np.float32) * (1.0 - weight) + blurred.astype(np.float32) * weight
+            arr[:, :, :3] = np.clip(mixed, 0, 255).astype(np.uint8)
+        else:
+            arr[:, :, :3] = blurred
+        return Image.fromarray(arr, "RGBA")
+    except Exception:
+        return canvas_bg
+
+
+def _apply_final_detail(image, mode="auto"):
+    """Unify denoise, local contrast and sharpening after foreground/background merge."""
+    amount_map = {"off": 0.0, "soft": 0.16, "auto": 0.34, "crisp": 0.55}
+    amount = amount_map.get(str(mode).lower(), amount_map["auto"])
+    if amount <= 0:
+        return image
+    try:
+        import cv2
+        arr = np.array(image.convert("RGB"), dtype=np.uint8)
+        denoised = cv2.bilateralFilter(arr, d=5, sigmaColor=6, sigmaSpace=3)
+        arr = np.clip(arr.astype(np.float32) * 0.86 + denoised.astype(np.float32) * 0.14, 0, 255).astype(np.uint8)
+        lab = cv2.cvtColor(arr, cv2.COLOR_RGB2LAB)
+        clahe = cv2.createCLAHE(clipLimit=1.15, tileGridSize=(8, 8))
+        l_detail = clahe.apply(lab[:, :, 0])
+        lab[:, :, 0] = np.clip(lab[:, :, 0].astype(np.float32) * 0.72 + l_detail.astype(np.float32) * 0.28, 0, 255).astype(np.uint8)
+        arr = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+        blurred = cv2.GaussianBlur(arr, (0, 0), 0.8)
+        arr = np.clip(arr.astype(np.float32) + amount * (arr.astype(np.float32) - blurred.astype(np.float32)), 0, 255).astype(np.uint8)
+        return Image.fromarray(arr, "RGB")
+    except Exception:
+        return image
+
+
+def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset_x_ratio=0.0, offset_y_ratio=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True, relight=False, relight_model="dpr_lightweight", relight_info_out=None, prefer_cpu=False, dof_mode="natural", detail_mode="auto"):
+    """Accurately composite extracted person onto background template with restrained optical DOF,
+    depth-weighted ground contact shadow, lighting harmonization and unified final detail.
     """
     bg = _get_cached_template(template_path)
 
@@ -1221,15 +1291,8 @@ def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset
     canvas_bg = Image.new("RGBA", (canvas_w, canvas_h), (255, 255, 255, 255))
     canvas_bg.paste(bg_scaled, (bg_pos_x, bg_pos_y), bg_scaled if bg_scaled.mode == "RGBA" else None)
 
-    # 1. Subtle Optical Lens DOF Blur on background so foreground sharpness integrates authentically
-    try:
-        import cv2
-        bg_arr = np.array(canvas_bg, dtype=np.float32)
-        dof_k = max(3, int(min(canvas_w, canvas_h) * 0.004) | 1)
-        bg_arr[:, :, :3] = cv2.GaussianBlur(bg_arr[:, :, :3], (dof_k, dof_k), 0)
-        canvas_bg = Image.fromarray(np.clip(bg_arr, 0, 255).astype(np.uint8), "RGBA")
-    except Exception:
-        pass
+    # 1. Restrained, depth-weighted optical DOF. Default natural mode keeps background detail.
+    canvas_bg = _apply_background_dof(canvas_bg, dof_mode)
 
     person_scale = max(0.1, min(5.0, float(person_scale)))
     final_person_w = max(10, int(round(canvas_w * person_scale)))
@@ -1297,8 +1360,9 @@ def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset
     elif harmonize:
         canvas_person = harmonize_portrait_relighting(canvas_person, canvas_bg, strength=0.52)
 
-    # 4. Alpha Composite + Unified Sensor Film Grain (tiled precomputed noise, <3ms)
+    # 4. Alpha Composite + unified final detail + sensor grain.
     comp = Image.alpha_composite(canvas_bg, canvas_person).convert("RGB")
+    comp = _apply_final_detail(comp, detail_mode)
     try:
         comp_f = np.array(comp, dtype=np.float32)
         reps_y = (canvas_h + 255) // 256
@@ -1310,7 +1374,7 @@ def composite_natural_portrait(cutout, template_path, template_scale=1.0, offset
     return comp
 
 
-def process_with_manager(manager, input_path, output_path, template_path=None, engine=DEFAULT_ENGINE, auto_fallback=True, model=None, template_scale=1.0, offset_x=0.0, offset_y=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True, relight=False, relight_model="dpr_lightweight", on_cutout_ready=None):
+def process_with_manager(manager, input_path, output_path, template_path=None, engine=DEFAULT_ENGINE, auto_fallback=True, model=None, template_scale=1.0, offset_x=0.0, offset_y=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, harmonize=True, relight=False, relight_model="dpr_lightweight", on_cutout_ready=None, dof_mode="natural", detail_mode="auto", min_output_width=1280, min_output_height=720):
     started = time.time()
     if not os.path.isfile(input_path):
         return {"success": False, "error": f"Input file not found: {input_path}"}
@@ -1326,8 +1390,13 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
             pass
 
         canonical_engine = manager.resolve_engine_name(engine)
+        cache_root = os.environ.get(
+            "PHOTOBOOTH_CACHE_DIR",
+            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "cache"),
+        )
+        os.makedirs(cache_root, exist_ok=True)
         cache = os.path.join(
-            os.path.dirname(os.path.abspath(output_path)),
+            cache_root,
             f"{base}_cutout_cache_{canonical_engine}.png",
         )
         cutout = None
@@ -1366,6 +1435,14 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
 
         if cutout is None:
             cutout, meta = manager.predict(image, canonical_engine, auto_fallback)
+            quality = (meta or {}).get("quality") or inspect_quality(cutout)
+            if not quality.get("valid"):
+                return {
+                    "success": False,
+                    "error": "未检测到清晰人像，请正对镜头、保持人物在取景框内后重拍",
+                    "requested_engine": engine,
+                    "quality": quality,
+                }
             cutout = clean_cutout_defringe(cutout, orig_image=image)
             temp_cache = cache + f".{uuid.uuid4().hex}.tmp"
             try:
@@ -1380,21 +1457,27 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
                 if os.path.exists(temp_cache):
                     os.remove(temp_cache)
 
+        source_w, source_h = cutout.size
+        output_w, output_h, output_upscaled, quality_note = _resolve_output_size(
+            source_w, source_h, min_output_width, min_output_height
+        )
+        if output_upscaled:
+            cutout = cutout.resize((output_w, output_h), Image.Resampling.LANCZOS)
         photo_w, photo_h = cutout.size
         if not template_path or template_path == "transparent" or not os.path.exists(template_path):
             temp = output_path + f".{uuid.uuid4().hex}.tmp"
             if person_scale != 1.0 or person_offset_x != 0.0 or person_offset_y != 0.0:
-                final_w = max(10, int(photo_w * person_scale))
-                final_h = max(10, int(photo_h * person_scale))
-                shift_x = int(person_offset_x * photo_w)
-                shift_y = int(person_offset_y * photo_h)
-                pos_x = (photo_w - final_w) // 2 + shift_x
-                pos_y = (photo_h - final_h) // 2 + shift_y
+                final_w = max(10, int(round(photo_w * person_scale)))
+                final_h = max(10, int(round(photo_h * person_scale)))
+                shift_x = int(round(person_offset_x * photo_w))
+                shift_y = int(round(person_offset_y * photo_h))
+                pos_x = int(round((photo_w - final_w) * 0.5)) + shift_x
+                pos_y = int(round((photo_h - final_h) * 0.5)) + shift_y
                 canvas_person = Image.new("RGBA", (photo_w, photo_h), (0, 0, 0, 0))
                 resized = cutout.resize((final_w, final_h), Image.Resampling.LANCZOS)
                 canvas_person.paste(resized, (pos_x, pos_y), resized)
                 canvas_person.save(temp, format="PNG", compress_level=1)
-            elif os.path.exists(cache):
+            elif os.path.exists(cache) and not output_upscaled:
                 shutil.copy2(cache, temp)
             else:
                 cutout.save(temp, format="PNG", compress_level=1)
@@ -1413,6 +1496,8 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
                 harmonize=harmonize, relight=relight, relight_model=relight_model,
                 relight_info_out=relight_info,
                 prefer_cpu=(manager.device_mode == "cpu"),
+                dof_mode=dof_mode,
+                detail_mode=detail_mode,
             )
             temp = output_path + f".{uuid.uuid4().hex}.tmp"
             final.save(temp, format="JPEG", quality=95)
@@ -1420,7 +1505,20 @@ def process_with_manager(manager, input_path, output_path, template_path=None, e
             kind = "jpeg"
             if relight_info:
                 meta["relight"] = relight_info
-        meta.update({"success": True, "output": output_path, "type": kind, "time_ms": round((time.time() - started) * 1000, 2)})
+        meta.update({
+            "success": True,
+            "output": output_path,
+            "type": kind,
+            "time_ms": round((time.time() - started) * 1000, 2),
+            "quality": {
+                "source_size": [source_w, source_h],
+                "output_size": [photo_w, photo_h],
+                "upscaled": output_upscaled,
+                "warning": quality_note,
+                "dof_mode": dof_mode,
+                "detail_mode": detail_mode,
+            },
+        })
         return meta
     except Exception as exc:
         return {"success": False, "error": safe_exception_msg(exc), "requested_engine": engine, "time_ms": round((time.time() - started) * 1000, 2)}

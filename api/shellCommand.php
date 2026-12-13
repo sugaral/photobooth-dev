@@ -3,6 +3,7 @@
 /** @var array $config */
 
 require_once __DIR__ . '/../lib/boot.php';
+require_once __DIR__ . '/../admin/auth.php';
 
 use Photobooth\Service\LoggerService;
 
@@ -13,7 +14,7 @@ $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
 
 $mode = $_POST['mode'] ?? '';
-$isAdmin = isset($_SESSION['auth']) && $_SESSION['auth'] === true;
+$isAdmin = adminIsAuthenticated();
 $isRental = !empty($_SESSION['rental']);
 
 if (empty($mode)) {

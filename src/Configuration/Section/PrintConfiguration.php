@@ -15,6 +15,7 @@ final class PrintConfiguration
                 ->booleanNode('from_result')->defaultValue(false)->end()
                 ->booleanNode('from_gallery')->defaultValue(false)->end()
                 ->booleanNode('from_chromakeying')->defaultValue(false)->end()
+                ->scalarNode('printer')->defaultValue('')->end()
                 ->booleanNode('auto')->defaultValue(false)->end()
                 ->integerNode('auto_delay')
                     ->min(250)

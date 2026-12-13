@@ -125,9 +125,6 @@ $portalCount = count($visiblePortalCards);
                             <span class="portal-cam-head"></span>
                             <span class="portal-cam-shoulders"></span>
                         </div>
-                        <span class="portal-cam-chip">
-                            <i class="fa fa-circle-dot"></i> LIVE BEAUTY · AI MATTE
-                        </span>
                     </div>
                 </div>
             <?php elseif ($card['previewType'] === 'showcase'): ?>

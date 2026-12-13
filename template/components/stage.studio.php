@@ -114,7 +114,7 @@ $classicTemplates = [
             <div class="studio-hud-center">
                 <div class="studio-live-pill" id="studioLivePill" style="display:none !important;" aria-hidden="true">
                     <span class="studio-live-dot"></span>
-                    <span>LIVE 实时取景</span>
+                    <span>实时取景</span>
                 </div>
                 <div class="studio-mode-pill" id="studioModePill">
                     <i class="fa fa-masks-theater"></i>
@@ -338,7 +338,7 @@ $classicTemplates = [
                     <!-- 精简单排分类过滤器与上传写真按钮（彻底消除冗余重复框） -->
                     <div class="wb-tpl-toolbar wb-tpl-toolbar--unified">
                         <div class="ai-catalog-controls">
-                            <label>性别<select id="aiSexFilter" class="ai-catalog-select"><option value="all">全部性别</option><option value="male">👔 男士专区 (Man)</option><option value="female">🌸 女士专区 (Woman)</option></select></label>
+                            <label>性别<select id="aiSexFilter" class="ai-catalog-select"><option value="all">全部性别</option><option value="male">👔 男士专区</option><option value="female">🌸 女士专区</option></select></label>
                             <label>风格/分类<select id="aiCategoryFilter" class="ai-catalog-select"><option value="all">全部风格</option><?php 
                                 $catLabels = [
                                     'hanfu' => '🌸 汉服古风',

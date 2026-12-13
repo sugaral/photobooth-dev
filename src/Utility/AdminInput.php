@@ -230,9 +230,11 @@ class AdminInput
             }
             $styles = '';
             if ($settingName === 'text_font_family') {
-                $styles = 'style="font-family:' . $optionLabel . '"';
+                $styles = 'style="font-family:' . htmlspecialchars((string) $optionLabel, ENT_QUOTES, 'UTF-8') . '"';
             }
-            $options .= '<option ' . $selected . ' value="' . ($optionValue instanceof \BackedEnum ? $optionValue->value : $optionValue) . '"' . $styles . '>' . $optionLabel . '</option>';
+            $optionLabelHtml = htmlspecialchars((string) $optionLabel, ENT_QUOTES, 'UTF-8');
+            $optionValueHtml = htmlspecialchars((string) ($optionValue instanceof \BackedEnum ? $optionValue->value : $optionValue), ENT_QUOTES, 'UTF-8');
+            $options .= '<option ' . $selected . ' value="' . $optionValueHtml . '"' . $styles . '>' . $optionLabelHtml . '</option>';
         }
 
         return self::renderHeadline($label) . '
@@ -663,7 +665,7 @@ class AdminInput
                 <label class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help">
                     <span>' . $languageService->translate($label) . '</span>
                 </label>
-                ' . ($isThemeField ? '<span class="text-[10px] font-semibold uppercase tracking-wide text-brand-1">Theme</span>' : '') . '
+                ' . ($isThemeField ? '<span class="text-[10px] font-semibold uppercase tracking-wide text-brand-1">主题</span>' : '') . '
                 <span class="' . $tooltipClass . '">
                     <div class="absolute left-4 -top-[10px] h-0 w-0 border-x-8 border-x-transparent border-b-[10px] border-gray-900"></div>
                     ' . $languageService->translate('manual:' . $label) . '

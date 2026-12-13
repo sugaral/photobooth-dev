@@ -16,7 +16,7 @@ if (isset($sidebarHeadline)) {
         <span class="text-xs text-white"><?=$appVersion ?></span>
         <span class="text-white/60 flex items-center">
             <span class="fa fa-location-arrow text-white/60 text-sm flex items-center mr-1"></span>
-            <span id="activeTabLabel" class="capitalize">General</span>
+            <span id="activeTabLabel" class="capitalize">常规</span>
         </span>
     </div>
     <div class="w-12 h-12 ml-auto text white cursor-pointer flex items-center justify-center" onclick="toggleAdminNavi()">
@@ -47,6 +47,15 @@ if (isset($sidebarHeadline)) {
                         echo getNavItem($section, isElementHidden('adminnavlistelement', $fields));
                     }
 ?>
+                <li class="w-full px-5 pt-4 pb-2 mt-auto">
+                    <form method="post" action="<?=PathUtility::getPublicPath('admin/logout.php')?>">
+                        <input type="hidden" name="csrf" value="<?=htmlspecialchars((string) ($_SESSION['csrf'] ?? ''), ENT_QUOTES, 'UTF-8')?>">
+                        <button type="submit" class="w-full text-left text-white/70 hover:text-white text-sm flex items-center gap-2">
+                            <span class="fa fa-right-from-bracket"></span>
+                            <span>退出管理后台</span>
+                        </button>
+                    </form>
+                </li>
             </ul>
         </div>
     </div>

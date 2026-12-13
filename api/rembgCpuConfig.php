@@ -87,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $configuredUsagePercent = $rawConfiguredPct > 0
         ? snapCpuUsagePercent($rawConfiguredPct)
         : ($configuredThreads > 0 ? inferUsagePercentFromThreads($configuredThreads, $maxThreads) : 80);
-    $configuredEngine = (string)($config['rembg']['engine'] ?? 'birefnet');
+    $configuredEngine = (string)($config['rembg']['engine'] ?? 'rmbg14');
     $configuredRelightModel = (string)($config['rembg']['relight_model'] ?? 'dpr_lightweight');
     $configuredCpuDisableRelight = !empty($config['rembg']['cpu_disable_relight']);
     $liveDevice = $configuredGpuMode;
@@ -184,7 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cpuUsagePercent = inferUsagePercentFromThreads($threads, $maxThreads);
     }
     $engine = isset($inputData['engine']) ? strtolower(trim((string)$inputData['engine'])) : null;
-    if ($engine !== null && !in_array($engine, ['birefnet', 'rmbg2'], true)) {
+    if ($engine !== null && !in_array($engine, ['birefnet', 'rmbg2', 'rmbg14'], true)) {
         http_response_code(422);
         echo json_encode(['success' => false, 'error' => '不支持的抠图模型']);
         exit;

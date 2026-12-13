@@ -68,58 +68,43 @@ class PhotoboothCapture
     public function captureCanvas($data): void
     {
         $this->logger->debug('Capture Canvas');
-        try {
-            if (empty($data) || strpos($data, ',') === false) {
-                $this->captureDemo();
-                return;
-            }
-            $parts = explode(',', $data, 2);
-            $rawBytes = isset($parts[1]) ? base64_decode($parts[1]) : '';
-            if (empty($rawBytes) || strlen($rawBytes) < 100) {
-                $this->logger->warning('Canvas data too small or empty, falling back to demo image');
-                $this->captureDemo();
-                return;
-            }
+        if (empty($data) || strpos($data, ',') === false) {
+            throw new \RuntimeException('拍摄画面为空，请重新拍摄');
+        }
+        $parts = explode(',', $data, 2);
+        $rawBytes = isset($parts[1]) ? base64_decode($parts[1], true) : false;
+        if ($rawBytes === false || strlen($rawBytes) < 100) {
+            throw new \RuntimeException('拍摄数据无效，请重新拍摄');
+        }
+        if (@file_put_contents($this->tmpFile, $rawBytes) === false) {
+            throw new \RuntimeException('无法保存拍摄画面，请检查磁盘空间');
+        }
 
-            file_put_contents($this->tmpFile, $rawBytes);
+        $imageHandler = new Image();
+        $im = $imageHandler->createFromImage($this->tmpFile);
+        if (!$im instanceof \GdImage) {
+            throw new \RuntimeException('拍摄画面解码失败，请重新拍摄');
+        }
+        $imageHandler->debugLevel = $this->debugLevel;
+        $imageHandler->jpegQuality = 100;
 
-            $imageHandler = new Image();
-            $im = $imageHandler->createFromImage($this->tmpFile);
-            if (!$im instanceof \GdImage) {
-                $this->logger->warning('Failed to create GD image from canvas data, falling back to demo image');
-                $this->captureDemo();
-                return;
-            }
-
-            $imageHandler->debugLevel = $this->debugLevel;
-            $imageHandler->jpegQuality = 100;
-
-            if ($this->flipImage != 'off') {
-                switch ($this->flipImage) {
-                    case 'flip-horizontal':
-                        imageflip($im, IMG_FLIP_HORIZONTAL);
-                        break;
-                    case 'flip-vertical':
-                        imageflip($im, IMG_FLIP_VERTICAL);
-                        break;
-                    case 'flip-both':
-                        imageflip($im, IMG_FLIP_BOTH);
-                        break;
-                    default:
-                        break;
-                }
-            }
-            $imageHandler->saveJpeg($im, $this->tmpFile);
-            unset($im);
-        } catch (\Exception $e) {
-            $this->logger->error($e->getMessage());
-            try {
-                $this->captureDemo();
-            } catch (\Throwable $t) {
-                echo json_encode(['error' => $e->getMessage()]);
-                die();
+        if ($this->flipImage != 'off') {
+            switch ($this->flipImage) {
+                case 'flip-horizontal':
+                    imageflip($im, IMG_FLIP_HORIZONTAL);
+                    break;
+                case 'flip-vertical':
+                    imageflip($im, IMG_FLIP_VERTICAL);
+                    break;
+                case 'flip-both':
+                    imageflip($im, IMG_FLIP_BOTH);
+                    break;
+                default:
+                    break;
             }
         }
+        $imageHandler->saveJpeg($im, $this->tmpFile);
+        unset($im);
     }
 
     /**

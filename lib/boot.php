@@ -15,6 +15,12 @@ use Photobooth\Service\SoundService;
 use Photobooth\Utility\FileUtility;
 use Photobooth\Utility\PathUtility;
 
+// Never show PHP warnings/stack traces to a customer-facing kiosk screen.
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+ini_set('log_errors', '1');
+
 // Harden session cookie defaults; auto-enable Secure on HTTPS
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443)
@@ -23,9 +29,10 @@ $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
 // Ensure sufficient memory for high-resolution photo processing & AI workflows
 @ini_set('memory_limit', '512M');
 
-// Longer-lived sessions for kiosk use
-ini_set('session.gc_maxlifetime', 172800);   // 48h server-side lifetime
-ini_set('session.cookie_lifetime', 172800);  // 48h client cookie lifetime
+// Longer-lived sessions for kiosk use, but not days: a shared touch screen
+// must not keep one customer's edit state for two days.
+ini_set('session.gc_maxlifetime', 28800);   // 8h server-side lifetime
+ini_set('session.cookie_lifetime', 28800);  // 8h client cookie lifetime
 ini_set('session.gc_probability', '1');
 ini_set('session.gc_divisor', '100');
 
@@ -37,27 +44,44 @@ session_set_cookie_params([
 
 // Keep sessions inside private data/tmp or system temp so project root stays clean.
 $sessionCandidates = [
-    dirname(__DIR__) . '/data/tmp/sessions',
     sys_get_temp_dir() . '/photobooth-sessions',
+    dirname(__DIR__) . '/data/tmp/sessions',
+    sys_get_temp_dir() . '/photobooth-sessions-' . substr(hash('sha256', dirname(__DIR__)), 0, 12),
 ];
 
 $documentRoot = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? '')) ?: '';
+$sessionPathChosen = false;
 foreach ($sessionCandidates as $sessionPath) {
     if (!is_dir($sessionPath)) {
         @mkdir($sessionPath, 0700, true);
     }
 
-    if (!is_dir($sessionPath) || !is_writable($sessionPath)) {
+    if (!is_dir($sessionPath)) {
         continue;
     }
 
     $resolvedPath = realpath($sessionPath) ?: $sessionPath;
-    if ($documentRoot !== '' && str_starts_with($resolvedPath, $documentRoot . DIRECTORY_SEPARATOR)) {
+    // data/tmp/sessions is protected by local-router.php and is the only
+    // reliable location on locked-down Windows kiosks where %TEMP% may deny
+    // the service account. Other web-root paths are still skipped.
+    $isProtectedDataPath = str_contains(str_replace('\\', '/', $resolvedPath), '/data/tmp/sessions');
+    if (!$isProtectedDataPath && $documentRoot !== '' && str_starts_with($resolvedPath, $documentRoot . DIRECTORY_SEPARATOR)) {
+        continue;
+    }
+    if (!$isProtectedDataPath && !is_writable($resolvedPath)) {
         continue;
     }
 
     session_save_path($resolvedPath);
+    $sessionPathChosen = true;
     break;
+}
+if (!$sessionPathChosen) {
+    // Never inherit a web-served session.save_path (data/tmp) from the CLI.
+    $fallback = sys_get_temp_dir();
+    if (is_dir($fallback)) {
+        session_save_path($fallback);
+    }
 }
 
 // Cleanup legacy sessions that may still exist in a formerly public path.
@@ -166,11 +190,32 @@ $GLOBALS[SoundService::class] = new SoundService();
 $GLOBALS[LoggerService::class] = new LoggerService();
 $GLOBALS[PrintManagerService::class] = new PrintManagerService();
 $GLOBALS[DatabaseManagerService::class] = new DatabaseManagerService();
-$GLOBALS[MailService::class] = new MailService();
 $GLOBALS[ProcessService::class] = new ProcessService();
 $GLOBALS[RemoteStorageService::class] = new RemoteStorageService();
 
 $config = ConfigurationService::getInstance()->getConfiguration();
+
+if (!function_exists('photoboothClientIp')) {
+    function photoboothClientIp(): string
+    {
+        $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        $forwarded = (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+        if ($forwarded !== '' && in_array($remote, ['127.0.0.1', '::1'], true)) {
+            $first = trim(explode(',', $forwarded)[0]);
+            if (filter_var($first, FILTER_VALIDATE_IP)) {
+                return $first;
+            }
+        }
+        return $remote;
+    }
+}
+
+if (!function_exists('photoboothIsLoopbackRequest')) {
+    function photoboothIsLoopbackRequest(): bool
+    {
+        return in_array(photoboothClientIp(), ['127.0.0.1', '::1'], true);
+    }
+}
 
 if (!function_exists('photoboothAiServiceBaseUrl')) {
     function photoboothAiServiceBaseUrl(?array $cfg = null): string
@@ -215,15 +260,58 @@ if (!isset($config['beauty']) || !is_array($config['beauty'])) {
 if (empty($config['beauty']['service_url']) || rtrim((string)$config['beauty']['service_url'], '/') === 'http://127.0.0.1:8001') {
     $config['beauty']['service_url'] = $activeAiUrl;
 }
-// Collect errors; only display when dev loglevel > 0
-if ($config['dev']['loglevel'] > 0) {
-    error_reporting(E_ALL);
-    ini_set('display_errors', 1);
-    ini_set('display_startup_errors', 1);
-} else {
-    error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING & ~E_DEPRECATED & ~E_USER_DEPRECATED);
-    ini_set('display_errors', 0);
-    ini_set('display_startup_errors', 0);
-}
+// Collect errors; never render PHP errors/stack traces to a customer-facing
+// kiosk screen. Details go to var/log/main.log through the logger.
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+ini_set('log_errors', '1');
 
 date_default_timezone_set((string)$config['ui']['local_timezone']->value);
+
+// Opportunistic housekeeping: temp originals and matting caches are working
+// data, not a customer archive. Keep them for seven days, then remove them.
+if (random_int(1, 100) === 1) {
+    $cutoff = time() - 7 * 86400;
+    foreach ([
+        dirname(__DIR__) . '/data/tmp',
+        dirname(__DIR__) . '/data/cache',
+    ] as $cleanupDir) {
+        foreach (glob($cleanupDir . '/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [] as $oldFile) {
+            if (is_file($oldFile) && filemtime($oldFile) < $cutoff) {
+                @unlink($oldFile);
+            }
+        }
+    }
+}
+
+// Friendly failure path: a kiosk must never show a raw PHP stack trace.
+if (!function_exists('photoboothFatalHandler')) {
+    function photoboothFatalHandler(Throwable $error): void
+    {
+        @error_log('[photobooth] ' . $error->getMessage() . ' in ' . $error->getFile() . ':' . $error->getLine());
+        if (!headers_sent()) {
+            http_response_code(500);
+        }
+        $isApi = str_contains((string)($_SERVER['REQUEST_URI'] ?? ''), '/api/')
+            || str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json');
+        if ($isApi) {
+            if (!headers_sent()) {
+                header('Content-Type: application/json; charset=utf-8');
+            }
+            echo json_encode([
+                'success' => false,
+                'error' => '系统暂时繁忙，请稍后重试或呼叫店员。',
+                'code' => 'internal_error',
+            ], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+        if (!headers_sent()) {
+            header('Content-Type: text/html; charset=utf-8');
+        }
+        echo '<!doctype html><meta charset="utf-8"><title>系统维护中</title>'
+            . '<div style="font-family:Microsoft YaHei,sans-serif;max-width:560px;margin:12vh auto;padding:24px;border:2px solid #1a1a1a;border-radius:16px">'
+            . '<h1 style="font-size:22px">系统正在维护</h1><p>拍照机暂时无法完成这个操作，请呼叫店员或稍后重试。</p></div>';
+    }
+}
+set_exception_handler('photoboothFatalHandler');

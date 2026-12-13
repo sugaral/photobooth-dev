@@ -61,7 +61,7 @@ if (isset($_POST['submit'])) {
             <form action="<?php echo $_SERVER['PHP_SELF']; ?>" method="POST" enctype="multipart/form-data">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>">
                 <h1 class="w-full flex flex-col items-center justify-center text-2xl font-bold text-brand-1 mb-2">
-                    <?= $folderName === 'private/screensavers' ? $languageService->translate('screensaver_photos') : 'File uploader' ?>
+                    <?= $folderName === 'private/screensavers' ? $languageService->translate('screensaver_photos') : '文件上传' ?>
                 </h1>
 
                 <div class="relative">

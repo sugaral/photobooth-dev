@@ -2,12 +2,20 @@
 
 /** @var array $config */
 require_once __DIR__ . '/../lib/boot.php';
+require_once __DIR__ . '/../admin/auth.php';
 
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\PrintManagerService;
 
 header('Content-Type: application/json');
+
+$isLocalRequest = function_exists('photoboothIsLoopbackRequest') ? photoboothIsLoopbackRequest() : in_array((string) ($_SERVER['REMOTE_ADDR'] ?? ''), ['127.0.0.1', '::1'], true);
+if (!adminIsAuthenticated() && !$isLocalRequest) {
+    http_response_code(401);
+    echo json_encode(['status' => 'error', 'error' => 'Administrator authentication required'], JSON_UNESCAPED_UNICODE);
+    exit();
+}
 
 $loggerService = LoggerService::getInstance();
 $configurationService = ConfigurationService::getInstance();

@@ -3,6 +3,7 @@
 /** @var array $config */
 
 require_once __DIR__ . '/../lib/boot.php';
+require_once __DIR__ . '/../admin/auth.php';
 
 use Photobooth\Enum\FolderEnum;
 use Photobooth\FileDelete;
@@ -12,6 +13,8 @@ use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageService;
 
 header('Content-Type: application/json');
+adminRequireAuth();
+checkCsrfOrFail($_POST);
 
 $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
@@ -39,6 +42,7 @@ $paths = [
     FolderEnum::IMAGES->absolute(),
     FolderEnum::THUMBS->absolute(),
     FolderEnum::KEYING->absolute(),
+    FolderEnum::PRINT->absolute(),
 ];
 
 $paths[] = FolderEnum::TEMP->absolute();
@@ -73,6 +77,7 @@ foreach ($filesToDelete as $fileName) {
     $logData['files'][$fileName] = $singleLogData;
     if (!$singleLogData['success']) {
         $logData['success'] = false;
+        continue;
     }
 
     if ($config['database']['enabled']) {

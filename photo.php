@@ -4,18 +4,26 @@
 
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Utility\HotspotUtility;
+use Photobooth\Utility\ImageTokenUtility;
 
 require_once __DIR__ . '/lib/boot.php';
 
 HotspotUtility::ensureStarted($config);
 
 $image = (isset($_GET['image']) && $_GET['image'] !== '') ? basename((string) $_GET['image']) : '';
-$valid = $image !== '' && preg_match('/^[A-Za-z0-9._-]+$/', $image);
+$token = (string) ($_GET['t'] ?? '');
+$valid = $image !== '' && preg_match('/^[A-Za-z0-9._-]+$/', $image) && ImageTokenUtility::verify($image, $token);
 $isVideo = $valid && in_array(strtolower(pathinfo($image, PATHINFO_EXTENSION)), ['mp4', 'webm', 'mov'], true);
 $exists = $valid && is_file(FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $image);
 
-$inlineUrl = 'api/download.php?image=' . rawurlencode($image) . '&inline=1';
-$downloadUrl = 'api/download.php?image=' . rawurlencode($image);
+$tokenQuery = $valid ? '&t=' . rawurlencode(ImageTokenUtility::token($image)) : '';
+$inlineUrl = 'api/download.php?image=' . rawurlencode($image) . $tokenQuery . '&inline=1';
+$downloadUrl = 'api/download.php?image=' . rawurlencode($image) . $tokenQuery;
+if (!$valid) {
+    http_response_code(403);
+} elseif (!$exists) {
+    http_response_code(404);
+}
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -104,6 +112,93 @@ $downloadUrl = 'api/download.php?image=' . rawurlencode($image);
     }
     .error-box .code { font-size: 40px; font-weight: 900; color: #FF6B6B; }
     .error-box p { margin-top: 10px; font-size: 14px; color: #555; }
+
+    /* Cyber-tech phone download page */
+    body {
+        background:
+            radial-gradient(circle at 18% 8%, rgba(47, 123, 255, 0.16), transparent 36%),
+            radial-gradient(circle at 84% 28%, rgba(52, 135, 255, 0.14), transparent 36%),
+            linear-gradient(160deg, #02070c, #071722 55%, #02080e);
+        color: #e9feff;
+    }
+    .brand-title {
+        color: #e9feff;
+        background: rgba(47, 123, 255, 0.08);
+        border: 1px solid rgba(47, 123, 255, 0.55);
+        box-shadow: 0 0 26px rgba(47, 123, 255, 0.18);
+        transform: none;
+    }
+    .brand-sub { color: #9fd8df; }
+    .card {
+        background: rgba(4, 22, 32, 0.94);
+        border: 1px solid rgba(47, 123, 255, 0.34);
+        box-shadow: 0 0 32px rgba(47, 123, 255, 0.12), 0 20px 46px rgba(0, 0, 0, 0.55);
+    }
+    .card img, .card video {
+        border: 1px solid rgba(47, 123, 255, 0.28);
+        background: #061b25;
+    }
+    .btn-download {
+        color: #ffffff;
+        background: linear-gradient(135deg, #2f7bff, #3b82f6);
+        border: 1px solid #9cc7ff;
+        box-shadow: 0 0 28px rgba(47, 123, 255, 0.28);
+    }
+    .tip {
+        color: #a5d9df;
+        background: rgba(4, 22, 32, 0.86);
+        border: 1px dashed rgba(47, 123, 255, 0.3);
+    }
+    .error-box {
+        background: rgba(4, 22, 32, 0.94);
+        border: 1px solid rgba(47, 123, 255, 0.3);
+        box-shadow: 0 0 32px rgba(47, 123, 255, 0.12);
+    }
+    .error-box .code { color: #2f7bff; text-shadow: 0 0 18px rgba(47, 123, 255, 0.4); }
+    .error-box p { color: #a5d9df; }
+
+    /* Light blue-white phone page */
+    body {
+        background:
+            radial-gradient(circle at 18% 8%, rgba(59, 130, 246, 0.12), transparent 36%),
+            radial-gradient(circle at 84% 28%, rgba(147, 197, 253, 0.22), transparent 36%),
+            linear-gradient(160deg, #ffffff, #eaf3ff 55%, #f7fbff);
+        color: #0b2342;
+    }
+    .brand-title {
+        color: #0b2342;
+        background: #ffffff;
+        border: 1px solid #2f7bff;
+        box-shadow: 0 8px 22px rgba(37, 99, 235, 0.12);
+    }
+    .brand-sub { color: #4a6b85; }
+    .card {
+        background: #ffffff;
+        border: 1px solid rgba(37, 99, 235, 0.2);
+        box-shadow: 0 14px 34px rgba(37, 99, 235, 0.12);
+    }
+    .card img, .card video {
+        border: 1px solid rgba(37, 99, 235, 0.18);
+        background: #eff6ff;
+    }
+    .btn-download {
+        color: #ffffff;
+        background: linear-gradient(135deg, #2f7bff, #60a5fa);
+        border: 1px solid #93c5fd;
+        box-shadow: 0 8px 22px rgba(37, 99, 235, 0.22);
+    }
+    .tip {
+        color: #4a6b85;
+        background: #ffffff;
+        border: 1px dashed rgba(37, 99, 235, 0.3);
+    }
+    .error-box {
+        background: #ffffff;
+        border: 1px solid rgba(37, 99, 235, 0.2);
+        box-shadow: 0 14px 34px rgba(37, 99, 235, 0.12);
+    }
+    .error-box .code { color: #2f7bff; text-shadow: none; }
+    .error-box p { color: #4a6b85; }
 </style>
 </head>
 <body>

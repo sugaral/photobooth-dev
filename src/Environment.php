@@ -73,10 +73,10 @@ class Environment implements \JsonSerializable
     {
         return [
             'operatingSystem' => self::getOperatingSystem(),
-            'ip' => self::getIp(),
             'baseUrl' => PathUtility::getBaseUrl(),
             'publicFolders' => self::getPublicFolders(),
-            'absoluteFolders' => self::getAbsoluteFolders(),
+            // absoluteFolders intentionally omitted: absolute paths leak the
+            // installation layout to every kiosk customer.
         ];
     }
 }

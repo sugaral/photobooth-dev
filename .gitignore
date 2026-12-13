@@ -29,3 +29,5 @@ test/
 .DS_Store
 Thumbs.db
 desktop.ini
+config/my.config.inc.php
+*.bak

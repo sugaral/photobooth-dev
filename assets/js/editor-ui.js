@@ -243,9 +243,7 @@ function _arrayLikeToArray(r, a) {
     }
   });
   var renderFilterCategoryBar = function renderFilterCategoryBar(targetSelector) {
-    return '<div class="editor-filter-cats" data-filter-target="' + targetSelector + '">' +
-      '<button type="button" class="editor-filter-cat-btn active" data-cat="all">全部 (' + (catalog.filters.length - 1) + ')</button>' +
-      '</div>';
+    return '<div class="editor-filter-cats" data-filter-target="' + targetSelector + '">' + '<button type="button" class="editor-filter-cat-btn active" data-cat="all">全部 (' + (catalog.filters.length - 1) + ')</button>' + '</div>';
   };
   var filterTotalCount = Math.max(0, catalog.filters.length - 1);
   $('#classicFilterQuickBar').addClass('editor-drawer').html('<div class="editor-drawer-heading"><h2><i class="fa fa-sliders"></i> 滤镜 · ' + filterTotalCount + ' 款</h2><button type="button" id="btnClassicFilterClose" aria-label="关闭滤镜">×</button></div>' + renderFilterCategoryBar('#classicFilterQuickBar .editor-filter-grid') + '<div class="editor-filter-grid">' + filterButtons('classic-qfilter-chip') + '</div>');
@@ -324,15 +322,24 @@ function _arrayLikeToArray(r, a) {
     e.preventDefault();
     var target = drawerTargets[this.id];
     if (!target) return;
-    var isCustomBg = (this.id === 'btnClassicCustomBg');
+    var isCustomBg = this.id === 'btnClassicCustomBg';
+    var drawerButton = this;
     if (isCustomBg) {
       e.stopImmediatePropagation();
     }
     var visible = $(target).is(':visible');
 
-    // Only close cutout stage if switching away while not using custom bg drawer; keep cutout edits non-destructive and skip slow relight
-    if (!isCustomBg && typeof window.completeRembgAndApplyToStage === 'function' && ($('#stageCutoutViewport').is(':visible') || $('#stagePersonTransformBox').is(':visible'))) {
-      window.completeRembgAndApplyToStage({ skipRelight: true });
+    // Finish the current cutout before opening another editor, but do not start slow relighting.
+    if (!isCustomBg && typeof window.ensureCutoutReady === 'function' && !drawerButton.__cutoutReadyChecked) {
+      drawerButton.__cutoutReadyChecked = true;
+      window.ensureCutoutReady({ skipRelight: true }).then(function (ready) {
+        if (ready) {
+          $(drawerButton).trigger('click');
+        } else {
+          drawerButton.__cutoutReadyChecked = false;
+        }
+      });
+      return;
     }
     closeDrawers();
     if (!visible) {
@@ -354,11 +361,8 @@ function _arrayLikeToArray(r, a) {
       if (typeof window.rembgLayoutSync === 'function') window.rembgLayoutSync();
     }
   });
-  $(document).on('click', '.primary-delivery-btn, #btnCommercialPrintPreview, .qrbtn, .mailbtn', function () {
-    if (typeof window.completeRembgAndApplyToStage === 'function' && ($('#stageCutoutViewport').is(':visible') || $('#stagePersonTransformBox').is(':visible'))) {
-      window.completeRembgAndApplyToStage({ skipRelight: true });
-    }
-  });
+  // Delivery is finalized once inside photoBooth.ensureCompositeSaved(); a second
+  // fire-and-forget composite here races the print/QR/mail handlers.
   var pens = [{
     name: '圆珠笔',
     width: 7.5,
@@ -473,7 +477,6 @@ function _arrayLikeToArray(r, a) {
     }
     return pts;
   }
-
   function buildSmoothSpline(points) {
     if (!points || !points.length) return '';
     var pts = chaikinSmooth(points, points.length > 5 ? 1 : 0);
@@ -517,19 +520,7 @@ function _arrayLikeToArray(r, a) {
         var coreId = prefix + '-core-' + key;
         if (!seenFilters[neonId]) {
           seenFilters[neonId] = true;
-          defParts.push(
-            '<filter id="' + neonId + '" filterUnits="userSpaceOnUse" x="-400" y="-400" width="' + regW + '" height="' + regH + '" color-interpolation-filters="sRGB">' +
-              '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 1.65).toFixed(2) + '" result="bOuter"/>' +
-              '<feComponentTransfer in="bOuter" result="gOuter"><feFuncA type="linear" slope="0.52"/></feComponentTransfer>' +
-              '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 0.72).toFixed(2) + '" result="bMid"/>' +
-              '<feComponentTransfer in="bMid" result="gMid"><feFuncA type="linear" slope="0.82"/></feComponentTransfer>' +
-              '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 0.28).toFixed(2) + '" result="bInner"/>' +
-              '<feMerge><feMergeNode in="gOuter"/><feMergeNode in="gMid"/><feMergeNode in="bInner"/><feMergeNode in="SourceGraphic"/></feMerge>' +
-            '</filter>' +
-            '<filter id="' + coreId + '" filterUnits="userSpaceOnUse" x="-400" y="-400" width="' + regW + '" height="' + regH + '" color-interpolation-filters="sRGB">' +
-              '<feGaussianBlur in="SourceGraphic" stdDeviation="' + Math.max(0.6, effW * 0.16).toFixed(2) + '"/>' +
-            '</filter>'
-          );
+          defParts.push('<filter id="' + neonId + '" filterUnits="userSpaceOnUse" x="-400" y="-400" width="' + regW + '" height="' + regH + '" color-interpolation-filters="sRGB">' + '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 1.65).toFixed(2) + '" result="bOuter"/>' + '<feComponentTransfer in="bOuter" result="gOuter"><feFuncA type="linear" slope="0.52"/></feComponentTransfer>' + '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 0.72).toFixed(2) + '" result="bMid"/>' + '<feComponentTransfer in="bMid" result="gMid"><feFuncA type="linear" slope="0.82"/></feComponentTransfer>' + '<feGaussianBlur in="SourceGraphic" stdDeviation="' + (effW * 0.28).toFixed(2) + '" result="bInner"/>' + '<feMerge><feMergeNode in="gOuter"/><feMergeNode in="gMid"/><feMergeNode in="bInner"/><feMergeNode in="SourceGraphic"/></feMerge>' + '</filter>' + '<filter id="' + coreId + '" filterUnits="userSpaceOnUse" x="-400" y="-400" width="' + regW + '" height="' + regH + '" color-interpolation-filters="sRGB">' + '<feGaussianBlur in="SourceGraphic" stdDeviation="' + Math.max(0.6, effW * 0.16).toFixed(2) + '"/>' + '</filter>');
         }
         strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(effW.toFixed(2), "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" filter=\"url(#").concat(neonId, ")\"/>");
         strokeHtml += "<path d=\"".concat(smoothD, "\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"").concat(Math.max(1.2, effW * 0.42).toFixed(2), "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.90\" filter=\"url(#").concat(coreId, ")\"/>");
@@ -574,7 +565,7 @@ function _arrayLikeToArray(r, a) {
       strokeHtml = "<path d=\"".concat(d, "\" fill=\"none\" stroke=\"").concat(color, "\" stroke-width=\"").concat(w, "\" stroke-linecap=\"").concat(lineCap, "\" stroke-linejoin=\"").concat(lineJoin, "\"/>");
       return "<g opacity=\"".concat(p.opacity || 1, "\">").concat(strokeHtml, "</g>");
     }).join('');
-    var defs = defParts.length ? ('<defs>' + defParts.join('') + '</defs>') : '';
+    var defs = defParts.length ? '<defs>' + defParts.join('') + '</defs>' : '';
     return defs + body;
   }
   function paths(strokes) {
@@ -750,13 +741,13 @@ function _arrayLikeToArray(r, a) {
     });
     var maxGlowW = draft.strokes.reduce(function (m, s) {
       if (!s.pen || !s.pen.glow) return m;
-      var w = ((s.pen.width || 10) * (s.widthMultiplier || draft.penWidthMultiplier || 1.0) * draft.width) / 1200;
+      var w = (s.pen.width || 10) * (s.widthMultiplier || draft.penWidthMultiplier || 1.0) * draft.width / 1200;
       return Math.max(m, w);
     }, 0);
     var points = draft.strokes.flatMap(function (s) {
         return s.points;
       }),
-      pad = hasBloom ? Math.max(88 * draft.width / 1200, maxGlowW * 5.0) : (24 * draft.width / 1200);
+      pad = hasBloom ? Math.max(88 * draft.width / 1200, maxGlowW * 5.0) : 24 * draft.width / 1200;
     var bounds = points.reduce(function (b, p) {
       return [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])];
     }, [Infinity, Infinity, 0, 0]);
@@ -785,7 +776,6 @@ function _arrayLikeToArray(r, a) {
   var hwPenIdx = 0;
   var hwColor = '#ffffff';
   var hwWidthMult = 1.0;
-
   function renderHandwritePad() {
     var hwSvg = document.getElementById('textHandwriteCanvas');
     if (hwSvg) {
@@ -794,7 +784,6 @@ function _arrayLikeToArray(r, a) {
     $('#textHandwritePlaceholder').toggle(hwStrokes.length === 0);
     $('#btnTextHwUndo, #btnTextHwClear').prop('disabled', hwStrokes.length === 0 || hwPointer !== null);
   }
-
   function appendHwPoint(e) {
     var hwSvg = document.getElementById('textHandwriteCanvas');
     if (!hwSvg || !hwStrokes.length) return;
@@ -802,17 +791,18 @@ function _arrayLikeToArray(r, a) {
     if (!r || r.width <= 0 || r.height <= 0) return;
     var stroke = hwStrokes[hwStrokes.length - 1];
     if (stroke.points.length >= 1200) return;
-    var px = Math.round(Math.max(0, Math.min(HW_CANVAS_W, ((e.clientX - r.left) / r.width) * HW_CANVAS_W)) * 100) / 100;
-    var py = Math.round(Math.max(0, Math.min(HW_CANVAS_H, ((e.clientY - r.top) / r.height) * HW_CANVAS_H)) * 100) / 100;
+    var px = Math.round(Math.max(0, Math.min(HW_CANVAS_W, (e.clientX - r.left) / r.width * HW_CANVAS_W)) * 100) / 100;
+    var py = Math.round(Math.max(0, Math.min(HW_CANVAS_H, (e.clientY - r.top) / r.height * HW_CANVAS_H)) * 100) / 100;
     stroke.points.push([px, py, e.pressure > 0 ? e.pressure : 0.5]);
   }
-
   $(document).on('pointerdown', '#textHandwriteCanvas', function (e) {
-    if (hwPointer !== null || (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') || hwStrokes.length >= 120) return;
+    if (hwPointer !== null || e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse' || hwStrokes.length >= 120) return;
     e.preventDefault();
     hwPointer = e.pointerId;
     if (this.setPointerCapture) {
-      try { this.setPointerCapture(e.pointerId); } catch (err) {}
+      try {
+        this.setPointerCapture(e.pointerId);
+      } catch (err) {}
     }
     hwStrokes.push({
       pen: _objectSpread({}, pens[hwPenIdx] || pens[0]),
@@ -823,14 +813,12 @@ function _arrayLikeToArray(r, a) {
     appendHwPoint(e);
     renderHandwritePad();
   });
-
   $(document).on('pointermove', '#textHandwriteCanvas', function (e) {
     if (hwPointer === null || e.pointerId !== hwPointer) return;
     e.preventDefault();
     appendHwPoint(e);
     renderHandwritePad();
   });
-
   $(document).on('pointerup pointercancel lostpointercapture', '#textHandwriteCanvas', function (e) {
     if (hwPointer === null || e.pointerId !== hwPointer) return;
     if (e.type !== 'pointerup' && hwStrokes.length) {
@@ -839,22 +827,19 @@ function _arrayLikeToArray(r, a) {
     hwPointer = null;
     renderHandwritePad();
   });
-
   $(document).on('click', '.hw-pen-pill', function (e) {
     e.preventDefault();
     $('.hw-pen-pill').removeClass('active');
     $(this).addClass('active');
     var idx = parseInt($(this).attr('data-hw-pen'), 10);
-    hwPenIdx = (!isNaN(idx) && pens[idx]) ? idx : 0;
+    hwPenIdx = !isNaN(idx) && pens[idx] ? idx : 0;
   });
-
   $(document).on('input change', '#textHandwriteWidth', function () {
     var val = parseFloat(this.value) || 1.0;
     val = Math.max(0.30, Math.min(2.00, val));
     hwWidthMult = val;
     $('#textHandwriteWidthVal').text(val.toFixed(2) + 'x');
   });
-
   $(document).on('click', '#btnTextHwUndo', function (e) {
     e.preventDefault();
     if (hwStrokes.length && hwPointer === null) {
@@ -862,7 +847,6 @@ function _arrayLikeToArray(r, a) {
       renderHandwritePad();
     }
   });
-
   $(document).on('click', '#btnTextHwClear', function (e) {
     e.preventDefault();
     if (hwPointer === null) {
@@ -870,7 +854,6 @@ function _arrayLikeToArray(r, a) {
       renderHandwritePad();
     }
   });
-
   $(document).on('click', '#btnClassicInsertText', function (e) {
     e.preventDefault();
     hwPointer = null;
@@ -888,7 +871,6 @@ function _arrayLikeToArray(r, a) {
     $('#btnTextActionLabel').text('插入到照片');
     renderHandwritePad();
   });
-
   $(document).on('click', '.text-swatch', function (e) {
     e.preventDefault();
     $('.text-swatch').removeClass('active');
@@ -896,12 +878,10 @@ function _arrayLikeToArray(r, a) {
     hwColor = $(this).data('color') || '#ffffff';
     $('#textColorPicker').val(hwColor);
   });
-
   $(document).on('input', '#textColorPicker', function () {
     $('.text-swatch').removeClass('active');
     hwColor = $(this).val() || '#ffffff';
   });
-
   $(document).on('click', '#btnTextAddOnPhoto', function (e) {
     e.preventDefault();
     if (!hwStrokes.length || hwPointer !== null) {
@@ -915,7 +895,7 @@ function _arrayLikeToArray(r, a) {
     });
     var maxGlowW = hwStrokes.reduce(function (m, s) {
       if (!s.pen || !s.pen.glow) return m;
-      var w = ((s.pen.width || 10) * (s.widthMultiplier || hwWidthMult || 1.0) * HW_CANVAS_W) / 1200;
+      var w = (s.pen.width || 10) * (s.widthMultiplier || hwWidthMult || 1.0) * HW_CANVAS_W / 1200;
       return Math.max(m, w);
     }, 0);
     var points = hwStrokes.flatMap(function (s) {
@@ -934,7 +914,7 @@ function _arrayLikeToArray(r, a) {
     api.addImageLayer(catalog.svgUrl(svg), 'handwriting', {
       x: 0.5,
       y: 0.38,
-      fontSize: Math.min(0.28, Math.max(0.11, (h / HW_CANVAS_H) * 0.26)),
+      fontSize: Math.min(0.28, Math.max(0.11, h / HW_CANVAS_H * 0.26)),
       ratio: Math.max(0.25, w / Math.max(1, h)),
       strokes: hwStrokes.slice()
     });

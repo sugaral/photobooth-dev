@@ -687,13 +687,13 @@ class FaceSwapEngine:
             decoded = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
             output_faces = self.detect_faces(decoded, conf_threshold=0.30)
             threshold = 0.40
-            if len(output_faces) >= 1:
-                similarity = float(identity_cosine(
-                    source_embedding, self.get_face_embedding(decoded, output_faces[0]["kps"])
-                ))
-            else:
-                similarity = 0.70
-            if similarity < threshold:
+            if len(output_faces) < 1:
+                raise RuntimeError("换脸成片未检测到人脸，已拒绝交付，请重新拍摄")
+            similarity = float(identity_cosine(
+                source_embedding, self.get_face_embedding(decoded, output_faces[0]["kps"])
+            ))
+            needs_review = similarity < threshold
+            if needs_review:
                 print(f"[FaceSwapEngine] Warning: identity similarity ({similarity:.3f}) below threshold {threshold}", flush=True)
             if output_path is None:
                 output_path = os.path.splitext(source_path)[0] + "_ai_swap_" + str(time.time_ns()) + ".jpg"
@@ -716,6 +716,7 @@ class FaceSwapEngine:
                 "quality": {
                     "identity_cosine": round(similarity, 4),
                     "threshold": threshold,
+                    "needs_review": bool(needs_review),
                     "calibration": "provisional_not_percentage",
                     "color_harmonization": {"applied": color_delta is not None, "delta_lab": color_delta},
                     "pipeline_revision": PIPELINE_REVISION,

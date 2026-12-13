@@ -12,6 +12,7 @@ $ErrorActionPreference = 'Stop'
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$fatal = $false
 
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "       Photobooth 运行环境与前置依赖一键检测" -ForegroundColor Cyan
@@ -94,7 +95,8 @@ if ($missingPhpExts.Count -gt 0) {
         }
     }
     if ($stillMissing.Count -gt 0) {
-        Write-Host ("  [警告] 部分扩展仍未加载: " + ($stillMissing -join ', ')) -ForegroundColor Yellow
+        Write-Host ("  [错误] 部分扩展仍未加载: " + ($stillMissing -join ', ')) -ForegroundColor Red
+        $fatal = $true
     } else {
         Write-Host "  PHP 扩展配置完成 [OK 正常]" -ForegroundColor Green
     }
@@ -200,8 +202,8 @@ $birefnetFile = Join-Path $modelsDir 'birefnet-portrait/birefnet-portrait.onnx'
 $birefnetFp16 = Join-Path $modelsDir 'birefnet-portrait/birefnet-portrait-fp16.onnx'
 $rmbgFile = Join-Path $modelsDir 'rmbg-2.0/rmbg-2.0.onnx'
 
-$hasBirefnet = (Test-Path -LiteralPath $birefnetFile) -or (Test-Path -LiteralPath $birefnetFp16)
-$hasRmbg = (Test-Path -LiteralPath $rmbgFile)
+$hasBirefnet = ((Test-Path -LiteralPath $birefnetFile) -and ((Get-Item -LiteralPath $birefnetFile).Length -gt 100MB)) -or ((Test-Path -LiteralPath $birefnetFp16) -and ((Get-Item -LiteralPath $birefnetFp16).Length -gt 50MB))
+$hasRmbg = (Test-Path -LiteralPath $rmbgFile) -and ((Get-Item -LiteralPath $rmbgFile).Length -gt 50MB)
 
 if (!$hasBirefnet -or !$hasRmbg) {
     Write-Host "`n  [检测] 缺少 AI 抠图模型文件，正在通过国内加速节点自动下载..." -ForegroundColor Yellow
@@ -210,7 +212,8 @@ if (!$hasBirefnet -or !$hasRmbg) {
         $env:PHOTOBOOTH_MODELS_DIR = $modelsDir
         & $python $downloadScript all
         if ($LASTEXITCODE -ne 0) {
-            Write-Host "  [警告] 部分模型下载未完全完成，后续启动将尝试使用备用模型" -ForegroundColor Yellow
+            Write-Host "  [错误] 模型下载未完成，AI 抠图将无法使用。请检查网络后重新运行 start.bat。" -ForegroundColor Red
+            $fatal = $true
         } else {
             Write-Host "  AI 模型自动下载完成 [OK 正常]" -ForegroundColor Green
         }
@@ -219,6 +222,13 @@ if (!$hasBirefnet -or !$hasRmbg) {
     }
 } else {
     Write-Host "[OK 正常]" -ForegroundColor Green
+}
+
+if ($fatal) {
+    Write-Host "==========================================================" -ForegroundColor Red
+    Write-Host "前置依赖检测未通过：请按上方红色错误修复后重新启动。" -ForegroundColor Red
+    Write-Host "==========================================================" -ForegroundColor Red
+    exit 1
 }
 
 Write-Host "==========================================================" -ForegroundColor Green

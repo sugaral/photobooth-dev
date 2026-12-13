@@ -50,7 +50,7 @@ session_write_close();
 @set_time_limit(30);
 
 try {
-    (new AiServiceLauncher())->ensureReady(5.0);
+    (new AiServiceLauncher())->ensureReady(30.0);
 } catch (\Throwable $e) {
     $logger->warning('glassesCheck AiServiceLauncher note: ' . $e->getMessage());
 }

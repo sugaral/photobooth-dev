@@ -6,13 +6,16 @@ use Photobooth\Service\LoggerService;
 
 class HotspotUtility
 {
-    private const DEBOUNCE_SECONDS = 90;
+    private const DEBOUNCE_SECONDS = 15;
 
     /**
-     * Launch Windows Mobile Hotspot in a detached, non-blocking background process.
-     * Only runs when on Windows and when not triggered recently.
+     * Ask the interactive-session hotspot watcher to start Windows Mobile Hotspot.
+     *
+     * PHP runs in a restricted token and cannot call the WinRT tethering API
+     * directly. The watcher runs in the normal desktop session and performs
+     * the privileged WinRT calls.
      */
-    public static function ensureStarted(?array $config = null): bool
+    public static function ensureStarted(?array $config = null, bool $waitForIp = false): bool
     {
         if (PHP_OS_FAMILY !== 'Windows') {
             return false;
@@ -37,42 +40,61 @@ class HotspotUtility
         $stampFile = $runDir . DIRECTORY_SEPARATOR . 'hotspot_triggered.timestamp';
         $now = time();
 
-        if (file_exists($stampFile)) {
+        if (!$waitForIp && file_exists($stampFile)) {
             $lastTriggered = (int)@file_get_contents($stampFile);
             if ($lastTriggered > 0 && ($now - $lastTriggered) < self::DEBOUNCE_SECONDS) {
                 return true;
             }
         }
 
-        @file_put_contents($stampFile, (string)$now);
+        $request = [
+            'ssid' => $ssid,
+            'pass' => $passphrase,
+            'at' => $now . '-' . bin2hex(random_bytes(4)),
+        ];
+        $requestFile = $runDir . DIRECTORY_SEPARATOR . 'hotspot-request.json';
+        $configFile = $runDir . DIRECTORY_SEPARATOR . 'hotspot-config.json';
+        @file_put_contents(
+            $configFile,
+            json_encode(['ssid' => $ssid, 'pass' => $passphrase], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            LOCK_EX
+        );
+        $written = @file_put_contents(
+            $requestFile,
+            json_encode($request, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            LOCK_EX
+        );
 
-        $scriptPath = PathUtility::getAbsolutePath('scripts/enable-hotspot.ps1');
-        if (!file_exists($scriptPath)) {
+        if ($written === false) {
             return false;
         }
 
-        $powershell = getenv('SystemRoot') . '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
-        if (!file_exists($powershell)) {
-            $powershell = 'powershell.exe';
+        @file_put_contents($stampFile, (string)$now);
+
+        if ($waitForIp) {
+            self::waitForIp($runDir . DIRECTORY_SEPARATOR . 'hotspot-ip.txt', $now, 12.0);
         }
 
-        $cmd = sprintf(
-            'cmd /c start "PhotoboothHotspot" /b "%s" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s" -Ssid "%s" -Passphrase "%s"',
-            $powershell,
-            addslashes($scriptPath),
-            addslashes($ssid),
-            addslashes($passphrase)
-        );
-
-        pclose(popen($cmd, 'r'));
-
         try {
-            LoggerService::getInstance()->getLogger('hotspot')->info('On-demand mobile hotspot trigger launched', [
+            LoggerService::getInstance()->getLogger('hotspot')->info('On-demand mobile hotspot requested', [
                 'ssid' => $ssid,
-                'script' => $scriptPath,
+                'wait_for_ip' => $waitForIp,
             ]);
-        } catch (\Throwable) {}
+        } catch (\Throwable) {
+        }
 
         return true;
+    }
+
+    private static function waitForIp(string $ipFile, int $startedAt, float $timeoutSeconds): void
+    {
+        $deadline = microtime(true) + $timeoutSeconds;
+        while (microtime(true) < $deadline) {
+            clearstatcache(true, $ipFile);
+            if (is_file($ipFile) && @filemtime($ipFile) >= $startedAt) {
+                return;
+            }
+            usleep(250000);
+        }
     }
 }

@@ -35,6 +35,28 @@
     title: '4K 无损光影重建输出',
     sub: '4K Neural Relight Render'
   }];
+  function normalizeEngine(engine) {
+    var key = String(engine || '').toLowerCase().trim();
+    if (key === 'rmbg-1.4' || key === 'rmbg_14' || key === 'bria-rmbg' || key === 'bria_rmbg' || key === 'cpu_fast') return 'rmbg14';
+    if (key === 'rmbg-2.0' || key === 'rmbg_2' || key === 'bria-rmbg-2.0' || key === 'feynobg') return 'rmbg2';
+    if (key === 'birefnet-portrait' || key === 'birefnet_portrait' || key === 'rembg') return 'birefnet';
+    if (key === 'birefnet' || key === 'rmbg2' || key === 'rmbg14') return key;
+    return 'rmbg14';
+  }
+  function getEngineLabel(engine) {
+    var key = normalizeEngine(engine);
+    if (key === 'rmbg14') return 'BRIA RMBG-1.4 (CPU 极速)';
+    if (key === 'rmbg2') return 'RMBG-2.0';
+    return 'BiRefNet';
+  }
+  function describeEngineResult(res, requested) {
+    var used = res && res.matting && res.matting.used_engine ? normalizeEngine(res.matting.used_engine) : normalizeEngine(requested);
+    var wanted = normalizeEngine(requested);
+    if (used !== wanted) {
+      return '请求 ' + getEngineLabel(wanted) + '，实际回退为 ' + getEngineLabel(used);
+    }
+    return '已切换至 ' + getEngineLabel(used) + ' 抠图引擎';
+  }
   function stopMattingHudAnim() {
     if (mattingHudRaf) {
       cancelAnimationFrame(mattingHudRaf);
@@ -76,6 +98,55 @@
     ctx.quadraticCurveTo(x, y, x + radius, y);
     ctx.closePath();
   }
+  /* Single source of truth for cutout layer geometry.
+     Mirrors bin/matting_core.py::composite_natural_portrait exactly: every rect is
+     expressed in "canvas space" (the natural pixel size of the cutout photo), so the
+     interactive preview and the backend composite place person and background identically.
+     Offsets are ratios of the canvas width/height, matching the backend's
+     offset_x_ratio / person_offset_x parameters. */
+  function computeCutoutLayout(p) {
+    var cw = Math.max(1, p.canvasW);
+    var ch = Math.max(1, p.canvasH);
+    var background = null;
+    if (p.bgW > 0 && p.bgH > 0) {
+      var cover = Math.max(cw / p.bgW, ch / p.bgH);
+      var bw = p.bgW * cover * p.templateScale;
+      var bh = p.bgH * cover * p.templateScale;
+      background = {
+        x: (cw - bw) * 0.5 + p.templateOffsetX * cw,
+        y: (ch - bh) * 0.5 + p.templateOffsetY * ch,
+        w: bw,
+        h: bh
+      };
+    }
+    var pw = cw * p.personScale;
+    var ph = ch * p.personScale;
+    return {
+      canvasW: cw,
+      canvasH: ch,
+      background: background,
+      person: {
+        x: (cw - pw) * 0.5 + p.personOffsetX * cw,
+        y: (ch - ph) * 0.5 + p.personOffsetY * ch,
+        w: pw,
+        h: ph
+      }
+    };
+  }
+  window.__rembgComputeCutoutLayout = computeCutoutLayout;
+  function drawTransparentChecker(ctx, width, height) {
+    var cell = Math.max(8, Math.round(Math.max(width, height) / 40));
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#d8dee7';
+    for (var y = 0; y < height; y += cell) {
+      for (var x = 0; x < width; x += cell) {
+        if ((x / cell + y / cell) % 2 === 0) ctx.fillRect(x, y, cell, cell);
+      }
+    }
+    ctx.restore();
+  }
   function drawLiveCompositeIntoRect(ctx, comp, dx, dy, dw, dh) {
     if (!comp) return false;
     var isTransparent = !comp.currentTemplate || comp.currentTemplate === 'transparent' || comp.currentTemplate === 'none';
@@ -85,44 +156,34 @@
     if (!hasBg && !hasPerson) return false;
     var refW = Math.max(1, comp.frameW || dw);
     var refH = Math.max(1, comp.frameH || dh);
-    var ratioX = dw / refW;
-    var ratioY = dh / refH;
+    var cw = hasPerson ? pEl.naturalWidth : dw;
+    var ch = hasPerson ? pEl.naturalHeight : dh;
+    var layout = computeCutoutLayout({
+      canvasW: cw,
+      canvasH: ch,
+      bgW: hasBg ? comp.activeBgImg.naturalWidth : 0,
+      bgH: hasBg ? comp.activeBgImg.naturalHeight : 0,
+      templateScale: comp.customScale || 1,
+      templateOffsetX: (comp.customOffsetX || 0) / refW,
+      templateOffsetY: (comp.customOffsetY || 0) / refH,
+      personScale: comp.personScale || 1,
+      personOffsetX: (comp.personOffsetX || 0) / refW,
+      personOffsetY: (comp.personOffsetY || 0) / refH
+    });
     ctx.save();
     ctx.beginPath();
     ctx.rect(dx, dy, dw, dh);
     ctx.clip();
-    if (hasBg) {
-      var aw = comp.activeBgImg.naturalWidth;
-      var ah = comp.activeBgImg.naturalHeight;
-      var sBg = Math.max(dw / aw, dh / ah);
-      var bgW = aw * sBg;
-      var bgH = ah * sBg;
-      ctx.save();
-      ctx.translate(dx + dw / 2 + (comp.customOffsetX || 0) * ratioX, dy + dh / 2 + (comp.customOffsetY || 0) * ratioY);
-      ctx.scale(comp.customScale || 1, comp.customScale || 1);
-      ctx.drawImage(comp.activeBgImg, -bgW / 2, -bgH / 2, bgW, bgH);
-      ctx.restore();
+    ctx.translate(dx, dy);
+    ctx.scale(dw / layout.canvasW, dh / layout.canvasH);
+    if (layout.background) {
+      ctx.drawImage(comp.activeBgImg, layout.background.x, layout.background.y, layout.background.w, layout.background.h);
     } else {
       ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.fillRect(dx, dy, dw, dh);
+      ctx.fillRect(0, 0, layout.canvasW, layout.canvasH);
     }
     if (hasPerson) {
-      var natW = pEl.naturalWidth;
-      var natH = pEl.naturalHeight;
-      var baseW, baseH;
-      if (comp.hasClassicFrame) {
-        baseW = dw;
-        baseH = dh;
-      } else {
-        var sPerson = Math.min(dw / natW, dh / natH);
-        baseW = natW * sPerson;
-        baseH = natH * sPerson;
-      }
-      ctx.save();
-      ctx.translate(dx + dw / 2 + (comp.personOffsetX || 0) * ratioX, dy + dh / 2 + (comp.personOffsetY || 0) * ratioY);
-      ctx.scale(comp.personScale || 1, comp.personScale || 1);
-      ctx.drawImage(pEl, -baseW / 2, -baseH / 2, baseW, baseH);
-      ctx.restore();
+      ctx.drawImage(pEl, layout.person.x, layout.person.y, layout.person.w, layout.person.h);
     }
     ctx.restore();
     return true;
@@ -155,7 +216,7 @@
     hudOpts = hudOpts || {};
     var isRelight = !!hudOpts.isRelight;
     var relightModel = String(hudOpts.relightModel || '').toLowerCase();
-    var activeEngine = String(hudOpts.engine || selectedEngine || 'birefnet').toLowerCase();
+    var activeEngine = normalizeEngine(hudOpts.engine || selectedEngine || 'rmbg14');
     var deviceInfo = getRuntimeDeviceBadgeInfo();
     var canvas = document.getElementById('stageMattingCanvas');
     var pctEl = document.getElementById('stageMattingPct');
@@ -189,17 +250,17 @@
       if (badgeTextEl) badgeTextEl.textContent = 'NEURAL RELIGHT STUDIO · 智能光影重建';
       if (titleEl) titleEl.textContent = '正在重建背景匹配人物光影';
     } else {
-      if (stageTagEl) stageTagEl.textContent = activeEngine === 'rmbg2' ? 'RMBG-2.0 · PRECISION MATTE' : 'BiRefNet · HAIRLINE ALPHA';
+      if (stageTagEl) stageTagEl.textContent = getEngineLabel(activeEngine).toUpperCase() + (activeEngine === 'rmbg2' ? ' · PRECISION MATTE' : activeEngine === 'rmbg14' ? ' · CPU FAST' : ' · HAIRLINE ALPHA');
       if (gpuTagEl) gpuTagEl.textContent = deviceInfo.tag;
       if (badgeTextEl) badgeTextEl.textContent = deviceInfo.isCpu ? 'AI MATTING STUDIO · CPU 多核精修' : 'AI MATTING STUDIO · 实时图层分离';
       if (titleEl) titleEl.textContent = '正在精修发丝级人像图层';
     }
-    var engineDisplay = activeEngine === 'rmbg2' ? 'RMBG-2.0' : 'BiRefNet';
+    var engineDisplay = getEngineLabel(activeEngine);
     var stepHints = ['正在定位画面人像主体与关节轮廓…', engineDisplay + (deviceInfo.isCpu ? ' CPU 多核引擎' : ' 神经网络') + '正在精细提取发丝级透明通道…', '正在消除边缘背景残余溢色与杂边…', hudOpts.customHint || '正在匹配环境色温、地面投影与自然合层…'];
     var relightPhaseHints = ['正在采样新背景主光方位、冷暖色温与高光反差…', '正在构建人物三维受光场与立体明暗光影关系…', '正在沿人物发丝与轮廓注入自然环境轮廓光…', '正在进行 4K 无损质感融合与最终合层输出…'];
     var startPct = typeof hudOpts.startPct === 'number' ? hudOpts.startPct : isRelight ? 8 : 12;
     var maxPct = typeof hudOpts.maxPct === 'number' ? hudOpts.maxPct : 98;
-    var defaultMattingMs = deviceInfo.isCpu ? activeEngine === 'rmbg2' ? 24000 : 16000 : 4500;
+    var defaultMattingMs = deviceInfo.isCpu ? activeEngine === 'rmbg2' ? 24000 : activeEngine === 'rmbg14' ? 5000 : 16000 : 4500;
     var expectedMs = typeof hudOpts.expectedMs === 'number' ? hudOpts.expectedMs : isRelight ? relightModel === 'dpr_lightweight' ? deviceInfo.isCpu ? 6500 : 3200 : 22000 : defaultMattingMs;
     var pct = startPct;
     var startedAt = Date.now();
@@ -853,6 +914,8 @@
   var compositeRequest = null;
   var finalizeRequestId = 0;
   var activeRelightRequest = null;
+  var activeFinalizePromise = null;
+  var resolveActiveFinalize = null;
   function isRelightDisabledByPolicy() {
     var rembgCfg = window.config && window.config.rembg || typeof config !== 'undefined' && config && config.rembg || {};
     var domMode = $('#settingInferenceDevice').length ? String($('#settingInferenceDevice').val() || '').toLowerCase() : '';
@@ -876,7 +939,14 @@
   window.syncRelightCheckboxPolicy = syncRelightCheckboxPolicy;
   var compositeDirty = false;
   var finalizeRequested = false;
-  var selectedEngine = 'birefnet';
+  var configuredMattingEngine = window.config && window.config.rembg ? window.config.rembg.engine : 'rmbg14';
+  var selectedEngine = normalizeEngine(configuredMattingEngine);
+  window.addEventListener('photobooth:matting-engine-changed', function (event) {
+    var nextEngine = normalizeEngine(event && event.detail ? event.detail.engine : selectedEngine);
+    selectedEngine = nextEngine;
+    $('.rembg-engine-btn').removeClass('active');
+    $('.rembg-engine-btn[data-engine="' + nextEngine + '"]').addClass('active');
+  });
 
   // Custom template transform parameters
   var customScale = 1.0;
@@ -891,6 +961,8 @@
   var personOffsetY = 0;
   var isPersonActive = false;
   var personRecompositeTimer = null;
+  var currentDofMode = 'natural';
+  var currentDetailMode = 'auto';
   function notifyRembg(type, message) {
     if (window.photoboothTools && window.photoboothTools.showNotification) {
       window.photoboothTools.showNotification(type, message);
@@ -901,6 +973,13 @@
     var grid = $('#rembgTemplateGrid');
     var selectedNameEl = $('#rembgSelectedName');
     var uploadInput = $('#rembgTemplateUpload');
+    var dofSelect = $('#rembgDofMode');
+    var detailSelect = $('#rembgDetailMode');
+    var rembgConfig = window.config && window.config.rembg ? window.config.rembg : {};
+    currentDofMode = ['off', 'natural', 'strong'].indexOf(rembgConfig.dof_mode) !== -1 ? rembgConfig.dof_mode : 'natural';
+    currentDetailMode = ['off', 'soft', 'auto', 'crisp'].indexOf(rembgConfig.detail_mode) !== -1 ? rembgConfig.detail_mode : 'auto';
+    dofSelect.val(currentDofMode);
+    detailSelect.val(currentDetailMode);
     var revertBtn = $('#btnRembgRevert');
     var closeBtn = $('#btnRembgClose');
     var cutoutViewport = $('#stageCutoutViewport');
@@ -929,13 +1008,12 @@
       g: 225,
       b: 225
     };
-    var backendCompositeImg = null;
-    var backendCompositeSrc = '';
-    var isBackendCompositeReady = false;
     var isActiveDragGesture = false;
     var cachedTintedPersonCanvas = null;
     var cachedTintedKey = '';
     var personTintWorkCanvas = null;
+    var cachedPersonShadowCanvas = null;
+    var cachedPersonShadowKey = '';
     function invalidatePersonTintCache() {
       cachedTintedPersonCanvas = null;
       cachedTintedKey = '';
@@ -986,14 +1064,17 @@
     function getTintedPersonBitmap(pEl) {
       if (!pEl || !pEl.complete || !pEl.naturalWidth || !pEl.naturalHeight) return null;
       var hasBg = Boolean(activeBgImg && activeBgImg.complete && activeBgImg.naturalWidth && currentTemplate && currentTemplate !== 'transparent' && currentTemplate !== 'none');
-      var key = (pEl.src || '') + '|' + (hasBg ? activeBgSrc : 'transparent');
+      // Without a background there is nothing to harmonize against; draw the full-resolution
+      // cutout instead of a tinted copy so the preview stays as sharp as the composite.
+      if (!hasBg) return null;
+      var key = (pEl.src || '') + '|' + activeBgSrc;
       if (cachedTintedPersonCanvas && cachedTintedKey === key) {
         return cachedTintedPersonCanvas;
       }
-      var maxDim = 960;
-      var scaleDown = Math.min(1.0, maxDim / Math.max(pEl.naturalWidth, pEl.naturalHeight));
-      var bw = Math.max(16, Math.round(pEl.naturalWidth * scaleDown));
-      var bh = Math.max(16, Math.round(pEl.naturalHeight * scaleDown));
+      // Full resolution on purpose: the canvas is drawn at the frame's on-screen size, so any
+      // downscale here shows up as a visibly soft person layer.
+      var bw = pEl.naturalWidth;
+      var bh = pEl.naturalHeight;
       if (!cachedTintedPersonCanvas) {
         cachedTintedPersonCanvas = document.createElement('canvas');
       }
@@ -1003,32 +1084,86 @@
       if (!tctx) return pEl;
       tctx.clearRect(0, 0, bw, bh);
       tctx.drawImage(pEl, 0, 0, bw, bh);
-      if (hasBg) {
-        // Soft ambient light-wrap & color-temperature unification directly onto interactive bitmap
-        if (!personTintWorkCanvas) {
-          personTintWorkCanvas = document.createElement('canvas');
-        }
-        personTintWorkCanvas.width = bw;
-        personTintWorkCanvas.height = bh;
-        var wctx = personTintWorkCanvas.getContext('2d');
-        if (wctx) {
-          wctx.clearRect(0, 0, bw, bh);
-          wctx.drawImage(pEl, 0, 0, bw, bh);
-          wctx.globalCompositeOperation = 'source-atop';
-          wctx.fillStyle = "rgba(".concat(activeBgMeanRgb.r, ", ").concat(activeBgMeanRgb.g, ", ").concat(activeBgMeanRgb.b, ", 0.16)");
-          wctx.fillRect(0, 0, bw, bh);
-          wctx.globalCompositeOperation = 'source-over';
-          tctx.clearRect(0, 0, bw, bh);
-          tctx.drawImage(personTintWorkCanvas, 0, 0, bw, bh);
-        }
+      // Soft ambient light-wrap & color-temperature unification directly onto interactive bitmap
+      if (!personTintWorkCanvas) {
+        personTintWorkCanvas = document.createElement('canvas');
+      }
+      personTintWorkCanvas.width = bw;
+      personTintWorkCanvas.height = bh;
+      var wctx = personTintWorkCanvas.getContext('2d');
+      if (wctx) {
+        wctx.clearRect(0, 0, bw, bh);
+        wctx.drawImage(pEl, 0, 0, bw, bh);
+        wctx.globalCompositeOperation = 'source-atop';
+        wctx.fillStyle = "rgba(".concat(activeBgMeanRgb.r, ", ").concat(activeBgMeanRgb.g, ", ").concat(activeBgMeanRgb.b, ", 0.16)");
+        wctx.fillRect(0, 0, bw, bh);
+        wctx.globalCompositeOperation = 'source-over';
+        tctx.clearRect(0, 0, bw, bh);
+        tctx.drawImage(personTintWorkCanvas, 0, 0, bw, bh);
       }
       cachedTintedKey = key;
       return cachedTintedPersonCanvas;
     }
-    function getCurrentTransformKey() {
-      return [currentTemplate || '', Number(customScale || 1).toFixed(2), Math.round(customOffsetX || 0), Math.round(customOffsetY || 0), Number(personScale || 1).toFixed(2), Math.round(personOffsetX || 0), Math.round(personOffsetY || 0)].join('|');
+    /* Contact shadow mirroring bin/matting_core.py::composite_natural_portrait:
+       the person's own alpha, depth-weighted to the lower body, blurred at 1/4 scale.
+       Built once per cutout image so dragging stays cheap. */
+    function getPersonShadowCanvas(pEl) {
+      if (!pEl || !pEl.complete || !pEl.naturalWidth || !pEl.naturalHeight) return null;
+      var key = pEl.src || '';
+      if (cachedPersonShadowCanvas && cachedPersonShadowKey === key) return cachedPersonShadowCanvas;
+      var sw = Math.max(16, Math.round(pEl.naturalWidth / 4));
+      var sh = Math.max(16, Math.round(pEl.naturalHeight / 4));
+      var probe = document.createElement('canvas');
+      probe.width = sw;
+      probe.height = sh;
+      var pctx = probe.getContext('2d');
+      if (!pctx) return null;
+      pctx.drawImage(pEl, 0, 0, sw, sh);
+      var pixels;
+      try {
+        pixels = pctx.getImageData(0, 0, sw, sh);
+      } catch (e) {
+        return null;
+      }
+      var data = pixels.data;
+      var top = -1;
+      var bottom = -1;
+      for (var y = 0; y < sh; y++) {
+        for (var x = 0; x < sw; x++) {
+          if (data[(y * sw + x) * 4 + 3] > 24) {
+            if (top < 0) top = y;
+            bottom = y;
+            break;
+          }
+        }
+      }
+      if (top < 0) return null;
+      var span = Math.max(1, bottom - top);
+      for (var row = 0; row < sh; row++) {
+        var weight = Math.pow(Math.max(0, Math.min(1, ((row - top) / span - 0.44) / 0.56)), 1.35);
+        for (var col = 0; col < sw; col++) {
+          var idx = (row * sw + col) * 4;
+          data[idx] = 0;
+          data[idx + 1] = 0;
+          data[idx + 2] = 0;
+          data[idx + 3] = Math.round(data[idx + 3] * weight);
+        }
+      }
+      pctx.putImageData(pixels, 0, 0);
+      var out = document.createElement('canvas');
+      out.width = sw;
+      out.height = sh;
+      var octx = out.getContext('2d');
+      if (!octx) return null;
+      var ksize = Math.max(11, Math.round(Math.min(sw, sh) * 0.045)) | 1;
+      if ('filter' in octx) {
+        octx.filter = 'blur(' + (0.3 * ((ksize - 1) * 0.5 - 1) + 0.8).toFixed(2) + 'px)';
+      }
+      octx.drawImage(probe, 0, 0);
+      cachedPersonShadowCanvas = out;
+      cachedPersonShadowKey = key;
+      return out;
     }
-    var backendCompositeTransformKey = '';
     function clearCompositeCanvas() {
       if (!compositeCanvas.length) return;
       var cv = compositeCanvas[0];
@@ -1047,10 +1182,6 @@
         g: 225,
         b: 225
       };
-      backendCompositeImg = null;
-      backendCompositeSrc = '';
-      backendCompositeTransformKey = '';
-      isBackendCompositeReady = false;
       isActiveDragGesture = false;
       invalidatePersonTintCache();
       clearCompositeCanvas();
@@ -1081,7 +1212,9 @@
         activeBgImg = img;
         activeBgMeanRgb = sampleMeanRgbFromImage(img);
         invalidatePersonTintCache();
-        renderUnifiedCutoutCanvas();
+        // The background box now follows the template's real aspect ratio, so it has to be
+        // re-measured once the image is decoded.
+        updateTransformView();
       };
       img.onerror = function () {
         if (activeBgSrc !== resolvedUrl) return;
@@ -1095,20 +1228,6 @@
         renderUnifiedCutoutCanvas();
       };
       img.src = resolvedUrl;
-    }
-    function loadBackendCompositeImage(url, expectedRequestId, transformKey) {
-      if (!url) return;
-      backendCompositeSrc = url;
-      var img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = function () {
-        if (expectedRequestId !== compositeRequestId || backendCompositeSrc !== url) return;
-        backendCompositeImg = img;
-        backendCompositeTransformKey = transformKey || getCurrentTransformKey();
-        isBackendCompositeReady = true;
-        renderUnifiedCutoutCanvas();
-      };
-      img.src = url;
     }
     function renderUnifiedCutoutCanvas() {
       if (!compositeCanvas.length || !cutoutFrame.length || !cutoutViewport.is(':visible')) return;
@@ -1130,64 +1249,77 @@
       }
       var ctx = cv.getContext('2d');
       if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, vpW, vpH);
-      var hasClassicFrame = stageEl.classList.contains('has-classic-frame');
-      var isTransparentMode = !currentTemplate || currentTemplate === 'transparent' || currentTemplate === 'none';
-      var transformMatches = backendCompositeTransformKey && backendCompositeTransformKey === getCurrentTransformKey();
-
-      // Preview mode: draw clean white studio backdrop when transparent/blank, or chosen background template
-      if (isTransparentMode) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, vpW, vpH);
-      } else if (activeBgImg && activeBgImg.complete && activeBgImg.naturalWidth > 0) {
-        var aw = activeBgImg.naturalWidth;
-        var ah = activeBgImg.naturalHeight;
-        var sBg = Math.max(vpW / aw, vpH / ah);
-        var bgDrawW = aw * sBg;
-        var bgDrawH = ah * sBg;
-        ctx.save();
-        ctx.translate(vpW / 2 + customOffsetX, vpH / 2 + customOffsetY);
-        ctx.scale(customScale, customScale);
-        ctx.drawImage(activeBgImg, -bgDrawW / 2, -bgDrawH / 2, bgDrawW, bgDrawH);
-        ctx.restore();
-      }
       var pEl = personImg[0];
-      if (pEl && pEl.complete && pEl.naturalWidth > 0 && isPersonActive) {
-        var natW = pEl.naturalWidth;
-        var natH = pEl.naturalHeight;
-        var baseW, baseH;
-        if (hasClassicFrame) {
-          baseW = vpW;
-          baseH = vpH;
-        } else {
-          var sPerson = Math.min(vpW / natW, vpH / natH);
-          baseW = natW * sPerson;
-          baseH = natH * sPerson;
-        }
+      var personReady = Boolean(pEl && pEl.complete && pEl.naturalWidth > 0);
+      var isTransparentMode = !currentTemplate || currentTemplate === 'transparent' || currentTemplate === 'none';
+      var hasBg = !isTransparentMode && Boolean(activeBgImg && activeBgImg.complete && activeBgImg.naturalWidth > 0);
+      var layout = getCurrentCutoutLayout(vpW, vpH, personReady ? pEl : null, hasBg ? activeBgImg : null);
 
-        // Soft grounding contact shadow under lower body when composited onto a scene
-        if (!isTransparentMode && activeBgImg && activeBgImg.complete && activeBgImg.naturalWidth > 0) {
-          ctx.save();
-          ctx.translate(vpW / 2 + personOffsetX, vpH / 2 + personOffsetY);
-          ctx.scale(personScale, personScale);
-          var shGrad = ctx.createRadialGradient(0, baseH * 0.42, baseW * 0.04, 0, baseH * 0.42, baseW * 0.36);
-          shGrad.addColorStop(0, 'rgba(15, 23, 42, 0.20)');
-          shGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-          ctx.fillStyle = shGrad;
-          ctx.beginPath();
-          ctx.ellipse(0, baseH * 0.42, baseW * 0.36, Math.max(12, baseH * 0.09), 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
-        // Keep portrait pixel lighting/position completely stable until user clicks "确认合层"
-        ctx.save();
-        ctx.translate(vpW / 2 + personOffsetX, vpH / 2 + personOffsetY);
-        ctx.scale(personScale, personScale);
-        ctx.drawImage(pEl, -baseW / 2, -baseH / 2, baseW, baseH);
-        ctx.restore();
+      // Draw in canvas space, then stretch the canvas into the frame exactly like
+      // composite-renderer.js stretches the exported photo into the frame window.
+      ctx.setTransform(dpr * vpW / layout.canvasW, 0, 0, dpr * vpH / layout.canvasH, 0, 0);
+      ctx.clearRect(0, 0, layout.canvasW, layout.canvasH);
+      if (isTransparentMode) {
+        drawTransparentChecker(ctx, layout.canvasW, layout.canvasH);
+      } else if (layout.background) {
+        ctx.drawImage(activeBgImg, layout.background.x, layout.background.y, layout.background.w, layout.background.h);
       }
+      if (personReady && isPersonActive) {
+        if (layout.background) {
+          var shadowCanvas = getPersonShadowCanvas(pEl);
+          if (shadowCanvas) {
+            ctx.save();
+            ctx.globalAlpha = 0.28;
+            ctx.drawImage(shadowCanvas, layout.person.x + layout.canvasW * 0.008, layout.person.y + layout.canvasH * 0.014, layout.person.w, layout.person.h);
+            ctx.restore();
+          }
+        }
+        ctx.drawImage(getTintedPersonBitmap(pEl) || pEl, layout.person.x, layout.person.y, layout.person.w, layout.person.h);
+      }
+    }
+    function getCurrentCutoutLayout(vpW, vpH, pEl, bgEl) {
+      var cw = pEl && pEl.naturalWidth ? pEl.naturalWidth : Math.max(1, Math.round(vpW));
+      var ch = pEl && pEl.naturalHeight ? pEl.naturalHeight : Math.max(1, Math.round(vpH));
+      return computeCutoutLayout({
+        canvasW: cw,
+        canvasH: ch,
+        bgW: bgEl ? bgEl.naturalWidth : 0,
+        bgH: bgEl ? bgEl.naturalHeight : 0,
+        templateScale: customScale,
+        templateOffsetX: vpW > 0 ? customOffsetX / vpW : 0,
+        templateOffsetY: vpH > 0 ? customOffsetY / vpH : 0,
+        personScale: personScale,
+        personOffsetX: vpW > 0 ? personOffsetX / vpW : 0,
+        personOffsetY: vpH > 0 ? personOffsetY / vpH : 0
+      });
+    }
+    function getCutoutFrameSize() {
+      var box = cutoutFrame.length && cutoutFrame.width() > 20 ? cutoutFrame : cutoutViewport;
+      return {
+        w: box.width() || window.innerWidth,
+        h: box.height() || window.innerHeight
+      };
+    }
+    function resolveCurrentLayout() {
+      var size = getCutoutFrameSize();
+      var pEl = personImg[0];
+      var personReady = Boolean(pEl && pEl.complete && pEl.naturalWidth > 0);
+      var isTransparentMode = !currentTemplate || currentTemplate === 'transparent' || currentTemplate === 'none';
+      var hasBg = !isTransparentMode && Boolean(activeBgImg && activeBgImg.complete && activeBgImg.naturalWidth > 0);
+      return {
+        size: size,
+        layout: getCurrentCutoutLayout(size.w, size.h, personReady ? pEl : null, hasBg ? activeBgImg : null)
+      };
+    }
+    function canvasRectToDisplay(rect, size, layout) {
+      var sx = size.w / layout.canvasW;
+      var sy = size.h / layout.canvasH;
+      return {
+        left: cutoutFrameOriginLeft + rect.x * sx,
+        top: cutoutFrameOriginTop + rect.y * sy,
+        width: rect.w * sx,
+        height: rect.h * sy
+      };
     }
     function layoutCutoutCanvasFrame() {
       if (!cutoutViewport.length || !cutoutViewport.is(':visible')) return;
@@ -1409,7 +1541,7 @@
       var confirmed = window.confirm('确定要删除该自定义背景模板吗？删除后不可恢复。');
       if (!confirmed) return;
       btn.prop('disabled', true).addClass('is-loading');
-      $.ajax({
+      photoboothTools.ajaxWithCsrf({
         url: 'api/deleteTemplate.php',
         type: 'POST',
         data: {
@@ -1420,10 +1552,12 @@
         if (res && res.success) {
           notifyRembg('success', '自定义模板已删除');
 
-          // If currently active template was deleted, fallback to transparent
+          // If currently active template was deleted, fallback to white studio
+          // background instead of delivering a transparent foreground.
           if (currentTemplate === tplPath) {
-            var transparentCard = grid.find('.rembg-template-card[data-path="transparent"]');
-            applyTemplateComposite('transparent', '透明背景 (PNG)', transparentCard);
+            var whitePath = 'resources/img/templates/white.jpg';
+            var whiteCard = grid.find('.rembg-template-card[data-path="' + whitePath + '"]');
+            applyTemplateComposite(whitePath, '纯白背景', whiteCard);
           }
           card.css({
             transition: 'opacity 0.25s ease, transform 0.25s ease',
@@ -1445,7 +1579,7 @@
       });
     });
 
-    // Close drawer without discarding cutout viewport or triggering relight (relight runs on "确认合层")
+    // Close only the template list. The cutout remains editable until "完成并应用".
     $(document).off('click.rembgClose', '#btnRembgClose').on('click.rembgClose', '#btnRembgClose', function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -1457,6 +1591,9 @@
       }
       layoutCutoutCanvasFrame();
       renderUnifiedCutoutCanvas();
+      if (window.photoBooth && typeof window.photoBooth.resetTimeOut === 'function') {
+        window.photoBooth.resetTimeOut();
+      }
     });
 
     // Revert to original
@@ -1565,15 +1702,15 @@
       setMattingLoadingState(true, engine);
       cutoutPerson.addClass('is-switching');
       var requestId = ++cutoutRequestId;
-      notifyRembg('info', '正在切换至 ' + (engine === 'rmbg2' ? 'RMBG-2.0' : 'BiRefNet') + ' 模型推理...');
-      $.ajax({
+      notifyRembg('info', '正在切换至 ' + getEngineLabel(engine) + ' 模型推理...');
+      photoboothTools.ajaxWithCsrf({
         url: 'api/rembgProcess.php',
         type: 'POST',
         data: {
           file: baseOriginalName,
           template: 'transparent',
           action: 'apply',
-          engine: engine || selectedEngine || 'rmbg2'
+          engine: engine || selectedEngine || 'rmbg14'
         },
         dataType: 'json',
         timeout: 160000
@@ -1597,7 +1734,7 @@
           cutoutPerson.removeClass('is-switching').css('visibility', 'visible');
           cutoutState = 'ready';
           setMattingLoadingState(false);
-          notifyRembg('success', '已切换至 ' + (engine === 'rmbg2' ? 'RMBG-2.0' : 'BiRefNet') + ' 抠图引擎');
+          notifyRembg('success', describeEngineResult(res, engine));
 
           // If a background template (custom or preset) was already selected, auto-recomposite with the new cutout!
           if (currentTemplate && currentTemplate !== 'transparent' && currentTemplate !== 'none') {
@@ -1774,14 +1911,14 @@
           notifyRembg('info', 'AI 正在深度推理人像发丝与边缘，首次加载模型请稍候...');
         }
       }, 8000);
-      $.ajax({
+      photoboothTools.ajaxWithCsrf({
         url: 'api/rembgProcess.php',
         type: 'POST',
         data: {
           file: baseOriginalName,
           template: 'transparent',
           action: 'apply',
-          engine: selectedEngine || 'rmbg2'
+          engine: selectedEngine || 'rmbg14'
         },
         dataType: 'json',
         timeout: 160000
@@ -1833,7 +1970,7 @@
       playContourAnimation(imgElem, contourCanvas, options, function () {
         if (requestId !== cutoutRequestId) return;
         // 1. Contour flow finished -> keep background white/blank until user chooses a background template
-        var defaultBgUrl = options.autoBackground ? 'resources/img/templates/' + options.autoBackground + '.jpg' : 'transparent';
+        var defaultBgUrl = options.autoBackground ? 'resources/img/templates/' + options.autoBackground + '.jpg' : 'resources/img/templates/white.jpg';
         if (!currentTemplate) {
           currentTemplate = defaultBgUrl;
         }
@@ -2372,9 +2509,6 @@
       }
 
       // Purely update background layer on the unified canvas; keep person lighting & position completely unchanged
-      isBackendCompositeReady = false;
-      backendCompositeSrc = '';
-      backendCompositeTransformKey = '';
       loadActiveBackgroundImage(path);
       if (path === 'transparent' || path === 'none') {
         cutoutBg.css({
@@ -2412,13 +2546,11 @@
        Custom Template Interactive Transform & Drag Engine
        ======================================================== */
     function getNormalizedOffsetX() {
-      var box = cutoutFrame.length && cutoutFrame.width() > 20 ? cutoutFrame : cutoutViewport;
-      var vpW = box.width() || window.innerWidth;
+      var vpW = getCutoutFrameSize().w;
       return vpW > 0 ? customOffsetX / vpW : 0;
     }
     function getNormalizedOffsetY() {
-      var box = cutoutFrame.length && cutoutFrame.height() > 20 ? cutoutFrame : cutoutViewport;
-      var vpH = box.height() || window.innerHeight;
+      var vpH = getCutoutFrameSize().h;
       return vpH > 0 ? customOffsetY / vpH : 0;
     }
     function setCustomScale(val) {
@@ -2427,21 +2559,18 @@
       scheduleRecomposite();
     }
     function updateTransformView() {
-      // Apply scale & translation to background layer in canvas frame
-      cutoutBg.css({
-        'transform': "translate(".concat(customOffsetX, "px, ").concat(customOffsetY, "px) scale(").concat(customScale, ")"),
-        'transform-origin': 'center center'
-      });
-      var box = cutoutFrame.length && cutoutFrame.width() > 20 ? cutoutFrame : cutoutViewport;
-      var vpW = box.width() || window.innerWidth;
-      var vpH = box.height() || window.innerHeight;
-      var boxW = Math.min(vpW, vpH * 1.5) * 0.8 * customScale;
-      var boxH = boxW * (vpH / vpW);
+      var resolved = resolveCurrentLayout();
+      var bgRect = resolved.layout.background;
+      if (!bgRect) {
+        renderUnifiedCutoutCanvas();
+        return;
+      }
+      var box = canvasRectToDisplay(bgRect, resolved.size, resolved.layout);
       transformBox.css({
-        width: boxW + 'px',
-        height: boxH + 'px',
-        left: Math.round(cutoutFrameOriginLeft + vpW / 2 + customOffsetX - boxW / 2) + 'px',
-        top: Math.round(cutoutFrameOriginTop + vpH / 2 + customOffsetY - boxH / 2) + 'px'
+        width: Math.round(box.width) + 'px',
+        height: Math.round(box.height) + 'px',
+        left: Math.round(box.left) + 'px',
+        top: Math.round(box.top) + 'px'
       });
       lblBgScaleVal.text(Math.round(customScale * 100) + '%');
       renderUnifiedCutoutCanvas();
@@ -2521,13 +2650,11 @@
        Cutout Person Interactive Transform & Drag Engine
        ======================================================== */
     function getNormalizedPersonOffsetX() {
-      var box = cutoutFrame.length && cutoutFrame.width() > 20 ? cutoutFrame : cutoutViewport;
-      var vpW = box.width() || window.innerWidth;
+      var vpW = getCutoutFrameSize().w;
       return vpW > 0 ? personOffsetX / vpW : 0;
     }
     function getNormalizedPersonOffsetY() {
-      var box = cutoutFrame.length && cutoutFrame.height() > 20 ? cutoutFrame : cutoutViewport;
-      var vpH = box.height() || window.innerHeight;
+      var vpH = getCutoutFrameSize().h;
       return vpH > 0 ? personOffsetY / vpH : 0;
     }
     function setPersonScale(val) {
@@ -2536,35 +2663,13 @@
       schedulePersonRecomposite();
     }
     function updatePersonTransformView() {
-      if (cutoutPerson[0]) {
-        cutoutPerson[0].style.setProperty('transform', "translate(".concat(personOffsetX, "px, ").concat(personOffsetY, "px) scale(").concat(personScale, ")"), 'important');
-        cutoutPerson[0].style.setProperty('transform-origin', 'center center', 'important');
-      }
-      var box = cutoutFrame.length && cutoutFrame.width() > 20 ? cutoutFrame : cutoutViewport;
-      var vpW = box.width() || window.innerWidth;
-      var vpH = box.height() || window.innerHeight;
-      var img = personImg[0];
-      var natW = img && img.naturalWidth || vpW;
-      var natH = img && img.naturalHeight || vpH;
-      var imgRatio = natW / natH;
-      var vpRatio = vpW / vpH;
-      var baseW, baseH;
-      if (imgRatio > vpRatio) {
-        baseW = vpW;
-        baseH = vpW / imgRatio;
-      } else {
-        baseH = vpH;
-        baseW = vpH * imgRatio;
-      }
-      var boxW = baseW * personScale;
-      var boxH = baseH * personScale;
-      var centerX = cutoutFrameOriginLeft + vpW / 2 + personOffsetX;
-      var centerY = cutoutFrameOriginTop + vpH / 2 + personOffsetY;
+      var resolved = resolveCurrentLayout();
+      var box = canvasRectToDisplay(resolved.layout.person, resolved.size, resolved.layout);
       personTransformBox.css({
-        width: Math.round(boxW) + 'px',
-        height: Math.round(boxH) + 'px',
-        left: Math.round(centerX - boxW / 2) + 'px',
-        top: Math.round(centerY - boxH / 2) + 'px'
+        width: Math.round(box.width) + 'px',
+        height: Math.round(box.height) + 'px',
+        left: Math.round(box.left) + 'px',
+        top: Math.round(box.top) + 'px'
       });
       lblPersonScaleVal.text(Math.round(personScale * 100) + '%');
       renderUnifiedCutoutCanvas();
@@ -2726,47 +2831,91 @@
     }
     function uploadCustomTemplate(file) {
       var requestId = cutoutRequestId;
-      var formData = new FormData();
-      formData.append('template', file);
       var uploadBtn = $('#lblUploadTemplate');
       var originalText = uploadBtn.find('span').text();
-      uploadBtn.find('span').text('上传中...');
-      $.ajax({
-        url: 'api/uploadTemplate.php',
-        type: 'POST',
-        data: formData,
-        processData: false,
-        contentType: false,
-        dataType: 'json'
-      }).done(function (res) {
-        uploadBtn.find('span').text(originalText);
+      if (!file) return;
+      if (file.size > 15 * 1024 * 1024) {
         uploadInput.val('');
-        if (requestId !== cutoutRequestId) return;
-        if (res.success) {
-          var newCard = $("\n                        <div class=\"rembg-template-card active\" data-path=\"".concat(res.path, "\" data-name=\"\u81EA\u5B9A\u4E49: ").concat(res.name, "\" data-type=\"custom\">\n                            <div class=\"rembg-thumb-wrap\">\n                                <img src=\"").concat(res.path, "\" alt=\"").concat(res.name, "\" />\n                                <div class=\"rembg-badge\"><i class=\"fa fa-check\"></i></div>\n                                <button type=\"button\" class=\"rembg-template-del-btn\" data-path=\"").concat(res.path, "\" title=\"\u5220\u9664\u6B64\u80CC\u666F\u6A21\u677F\">\n                                    <i class=\"fa fa-trash-can\"></i>\n                                </button>\n                            </div>\n                            <div class=\"rembg-template-name\">\u81EA\u5B9A\u4E49: ").concat(res.name, "</div>\n                        </div>\n                    "));
-          grid.prepend(newCard);
-          applyTemplateComposite(res.path, '自定义: ' + res.name, newCard);
-        } else {
-          notifyRembg('error', res.error || '上传模板失败');
+        notifyRembg('error', '背景图片不能超过 15 MB');
+        return;
+      }
+      var objectUrl = URL.createObjectURL(file);
+      var probe = new Image();
+      probe.onload = function () {
+        URL.revokeObjectURL(objectUrl);
+        var shortEdge = Math.min(probe.naturalWidth, probe.naturalHeight);
+        if (shortEdge < 720) {
+          uploadInput.val('');
+          notifyRembg('error', '背景分辨率过低（' + probe.naturalWidth + '×' + probe.naturalHeight + '），短边至少需要 720 像素');
+          return;
         }
-      }).fail(function () {
-        uploadBtn.find('span').text(originalText);
+        performUpload();
+      };
+      probe.onerror = function () {
+        URL.revokeObjectURL(objectUrl);
         uploadInput.val('');
-        if (requestId !== cutoutRequestId) return;
-        notifyRembg('error', '上传背景模板失败');
-      });
+        notifyRembg('error', '无法读取背景图片，请更换有效的 JPG、PNG 或 WEBP 文件');
+      };
+      probe.src = objectUrl;
+      function performUpload() {
+        var formData = new FormData();
+        formData.append('template', file);
+        uploadBtn.find('span').text('上传中...');
+        photoboothTools.ajaxWithCsrf({
+          url: 'api/uploadTemplate.php',
+          type: 'POST',
+          data: formData,
+          processData: false,
+          contentType: false,
+          dataType: 'json'
+        }).done(function (res) {
+          uploadBtn.find('span').text(originalText);
+          uploadInput.val('');
+          if (requestId !== cutoutRequestId) return;
+          if (res.success) {
+            var newCard = $("\n                        <div class=\"rembg-template-card active\" data-path=\"".concat(res.path, "\" data-name=\"\u81EA\u5B9A\u4E49: ").concat(res.name, "\" data-type=\"custom\">\n                            <div class=\"rembg-thumb-wrap\">\n                                <img src=\"").concat(res.path, "\" alt=\"").concat(res.name, "\" />\n                                <div class=\"rembg-badge\"><i class=\"fa fa-check\"></i></div>\n                                <button type=\"button\" class=\"rembg-template-del-btn\" data-path=\"").concat(res.path, "\" title=\"\u5220\u9664\u6B64\u80CC\u666F\u6A21\u677F\">\n                                    <i class=\"fa fa-trash-can\"></i>\n                                </button>\n                            </div>\n                            <div class=\"rembg-template-name\">\u81EA\u5B9A\u4E49: ").concat(res.name, "</div>\n                        </div>\n                    "));
+            grid.prepend(newCard);
+            applyTemplateComposite(res.path, '自定义: ' + res.name, newCard);
+            if (res.quality && res.quality.warning) notifyRembg('warning', res.quality.warning);
+          } else {
+            notifyRembg('error', res.error || '上传模板失败');
+          }
+        }).fail(function (xhr) {
+          uploadBtn.find('span').text(originalText);
+          uploadInput.val('');
+          if (requestId !== cutoutRequestId) return;
+          var message = xhr && xhr.responseJSON && xhr.responseJSON.error ? xhr.responseJSON.error : '上传背景模板失败';
+          notifyRembg('error', message);
+        });
+      }
     }
     function completeRembgAndApplyToStage(opts) {
       opts = opts || {};
+      if (activeFinalizePromise) return activeFinalizePromise;
       if (cutoutState === 'extracting' || cutoutState === 'animating') {
         notifyRembg('info', '正在准备人物前景，请稍候');
-        return;
+        return Promise.resolve(false);
       }
-      var curStageEl = $('.stage[data-stage="result"]');
+      if (!window.isCutoutViewportActive()) return Promise.resolve(true);
+      var resultPage = $('.stage[data-stage="result"]');
+      if (!baseOriginalName) {
+        baseOriginalName = getCleanOriginalName(resultPage.attr('data-camera-img') || resultPage.attr('data-original-img') || resultPage.attr('data-img') || '');
+      } else {
+        baseOriginalName = getCleanOriginalName(baseOriginalName);
+      }
+      if (!baseOriginalName) {
+        notifyRembg('error', '没有找到原始照片，请重新拍摄后再试');
+        return Promise.resolve(false);
+      }
+      if (recompositeTimer) clearTimeout(recompositeTimer);
+      if (personRecompositeTimer) clearTimeout(personRecompositeTimer);
+      recompositeTimer = null;
+      personRecompositeTimer = null;
+      compositeDirty = false;
       pendingPreMergeSnapshot = {
-        prevImg: curStageEl.attr('data-img') || baseOriginalName || '',
-        prevOriginalImg: curStageEl.attr('data-original-img') || baseOriginalName || '',
-        prevMattedComposite: curStageEl.attr('data-matted-composite') || '',
+        prevImg: resultPage.attr('data-img') || baseOriginalName,
+        prevOriginalImg: resultPage.attr('data-original-img') || baseOriginalName,
+        prevMattedComposite: resultPage.attr('data-matted-composite') || '',
         prevFilter: window.currentActiveFilter || 'plain',
         template: currentTemplate || '',
         isCustomTemplateActive: isCustomTemplateActive,
@@ -2775,91 +2924,15 @@
         customOffsetY: customOffsetY,
         personScale: personScale,
         personOffsetX: personOffsetX,
-        personOffsetY: personOffsetY
+        personOffsetY: personOffsetY,
+        dofMode: currentDofMode,
+        detailMode: currentDetailMode
       };
-      if (recompositeTimer) {
-        clearTimeout(recompositeTimer);
-        recompositeTimer = null;
-      }
-      if (personRecompositeTimer) {
-        clearTimeout(personRecompositeTimer);
-        personRecompositeTimer = null;
-      }
-      compositeDirty = false;
-
-      // Capture exact normalized transforms BEFORE closing the right-side background drawer
       var snapOffsetX = isCustomTemplateActive ? getNormalizedOffsetX() : 0.0;
       var snapOffsetY = isCustomTemplateActive ? getNormalizedOffsetY() : 0.0;
       var snapPersonOffsetX = getNormalizedPersonOffsetX();
       var snapPersonOffsetY = getNormalizedPersonOffsetY();
-
-      // Immediately hide right-side "更换背景模板" drawer and transform controls on confirm
-      modal.removeClass('active sidenav--open').hide().attr('aria-hidden', 'true');
-      $('#btnClassicCustomBg, .rembgbtn').removeClass('active is-drawer-open').attr('aria-expanded', 'false');
-      $('.stage--result, body').removeClass('has-result-drawer-open');
-      transformBox.hide();
-      resizerBar.hide();
-      personTransformBox.hide();
-      personResizerBar.hide();
-      if (window.photoBooth && typeof window.photoBooth.layoutEditLayers === 'function') {
-        window.photoBooth.layoutEditLayers();
-      }
-      var tpl = currentTemplate || 'transparent';
-      if (!tpl || tpl === 'transparent' || tpl === 'none') {
-        var needsPersonTransform = Math.abs(personScale - 1.0) > 0.01 || Math.abs(personOffsetX) > 1 || Math.abs(personOffsetY) > 1;
-        if (!needsPersonTransform && latestCompositeFile) {
-          finalizeRequested = false;
-          finalizeStageReplacement();
-          return;
-        }
-        if (!baseOriginalName) {
-          var resultPage = $('.stage[data-stage="result"]');
-          baseOriginalName = getCleanOriginalName(resultPage.attr('data-camera-img') || resultPage.attr('data-original-img') || resultPage.attr('data-img') || '');
-        } else {
-          baseOriginalName = getCleanOriginalName(baseOriginalName);
-        }
-        var _myFinalizeId = ++finalizeRequestId;
-        isProcessingTemplate = true;
-        photoboothTools.ajaxWithCsrf({
-          url: 'api/rembgProcess.php',
-          type: 'POST',
-          data: {
-            file: baseOriginalName,
-            template: 'transparent',
-            action: 'apply',
-            engine: selectedEngine || 'birefnet',
-            person_scale: personScale,
-            person_offset_x: snapPersonOffsetX,
-            person_offset_y: snapPersonOffsetY
-          },
-          dataType: 'json',
-          timeout: 90000
-        }).done(function (res) {
-          if (_myFinalizeId !== finalizeRequestId) return;
-          isProcessingTemplate = false;
-          if (res && res.success && res.file) {
-            latestCompositeFile = res.file;
-          }
-          finalizeStageReplacement();
-        }).fail(function () {
-          if (_myFinalizeId !== finalizeRequestId) return;
-          isProcessingTemplate = false;
-          finalizeStageReplacement();
-        });
-        return;
-      }
-      if (compositeRequest && typeof compositeRequest.abort === 'function') {
-        try {
-          compositeRequest.abort();
-        } catch (e) {}
-        compositeRequest = null;
-      }
-      if (!baseOriginalName) {
-        var _resultPage = $('.stage[data-stage="result"]');
-        baseOriginalName = getCleanOriginalName(_resultPage.attr('data-camera-img') || _resultPage.attr('data-original-img') || _resultPage.attr('data-img') || '');
-      } else {
-        baseOriginalName = getCleanOriginalName(baseOriginalName);
-      }
+      var tpl = currentTemplate || 'resources/img/templates/white.jpg';
       var shouldRelight = !opts.skipRelight && !isRelightDisabledByPolicy() && $('.js-relight-confirm-checkbox:checked').length > 0;
       var domRelightVal = $('#settingRelightModel').length ? String($('#settingRelightModel').val() || '') : '';
       var cfgRelightVal = window.config && window.config.rembg && window.config.rembg.relight_model ? String(window.config.rembg.relight_model) : '';
@@ -2867,78 +2940,98 @@
       var relightExpectedMs = !activeRelightModel || activeRelightModel === 'dpr_lightweight' ? 3200 : activeRelightModel === 'lbm_relighting' ? 45000 : 12000;
       var myFinalizeId = ++finalizeRequestId;
       isProcessingTemplate = true;
-      if (shouldRelight) {
-        setMattingLoadingState(true, selectedEngine, {
-          isRelight: true,
-          relightModel: activeRelightModel || 'dpr_lightweight',
-          startPct: 8,
-          maxPct: 98,
-          expectedMs: relightExpectedMs,
-          customHint: '正在识别背景光源色彩与方向，进行人物光影重建…'
-        });
-      }
-      var relightPostData = {
-        file: baseOriginalName,
-        template: tpl,
-        action: 'apply',
-        engine: selectedEngine || 'birefnet',
-        relight: shouldRelight ? '1' : '0',
-        relight_model: activeRelightModel,
-        scale: isCustomTemplateActive ? customScale : 1.0,
-        offset_x: snapOffsetX,
-        offset_y: snapOffsetY,
-        person_scale: personScale,
-        person_offset_x: snapPersonOffsetX,
-        person_offset_y: snapPersonOffsetY
-      };
-      if (activeRelightRequest && typeof activeRelightRequest.abort === 'function') {
+      if (compositeRequest && typeof compositeRequest.abort === 'function') {
         try {
-          activeRelightRequest.abort();
+          compositeRequest.abort();
         } catch (e) {}
+        compositeRequest = null;
       }
-      activeRelightRequest = photoboothTools.ajaxWithCsrf({
-        url: 'api/rembgProcess.php',
-        type: 'POST',
-        data: relightPostData,
-        dataType: 'json',
-        timeout: 270000
-      }).done(function (res) {
-        if (myFinalizeId !== finalizeRequestId) return;
-        activeRelightRequest = null;
-        if (res && res.success && res.file) {
-          if (res.relight) {
-            window.__lastRelightMeta = res.relight;
-          }
-          latestCompositeFile = res.file;
-          isProcessingTemplate = false;
-          setMattingLoadingState(false);
-          finalizeStageReplacement();
-        } else {
-          isProcessingTemplate = false;
-          setMattingLoadingState(false);
-          if (latestCompositeFile) {
-            finalizeStageReplacement();
-          } else {
-            pendingPreMergeSnapshot = null;
-            notifyRembg('error', res && res.error ? res.error : '人物光影重建失败，请重试');
-          }
-        }
-      }).fail(function (xhr, status) {
+      modal.removeClass('active sidenav--open').hide().attr('aria-hidden', 'true');
+      $('#btnClassicCustomBg, .rembgbtn').removeClass('active is-drawer-open').attr('aria-expanded', 'false');
+      transformBox.hide();
+      resizerBar.hide();
+      personTransformBox.hide();
+      personResizerBar.hide();
+      setMattingLoadingState(true, selectedEngine, {
+        isRelight: shouldRelight,
+        relightModel: activeRelightModel || 'dpr_lightweight',
+        startPct: shouldRelight ? 8 : 10,
+        maxPct: 98,
+        expectedMs: shouldRelight ? relightExpectedMs : 12000,
+        customHint: shouldRelight ? '正在识别背景光源色彩与方向，进行人物光影重建…' : '正在把人物图层与背景合成为一张成片…'
+      });
+      activeFinalizePromise = new Promise(function (resolve) {
+        resolveActiveFinalize = resolve;
+      });
+      function failComposite(message) {
         if (myFinalizeId !== finalizeRequestId) return;
         activeRelightRequest = null;
         isProcessingTemplate = false;
         setMattingLoadingState(false);
-        if (status === 'abort') return;
-        if (latestCompositeFile) {
-          finalizeStageReplacement();
-        } else {
-          pendingPreMergeSnapshot = null;
-          notifyRembg('error', '人物光影重建超时，请重试');
+        pendingPreMergeSnapshot = null;
+        cancelRelightAndReturnToLayer();
+        notifyRembg('error', message);
+      }
+      activeRelightRequest = photoboothTools.ajaxWithCsrf({
+        url: 'api/rembgProcess.php',
+        type: 'POST',
+        data: {
+          file: baseOriginalName,
+          template: tpl,
+          action: 'apply',
+          engine: selectedEngine || 'rmbg14',
+          relight: shouldRelight ? '1' : '0',
+          relight_model: activeRelightModel,
+          scale: isCustomTemplateActive ? customScale : 1.0,
+          offset_x: snapOffsetX,
+          offset_y: snapOffsetY,
+          person_scale: personScale,
+          person_offset_x: snapPersonOffsetX,
+          person_offset_y: snapPersonOffsetY,
+          dof_mode: currentDofMode,
+          detail_mode: currentDetailMode,
+          min_output_width: rembgConfig.min_output_width || 1280,
+          min_output_height: rembgConfig.min_output_height || 720
+        },
+        dataType: 'json',
+        timeout: shouldRelight ? 270000 : 90000
+      }).done(function (res) {
+        if (myFinalizeId !== finalizeRequestId) return;
+        if (!res || !res.success || !res.file) {
+          failComposite(res && res.error ? res.error : '背景合成失败，请重试；已保留当前图层编辑状态');
+          return;
         }
+        if (res.relight) window.__lastRelightMeta = res.relight;
+        if (res.quality && res.quality.warning) {
+          window.__lastCompositeQuality = res.quality;
+          notifyRembg('warning', res.quality.warning);
+        } else {
+          window.__lastCompositeQuality = res.quality || null;
+        }
+        latestCompositeFile = res.file;
+        isProcessingTemplate = false;
+        setMattingLoadingState(false);
+        var applied = finalizeStageReplacement();
+        var resolve = resolveActiveFinalize;
+        activeFinalizePromise = null;
+        resolveActiveFinalize = null;
+        if (resolve) resolve(applied !== false);
+      }).fail(function (xhr, status) {
+        if (myFinalizeId !== finalizeRequestId || status === 'abort') return;
+        failComposite(xhr && xhr.responseJSON && xhr.responseJSON.error ? xhr.responseJSON.error : '背景合成超时或失败，请重试；已保留当前图层编辑状态');
       });
+      return activeFinalizePromise;
+    }
+    function ensureCutoutReady(opts) {
+      if (!window.isCutoutViewportActive() && !isProcessingTemplate) return Promise.resolve(true);
+      return completeRembgAndApplyToStage(opts);
     }
     function cancelRelightAndReturnToLayer() {
       finalizeRequestId++;
+      var resolve = resolveActiveFinalize;
+      activeFinalizePromise = null;
+      resolveActiveFinalize = null;
+      if (resolve) resolve(false);
       if (activeRelightRequest && typeof activeRelightRequest.abort === 'function') {
         try {
           activeRelightRequest.abort();
@@ -2986,6 +3079,14 @@
       cancelRelightAndReturnToLayer();
     });
     syncRelightCheckboxPolicy();
+    dofSelect.off('change.rembgQuality').on('change.rembgQuality', function () {
+      currentDofMode = ['off', 'natural', 'strong'].indexOf(this.value) !== -1 ? this.value : 'natural';
+      notifyRembg('info', '背景景深已设置，将在「完成并应用」时生效');
+    });
+    detailSelect.off('change.rembgQuality').on('change.rembgQuality', function () {
+      currentDetailMode = ['off', 'soft', 'auto', 'crisp'].indexOf(this.value) !== -1 ? this.value : 'auto';
+      notifyRembg('info', '成片细节已设置，将在「完成并应用」时生效');
+    });
     function undoLastRembgMerge() {
       var snap = mergeUndoStack.pop();
       if (!snap || !snap.prevImg) {
@@ -3014,6 +3115,10 @@
       personScale = snap.personScale || 1.0;
       personOffsetX = snap.personOffsetX || 0;
       personOffsetY = snap.personOffsetY || 0;
+      currentDofMode = snap.dofMode || 'natural';
+      currentDetailMode = snap.detailMode || 'auto';
+      dofSelect.val(currentDofMode);
+      detailSelect.val(currentDetailMode);
       latestCompositeFile = snap.prevMattedComposite || '';
       grid.find('.rembg-template-card').removeClass('active');
       if (currentTemplate) {
@@ -3054,7 +3159,7 @@
       if (!finalFile) {
         pendingPreMergeSnapshot = null;
         notifyRembg('error', '当前背景尚未成功合成，请重新选择背景后再完成');
-        return;
+        return false;
       }
       if (pendingPreMergeSnapshot && pendingPreMergeSnapshot.prevImg && pendingPreMergeSnapshot.prevImg !== finalFile) {
         mergeUndoStack.push(pendingPreMergeSnapshot);
@@ -3115,12 +3220,13 @@
         cutoutPerson[0].style.removeProperty('filter');
       }
 
-      // Reset active filter card back to "原图" (plain)
-      $('#filternav .filter-card, #filternav .sidenav-list-item, .filter-card, .sidenav-list-item').removeClass('filter-card--active sidenav-list-item--active focused');
-      $("#filternav .filter-card[data-filter=\"plain\"], #filternav .sidenav-list-item[data-filter=\"plain\"]").addClass('filter-card--active sidenav-list-item--active');
+      // Keep the user's filter. If one was selected during synthesis, apply the latest queued choice.
+      resultPage.toggleClass('is-transparent-output', !currentTemplate || currentTemplate === 'transparent' || currentTemplate === 'none');
       if (window.photoBooth) {
-        window.photoBooth.applyEditFilter('plain', true);
         window.photoBooth.setBaseImage(finalFile);
+        var filterToApply = window.__pendingCutoutFilter || window.currentActiveFilter || 'plain';
+        delete window.__pendingCutoutFilter;
+        window.photoBooth.applyEditFilter(filterToApply, true);
       }
 
       // 3. Update QR code on stage if visible
@@ -3136,11 +3242,23 @@
         window.photoBooth.resetTimeOut();
       }
       syncUndoMergeButton();
-      notifyRembg('success', '已替换为主界面成片，您可继续选择滤镜或点击「撤销合层」回退');
+      notifyRembg('success', '已完成并应用，人像与背景已合成为一张成片；可继续选择滤镜或撤销合层');
+      return true;
     }
 
     /* Comprehensive cleanup and state reset when user takes a new picture */
     function cleanupRembg() {
+      finalizeRequestId++;
+      if (resolveActiveFinalize) resolveActiveFinalize(false);
+      activeFinalizePromise = null;
+      resolveActiveFinalize = null;
+      if (activeRelightRequest && typeof activeRelightRequest.abort === 'function') {
+        try {
+          activeRelightRequest.abort();
+        } catch (e) {}
+      }
+      activeRelightRequest = null;
+      delete window.__pendingCutoutFilter;
       compositeRequestId++;
       if (compositeRequest) compositeRequest.abort();
       compositeRequest = null;
@@ -3230,7 +3348,7 @@
 
       // Clear result stage cutout state and original image reference
       var resultPage = $('.stage[data-stage="result"]');
-      resultPage.removeClass('cutout-mode-active has-result-drawer-open');
+      resultPage.removeClass('cutout-mode-active has-result-drawer-open is-transparent-output');
       $('body').removeClass('has-result-drawer-open');
       $('.stage--result .stage-image, #result--img').stop(true, true).show().css('opacity', '');
       resultPage.removeAttr('data-original-img');
@@ -3251,6 +3369,17 @@
       cleanupRembg();
     });
     function revertToOriginal() {
+      finalizeRequestId++;
+      if (resolveActiveFinalize) resolveActiveFinalize(false);
+      activeFinalizePromise = null;
+      resolveActiveFinalize = null;
+      if (activeRelightRequest && typeof activeRelightRequest.abort === 'function') {
+        try {
+          activeRelightRequest.abort();
+        } catch (e) {}
+      }
+      activeRelightRequest = null;
+      delete window.__pendingCutoutFilter;
       compositeRequestId++;
       if (compositeRequest) compositeRequest.abort();
       compositeRequest = null;
@@ -3308,7 +3437,7 @@
       resizerBar.hide();
       personTransformBox.hide();
       personResizerBar.hide();
-      resultPage.removeClass('cutout-mode-active has-result-drawer-open');
+      resultPage.removeClass('cutout-mode-active has-result-drawer-open is-transparent-output');
       $('body').removeClass('has-result-drawer-open');
       $('.stage--result .stage-image, #result--img').stop(true, true).show().css('opacity', '');
       var origUrl = '/data/images/' + origCapture + '?v=' + Date.now();
@@ -3347,6 +3476,10 @@
     }
     window.startMattingAndFlow = startMattingAndFlow;
     window.completeRembgAndApplyToStage = completeRembgAndApplyToStage;
+    window.ensureCutoutReady = ensureCutoutReady;
+    window.isCutoutCompositeProcessing = function () {
+      return Boolean(isProcessingTemplate);
+    };
     window.isCutoutViewportActive = function () {
       return $('#stageCutoutViewport').is(':visible') || $('#stagePersonTransformBox').is(':visible');
     };

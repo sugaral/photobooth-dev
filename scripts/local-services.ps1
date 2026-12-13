@@ -105,7 +105,7 @@ function Stop-ServiceProcesses {
                 $state = $raw | ConvertFrom-Json -ErrorAction SilentlyContinue
                 foreach ($entry in $state) {
                     if ($entry.id) {
-                        $p = Get-Process -Id $entry.id -ErrorAction SilentlyContinue
+                        $p = Get-OwnedProcess $entry
                         if ($p -and !$p.HasExited) {
                             try {
                                 & taskkill.exe /PID $entry.id /T /F 2>&1 | Out-Null
@@ -130,8 +130,14 @@ function Stop-ServiceProcesses {
             foreach ($conn in $conns) {
                 if ($conn.OwningProcess -and $conn.OwningProcess -gt 0) {
                     $proc = Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue
-                    if ($proc -and ($proc.ProcessName -match 'php|python')) {
-                        Write-Host "释放端口 $port 上的残留服务进程: $($proc.ProcessName) (PID $($conn.OwningProcess))..." -ForegroundColor Yellow
+                    $belongs = $false
+                    if ($proc) {
+                        try {
+                            $belongs = ($proc.Path -and $proc.Path -like "*$projectRoot*")
+                        } catch {}
+                    }
+                    if ($proc -and ($proc.ProcessName -match 'php|python') -and $belongs) {
+                        Write-Host "释放端口 $port 上的本机服务进程: $($proc.ProcessName) (PID $($conn.OwningProcess))..." -ForegroundColor Yellow
                         & taskkill.exe /PID $conn.OwningProcess /T /F 2>&1 | Out-Null
                         $stoppedAny = $true
                     }
@@ -147,8 +153,7 @@ function Stop-ServiceProcesses {
         $wmiProcs = Get-CimInstance Win32_Process | Where-Object {
             ($_.Name -match 'python|php') -and (
                 ($_.ExecutablePath -and $_.ExecutablePath -like "*$projectRoot*") -or
-                ($_.CommandLine -and $_.CommandLine -like "*$projectRoot*") -or
-                ($_.CommandLine -and ($_.CommandLine -match 'rembg_service|local-router|beauty_core|matting_core|faceswap_core'))
+                ($_.CommandLine -and $_.CommandLine -like "*$projectRoot*")
             )
         }
         foreach ($wp in $wmiProcs) {
@@ -161,12 +166,6 @@ function Stop-ServiceProcesses {
             }
         }
     } catch {}
-
-    # 4. 清理退出标记
-    $exitFlag = Join-Path $projectRoot 'admin_exit.flag'
-    if (Test-Path -LiteralPath $exitFlag) {
-        Remove-Item -LiteralPath $exitFlag -Force -ErrorAction SilentlyContinue
-    }
 
     if ($stoppedAny) {
         Start-Sleep -Milliseconds 600
@@ -233,7 +232,24 @@ if ($Action -eq 'status') {
 # --- 处理 stop ---
 if ($Action -eq 'stop') {
     Write-Host "正在停止 Photobooth 本地服务..." -ForegroundColor Cyan
+    # The kiosk watchdog treats this file as its graceful-exit signal. Write it
+    # before killing PHP, otherwise the watchdog restarts the service 2.5s later.
+    $exitFlag = Join-Path $projectRoot 'admin_exit.flag'
+    try { Set-Content -LiteralPath $exitFlag -Value (Get-Date -Format o) -Encoding UTF8 -Force } catch {}
+    Start-Sleep -Seconds 2
     $stopped = Stop-ServiceProcesses
+    try {
+        $kioskProcs = Get-CimInstance Win32_Process | Where-Object {
+            $_.Name -match 'PhotoboothKiosk' -and (
+                ($_.ExecutablePath -and $_.ExecutablePath -like "*$projectRoot*") -or
+                ($_.CommandLine -and $_.CommandLine -like "*$projectRoot*")
+            )
+        }
+        foreach ($kp in $kioskProcs) {
+            & taskkill.exe /PID $kp.ProcessId /T /F 2>&1 | Out-Null
+            $stopped = $true
+        }
+    } catch {}
     if ($stopped) {
         Write-Host "Photobooth 服务已完全停止并释放端口。" -ForegroundColor Green
     } else {
@@ -245,12 +261,16 @@ if ($Action -eq 'stop') {
 # --- 处理 restart ---
 if ($Action -eq 'restart') {
     Write-Host "正在重启 Photobooth 服务..." -ForegroundColor Cyan
+    $exitFlag = Join-Path $projectRoot 'admin_exit.flag'
+    if (Test-Path -LiteralPath $exitFlag) { Remove-Item -LiteralPath $exitFlag -Force -ErrorAction SilentlyContinue }
     Stop-ServiceProcesses | Out-Null
     Start-Sleep -Seconds 1
     $Action = 'start'
 }
 
 # --- 处理 start ---
+$startExitFlag = Join-Path $projectRoot 'admin_exit.flag'
+if (Test-Path -LiteralPath $startExitFlag) { Remove-Item -LiteralPath $startExitFlag -Force -ErrorAction SilentlyContinue }
 # 1. 检查是否已经处于正常运行状态
 if (Test-ServicesHealthy) {
     $activeWebPort = Get-SavedPort $webPortPath 8000
@@ -320,17 +340,30 @@ Test-Runtime $python
 Test-Runtime $php
 
 $startedProcesses = @()
+# Rotate previous logs instead of letting Start-Process truncate the only
+# evidence of a crash. Keep one previous generation.
+foreach ($logName in @('ai.stdout.log', 'ai.stderr.log', 'web.stdout.log', 'web.stderr.log', 'gateway.log')) {
+    $logPath = Join-Path $logDirectory $logName
+    if (Test-Path -LiteralPath $logPath) {
+        $previous = Join-Path $logDirectory ($logName + '.previous')
+        if (Test-Path -LiteralPath $previous) {
+            Remove-Item -LiteralPath $previous -Force -ErrorAction SilentlyContinue
+        }
+        Move-Item -LiteralPath $logPath -Destination $previous -Force -ErrorAction SilentlyContinue
+    }
+}
 try {
     Write-Host "正在启动 AI 抠图/换脸引擎 (端口 $aiPort)..." -ForegroundColor Cyan
     $ai = Start-Process -FilePath $python -ArgumentList '-u', 'bin/rembg_service.py', '--port', "$aiPort" -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'ai.stdout.log') -RedirectStandardError (Join-Path $logDirectory 'ai.stderr.log')
     $startedProcesses += $ai
 
     Write-Host "正在启动 Web 网页服务 (端口 $webPort)..." -ForegroundColor Cyan
-    $web = Start-Process -FilePath $php -ArgumentList '-d', 'max_execution_time=300', '-d', 'max_input_time=300', '-d', 'session.save_path=data/tmp', '-S', "0.0.0.0:$webPort", '-t', '.', 'scripts/local-router.php' -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'web.stdout.log') -RedirectStandardError (Join-Path $logDirectory 'web.stderr.log')
+    $gatewayScript = Join-Path $projectRoot 'bin/php_gateway.py'
+    $web = Start-Process -FilePath $python -ArgumentList '-u', $gatewayScript, '--host', '0.0.0.0', '--port', "$webPort", '--workers', '4', '--php', $php, '--root', $projectRoot, '--router', 'scripts/local-router.php' -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'web.stdout.log') -RedirectStandardError (Join-Path $logDirectory 'web.stderr.log')
     $startedProcesses += $web
 
     $ready = $false
-    $deadline = (Get-Date).AddSeconds(120)
+    $deadline = (Get-Date).AddSeconds(240)
     $lastReadinessError = ''
     while ((Get-Date) -lt $deadline) {
         $failure = Get-ServiceFailure $ai 'AI' (Join-Path $logDirectory 'ai.stderr.log')
@@ -340,7 +373,7 @@ try {
         try {
             $health = Invoke-RestMethod "http://127.0.0.1:$aiPort/ready" -TimeoutSec 2
             $page = Invoke-WebRequest "http://127.0.0.1:$webPort/" -UseBasicParsing -TimeoutSec 10
-            if ($health.status -eq 'ok' -and $page.StatusCode -eq 200) { $ready = $true; break }
+            if ($health.status -eq 'ok' -and $health.warm -ne $false -and $page.StatusCode -eq 200) { $ready = $true; break }
         } catch { $lastReadinessError = $_.Exception.Message }
         Start-Sleep -Milliseconds 500
     }
@@ -357,6 +390,20 @@ try {
     }
     $records | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding UTF8
 
+    # Phones on the hotspot must be able to reach port 8000. This requires
+    # elevation; when unavailable, print an actionable warning instead of
+    # silently leaving the QR code unusable.
+    try {
+        $ruleName = "Photobooth Web $webPort"
+        $existing = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
+        if (!$existing) {
+            New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow -Protocol TCP -LocalPort $webPort -Profile Any -ErrorAction Stop | Out-Null
+            Write-Host "  已添加 Windows 防火墙入站规则 (TCP $webPort)。" -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "  [提示] 未能自动添加防火墙规则，手机扫码可能需要管理员放行 TCP $webPort。" -ForegroundColor Yellow
+    }
+
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "Photobooth 本地服务启动成功！" -ForegroundColor Green
     Write-Host "  Photobooth 首页:  http://127.0.0.1:$webPort/" -ForegroundColor Cyan
@@ -367,7 +414,7 @@ try {
     Write-Host "      如需重启服务，请运行 .\restart.ps1" -ForegroundColor Yellow
 } catch {
     foreach ($process in $startedProcesses) {
-        if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+        if ($process -and !$process.HasExited) { & taskkill.exe /PID $process.Id /T /F 2>&1 | Out-Null }
     }
     if (Test-Path -LiteralPath $statePath) { Remove-Item -LiteralPath $statePath -Force -ErrorAction SilentlyContinue }
     throw

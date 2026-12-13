@@ -74,12 +74,17 @@ if (!empty($invalidEmails)) {
 
 if ($config['mail']['send_all_later']) {
     $mailService = MailService::getInstance();
-    // Save each recipient to the database
-    foreach ($recipients as $recipient) {
-        $mailService->addRecipientToDatabase($recipient);
+    if ($mailService->isAvailable()) {
+        foreach ($recipients as $recipient) {
+            try {
+                $mailService->addRecipientToDatabase($recipient);
+            } catch (\Throwable $error) {
+                $logger->warning('Could not persist recipient: ' . $error->getMessage());
+            }
+        }
     }
-    echo json_encode(['success' => true, 'saved' => true]);
-    exit();
+    // Do not return a fake "saved" success: continue and actually send the
+    // photo. The previous implementation queued nothing and no worker existed.
 }
 
 if (empty($_POST['image'])) {
@@ -127,6 +132,7 @@ $path = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR;
 foreach ($recipients as $recipient) {
     // Create a new PHPMailer object for each recipient
     $mail = new PHPMailer();
+    $mail->CharSet = 'UTF-8';
     $mail->setLanguage($config['ui']['language'], '../vendor/PHPMailer/language/');
     $mail->isSMTP();
     $mail->Host = $config['mail']['host'];
@@ -134,7 +140,9 @@ foreach ($recipients as $recipient) {
     $mail->SMTPDebug = 0;
     $mail->Username = $config['mail']['username'];
     $mail->Password = $config['mail']['password'];
-    $mail->SMTPSecure = $config['mail']['secure'];
+    $mail->SMTPSecure = $config['mail']['secure'] instanceof \BackedEnum
+        ? $config['mail']['secure']->value
+        : (string) $config['mail']['secure'];
     $mail->Port = $config['mail']['port'];
     $mail->setFrom($config['mail']['fromAddress'], $config['mail']['fromName']);
 
@@ -161,9 +169,9 @@ foreach ($recipients as $recipient) {
     if (!$mail->addAttachment($path . $postImage)) {
         $data = [
             'success' => false,
-            'error' => 'File error: ' . $path . $postImage,
+            'error' => '邮件附件读取失败，请联系店员',
         ];
-        $logger->debug('message', $data);
+        $logger->error('Mail attachment failed: ' . $path . $postImage);
         echo json_encode($data);
         exit();
     }
@@ -172,9 +180,9 @@ foreach ($recipients as $recipient) {
     if (!$mail->send()) {
         $data = [
             'success' => false,
-            'error' => 'Failed to send email to ' . $recipient . '. Error: ' . $mail->ErrorInfo,
+            'error' => '邮件发送失败，请稍后重试或联系店员',
         ];
-        $logger->debug('message', $data);
+        $logger->error('Mail send failed for ' . $recipient . ': ' . $mail->ErrorInfo);
         echo json_encode($data);
         exit();
     }

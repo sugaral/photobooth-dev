@@ -628,6 +628,7 @@ var photoboothTools = function () {
           filename: imageSrc,
           copies: copies
         }, csrf.key, csrf.token),
+        dataType: 'json',
         success: function success(data) {
           api.console.log('Picture processed: ', data);
           if (data.status == 'locking') {
@@ -646,12 +647,16 @@ var photoboothTools = function () {
               api.overlay.showError(api.getTranslation('error'));
             }
             api.resetPrintErrorMessage(cb, config.print.time);
-          } else {
+          } else if (data && data.status === 'ok') {
             setTimeout(function () {
               api.overlay.close();
               cb();
               api.isPrinting = false;
             }, config.print.time);
+          } else {
+            api.console.log('ERROR: Unexpected print response: ', data);
+            api.overlay.showError(data && data.error ? data.error : api.getTranslation('error'));
+            api.resetPrintErrorMessage(cb, config.print.time);
           }
         },
         error: function error(jqXHR, textStatus) {

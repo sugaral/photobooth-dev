@@ -1,6 +1,7 @@
 <?php
 
 use Photobooth\Service\AssetService;
+use Photobooth\Utility\PathUtility;
 
 $assetService = AssetService::getInstance();
 
@@ -30,6 +31,9 @@ $assetService = AssetService::getInstance();
     <link rel="stylesheet" href="<?=$assetService->getUrl('node_modules/material-icons/iconfont/material-icons.css')?>">
     <link rel="stylesheet" href="<?=$assetService->getUrl('node_modules/material-icons/css/material-icons.css')?>">
     <link rel="stylesheet" href="<?=$assetService->getUrl('resources/css/tailwind.admin.css')?>" />
+    <?php if (is_file(PathUtility::getAbsolutePath('private/admin-tech.css'))): ?>
+    <link rel="stylesheet" href="<?=$assetService->getUrl('private/admin-tech.css')?>" />
+    <?php endif; ?>
 
     <!-- js -->
     <script type="text/javascript" src="<?=$assetService->getUrl('node_modules/jquery/dist/jquery.min.js')?>"></script>
@@ -39,5 +43,41 @@ $assetService = AssetService::getInstance();
             --brand-2: <?=$config['colors']['primary_light'];?>;
         }
     </style>
+    <script>
+    (function () {
+        function hideEnglishTooltips() {
+            document.querySelectorAll('.tooltip').forEach(function (tip) {
+                var text = (tip.textContent || '').trim();
+                if (text && /[A-Za-z]/.test(text) && !/[\u4e00-\u9fff]/.test(text)) {
+                    tip.style.display = 'none';
+                }
+            });
+            // The admin's older help tooltips use native title attributes.
+            // Remove English-only titles so no English help bubble can appear.
+            document.querySelectorAll('[title]').forEach(function (el) {
+                var title = (el.getAttribute('title') || '').trim();
+                if (title && /[A-Za-z]/.test(title) && !/[\u4e00-\u9fff]/.test(title)) {
+                    el.removeAttribute('title');
+                }
+            });
+            // English hover-help bubbles inside setting-card headers.
+            document.querySelectorAll('.adminSettingCard-header span.absolute').forEach(function (el) {
+                var text = (el.textContent || '').trim();
+                if (text && /[A-Za-z]/.test(text) && !/[\u4e00-\u9fff]/.test(text)) {
+                    el.style.display = 'none';
+                }
+            });
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () {
+                hideEnglishTooltips();
+                new MutationObserver(hideEnglishTooltips).observe(document.body, { childList: true, subtree: true });
+            });
+        } else {
+            hideEnglishTooltips();
+            new MutationObserver(hideEnglishTooltips).observe(document.body, { childList: true, subtree: true });
+        }
+    })();
+    </script>
 </head>
 <body class="w-full h-screen overflow-hidden fixed">

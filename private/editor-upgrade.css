@@ -961,7 +961,7 @@
     --ink: #10132a;
     --blue: #3a6bff;
     --violet: #06b6d4;
-    --green: #10b981;
+    --green: #60a5fa;
     --mut: rgba(16, 19, 42, .5);
     position: fixed !important;
     inset: 0 !important;
@@ -1214,7 +1214,7 @@
     align-items: center;
     justify-content: center;
     font-size: 32px;
-    color: #059669;
+    color: #2563eb;
     background: linear-gradient(135deg, rgba(58, 107, 255, .12), rgba(16, 185, 129, .18));
     border: 1px solid rgba(16, 185, 129, .24);
 }
@@ -1260,7 +1260,7 @@
 
 #pbCaptureLoader .pb-loader-btn--primary {
     color: #fff;
-    background: linear-gradient(135deg, #2563eb, #10b981);
+    background: linear-gradient(135deg, #2563eb, #60a5fa);
     box-shadow: 0 10px 24px rgba(16, 185, 129, .28);
 }
 
@@ -1322,12 +1322,12 @@
 /* Zone 1: 创作修图 */
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg,
 .stage--result .result-sidebar .sidebar-section--edit .button.rembgbtn {
-    background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%) !important;
+    background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%) !important;
     border-color: rgba(16, 185, 129, 0.28) !important;
 }
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg .button--icon,
 .stage--result .result-sidebar .sidebar-section--edit .button.rembgbtn .button--icon {
-    color: #059669 !important;
+    color: #2563eb !important;
 }
 
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicToggleFilters {
@@ -1347,11 +1347,11 @@
 }
 
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicAddSignature {
-    background: linear-gradient(135deg, #ccfbf1 0%, #99f6e4 100%) !important;
+    background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%) !important;
     border-color: rgba(20, 184, 166, 0.28) !important;
 }
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicAddSignature .button--icon {
-    color: #0f766e !important;
+    color: #1e40af !important;
 }
 
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicInsertText {
@@ -1373,12 +1373,12 @@
 /* Zone 2: 出片交付 */
 .stage--result .result-sidebar .button.printbtn,
 .stage--result .result-sidebar .button.primary-delivery-btn {
-    background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%) !important;
+    background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%) !important;
     border-color: rgba(5, 150, 105, 0.30) !important;
 }
 .stage--result .result-sidebar .button.printbtn .button--icon,
 .stage--result .result-sidebar .button.primary-delivery-btn .button--icon {
-    color: #047857 !important;
+    color: #1d4ed8 !important;
 }
 
 .stage--result .result-sidebar #btnCommercialPrintPreview {
@@ -1458,7 +1458,7 @@
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg.active,
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg.is-drawer-open,
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg[aria-expanded="true"] {
-    background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%) !important;
+    background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%) !important;
 }
 
 .stage--result .result-sidebar .sidebar-section--edit .button.active .button--label,
@@ -1485,7 +1485,7 @@
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg.active .button--icon,
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg.is-drawer-open .button--icon,
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg[aria-expanded="true"] .button--icon {
-    color: #059669 !important;
+    color: #2563eb !important;
 }
 
 .stage--result .result-sidebar .sidebar-section--edit #btnClassicCustomBg.is-matting-loading .button--icon::before {
@@ -2039,7 +2039,7 @@
     width: 66px;
     height: 36px;
     border-radius: 34px 34px 0 0;
-    background: #147a63;
+    background: #1d4ed8;
     border: 2px solid rgba(255, 255, 255, 0.85);
     border-bottom: none;
     margin-top: -2px;
@@ -2062,7 +2062,7 @@
 }
 
 .portal-cam-chip i {
-    color: #10b981;
+    color: #60a5fa;
     font-size: 0.56rem;
 }
 
@@ -2454,7 +2454,7 @@
 }
 
 #stageMattingLoader .matting-hud-tag--tl { top: 18px; left: 20px; }
-#stageMattingLoader .matting-hud-tag--br { bottom: 18px; right: 20px; color: #047857; }
+#stageMattingLoader .matting-hud-tag--br { bottom: 18px; right: 20px; color: #1d4ed8; }
 
 #stageMattingLoader .matting-hud-panel {
     display: flex;
@@ -2472,7 +2472,7 @@
     border-radius: 999px;
     background: rgba(16, 185, 129, 0.11);
     border: 1px solid rgba(16, 185, 129, 0.24);
-    color: #047857;
+    color: #1d4ed8;
     font-size: 11.5px;
     font-weight: 700;
     letter-spacing: 0.06em;
@@ -2544,7 +2544,7 @@
 #stageMattingLoader .matting-step.is-active .matting-step-idx,
 #stageMattingLoader .matting-step.is-done .matting-step-idx {
     color: #fff;
-    background: linear-gradient(135deg, #3a6bff, #10b981);
+    background: linear-gradient(135deg, #3a6bff, #60a5fa);
 }
 
 #stageMattingLoader .matting-step-copy {
@@ -2575,12 +2575,12 @@
 }
 
 #stageMattingLoader .matting-step.is-active .matting-step-state {
-    background: #10b981;
+    background: #60a5fa;
     box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22);
 }
 
 #stageMattingLoader .matting-step.is-done .matting-step-state {
-    background: #059669;
+    background: #2563eb;
 }
 
 #stageMattingLoader .matting-hud-meter {
@@ -2604,7 +2604,7 @@
 #stageMattingLoader .matting-eq i {
     width: 3px;
     border-radius: 3px;
-    background: linear-gradient(180deg, #3a6bff, #10b981);
+    background: linear-gradient(180deg, #3a6bff, #60a5fa);
     animation: mattingEqWave 0.9s ease-in-out infinite;
 }
 
@@ -2640,7 +2640,7 @@
     font-size: 20px;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
-    background: linear-gradient(90deg, #2563eb, #10b981);
+    background: linear-gradient(90deg, #2563eb, #60a5fa);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -2661,7 +2661,7 @@
     width: 18%;
     height: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg, #3a6bff, #06b6d4, #10b981);
+    background: linear-gradient(90deg, #3a6bff, #06b6d4, #60a5fa);
     box-shadow: 0 0 12px rgba(16, 185, 129, 0.42);
     transition: width 0.25s ease;
     overflow: hidden;
@@ -2685,7 +2685,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #10b981;
+    background: #60a5fa;
     box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
     animation: mattingDotPulse 1.3s ease-out infinite;
 }
@@ -2805,7 +2805,7 @@
 }
 
 #stageMattingLoader.is-relight-mode .matting-hud-pct {
-    background: linear-gradient(90deg, #d97706, #2563eb, #059669);
+    background: linear-gradient(90deg, #d97706, #2563eb, #2563eb);
     -webkit-background-clip: text;
     background-clip: text;
 }
@@ -2815,7 +2815,7 @@
 }
 
 #stageMattingLoader.is-relight-mode .matting-progress-track i {
-    background: linear-gradient(90deg, #f59e0b, #2563eb, #10b981);
+    background: linear-gradient(90deg, #f59e0b, #2563eb, #60a5fa);
     box-shadow: 0 0 12px rgba(37, 99, 235, 0.28);
 }
 
@@ -2858,7 +2858,7 @@
     width: 15px !important;
     height: 15px !important;
     margin: 0 !important;
-    accent-color: #10b981 !important;
+    accent-color: #60a5fa !important;
     cursor: pointer !important;
     flex-shrink: 0 !important;
 }
@@ -3203,4 +3203,1286 @@ body:has(.stage--loader.stage--active) #preview--ipcam {
     display: none !important;
     opacity: 0 !important;
     pointer-events: none !important;
+}
+
+/* Global cyber theme: portal cards must stay dark even for the featured variant. */
+.portal-card {
+    background: rgba(4, 22, 32, 0.94) !important;
+    border: 1px solid rgba(47, 123, 255, 0.24) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), 0 0 26px rgba(47, 123, 255, 0.08), inset 0 0 0 1px rgba(47, 123, 255, 0.05) !important;
+}
+
+.portal-card--featured {
+    background:
+        radial-gradient(circle at 20% 0%, rgba(47, 123, 255, 0.12), transparent 42%),
+        linear-gradient(180deg, #082530 0%, #04151e 100%) !important;
+    border-color: rgba(47, 123, 255, 0.4) !important;
+}
+
+.portal-card:hover {
+    border-color: rgba(47, 123, 255, 0.62) !important;
+    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.62), 0 0 34px rgba(47, 123, 255, 0.18), inset 0 0 0 1px rgba(47, 123, 255, 0.12) !important;
+}
+
+.portal-card__title {
+    color: #edfeff !important;
+    text-shadow: 0 0 14px rgba(47, 123, 255, 0.18);
+}
+
+.portal-card__subtitle {
+    color: #a8dbe0 !important;
+}
+
+.portal-card__visual {
+    background: rgba(47, 123, 255, 0.055) !important;
+    border-color: rgba(47, 123, 255, 0.18) !important;
+}
+
+.portal-card__badge {
+    background: rgba(47, 123, 255, 0.08) !important;
+    color: #dbeafe !important;
+    border-color: rgba(47, 123, 255, 0.22) !important;
+}
+
+.portal-card__pills span,
+.portal-card__pill {
+    background: rgba(47, 123, 255, 0.07) !important;
+    color: #b9f8f0 !important;
+    border-color: rgba(47, 123, 255, 0.18) !important;
+}
+
+.portal-card__cta {
+    color: #ffffff !important;
+    border-color: #9cc7ff !important;
+    box-shadow: 0 0 22px rgba(47, 123, 255, 0.2) !important;
+}
+
+.portal-card--ai .portal-card__cta {
+    background: linear-gradient(135deg, #9b7bff, #d8b4fe) !important;
+}
+
+.portal-card--workshop .portal-card__cta {
+    background: linear-gradient(135deg, #ffd166, #ffb703) !important;
+}
+
+.portal-card--featured .portal-card__cta {
+    background: linear-gradient(135deg, #2f7bff, #3b82f6) !important;
+}
+/* Tech-tinted card previews. */
+.portal-cam-frame {
+    background:
+        radial-gradient(circle at 50% 42%, rgba(47, 123, 255, 0.12), transparent 48%),
+        linear-gradient(145deg, #061b25, #031017) !important;
+    border: 1px solid rgba(47, 123, 255, 0.2) !important;
+}
+
+.portal-cam-grid--h {
+    border-top-color: rgba(47, 123, 255, 0.22) !important;
+    border-bottom-color: rgba(47, 123, 255, 0.22) !important;
+}
+
+.portal-cam-grid--v {
+    border-left-color: rgba(47, 123, 255, 0.22) !important;
+    border-right-color: rgba(47, 123, 255, 0.22) !important;
+}
+
+.portal-cam-chip {
+    background: rgba(47, 123, 255, 0.09) !important;
+    color: #dbeafe !important;
+    border: 1px solid rgba(47, 123, 255, 0.22);
+}
+
+.portal-cam-head {
+    background: #b9e8df !important;
+    border-color: rgba(156, 199, 255, 0.7) !important;
+}
+
+.portal-cam-shoulders {
+    background: #1d4ed8 !important;
+    border-color: rgba(156, 199, 255, 0.5) !important;
+}
+
+.portal-preview--collage {
+    background:
+        radial-gradient(circle at 50% 45%, rgba(47, 123, 255, 0.08), transparent 55%),
+        linear-gradient(145deg, #061b25, #031017) !important;
+    border: 1px solid rgba(47, 123, 255, 0.16);
+}
+
+.portal-collage-sheet {
+    background: rgba(5, 22, 31, 0.96) !important;
+    border-color: rgba(47, 123, 255, 0.22) !important;
+    box-shadow: 0 0 16px rgba(47, 123, 255, 0.08) !important;
+}
+
+.portal-collage-cell {
+    background: rgba(47, 123, 255, 0.16) !important;
+    color: #dbeafe !important;
+}
+
+.portal-collage-cell:nth-child(2) { background: rgba(139, 108, 255, 0.24) !important; }
+.portal-collage-cell:nth-child(3) { background: rgba(47, 123, 255, 0.2) !important; }
+.portal-collage-cell:nth-child(4) { background: rgba(255, 112, 180, 0.2) !important; }
+
+.portal-collage-cell i,
+.portal-collage-sheet i {
+    color: #e9feff !important;
+}
+.portal-collage-cell i, .portal-collage-sheet i { color: #e9feff !important; text-shadow: 0 0 8px rgba(47, 123, 255, .35); }
+
+/* Result sidebar: override the legacy pastel per-button palette. */
+body .stage--result .result-sidebar .sidebar-section .button,
+body .stage--result .result-sidebar .sidebar-section .button[id] {
+    background: rgba(4, 25, 35, 0.92) !important;
+    color: #e9feff !important;
+    border: 1px solid rgba(47, 123, 255, 0.26) !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), inset 0 0 12px rgba(47, 123, 255, 0.035) !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section .button:hover,
+body .stage--result .result-sidebar .sidebar-section .button[id]:hover {
+    background: rgba(47, 123, 255, 0.1) !important;
+    border-color: rgba(47, 123, 255, 0.58) !important;
+    box-shadow: 0 0 26px rgba(47, 123, 255, 0.2), inset 0 0 12px rgba(47, 123, 255, 0.06) !important;
+}
+
+body .stage--result .result-sidebar .button .button--label,
+body .stage--result .result-sidebar .sidebar-section .button .button--label {
+    color: #e9feff !important;
+}
+
+body .stage--result .result-sidebar .button .button--icon,
+body .stage--result .result-sidebar .sidebar-section .button .button--icon {
+    color: #9cc7ff !important;
+    background: rgba(47, 123, 255, 0.09) !important;
+    border: 1px solid rgba(47, 123, 255, 0.18) !important;
+    box-shadow: none !important;
+}
+
+body .stage--result .result-sidebar .button.printbtn,
+body .stage--result .result-sidebar .button.primary-delivery-btn {
+    background: linear-gradient(135deg, #2f7bff, #3b82f6) !important;
+    color: #ffffff !important;
+    border-color: #9cc7ff !important;
+    box-shadow: 0 0 28px rgba(47, 123, 255, 0.28) !important;
+}
+
+body .stage--result .result-sidebar .button.printbtn .button--label,
+body .stage--result .result-sidebar .button.primary-delivery-btn .button--label {
+    color: #ffffff !important;
+}
+
+body .stage--result .result-sidebar .button.printbtn .button--icon,
+body .stage--result .result-sidebar .button.primary-delivery-btn .button--icon {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.18) !important;
+    border-color: rgba(2, 16, 22, 0.18) !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit .button.active,
+body .stage--result .result-sidebar .sidebar-section--edit .button.is-drawer-open,
+body .stage--result .result-sidebar .sidebar-section--edit .button[aria-expanded="true"],
+body .stage--result .result-sidebar .sidebar-section--edit .button[id].active,
+body .stage--result .result-sidebar .sidebar-section--edit .button[id].is-drawer-open,
+body .stage--result .result-sidebar .sidebar-section--edit .button[id][aria-expanded="true"] {
+    background: rgba(47, 123, 255, 0.14) !important;
+    color: #e9feff !important;
+    border-color: #2f7bff !important;
+    box-shadow: 0 0 0 1px rgba(47, 123, 255, 0.45), 0 0 26px rgba(47, 123, 255, 0.18) !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit .button.active .button--label,
+body .stage--result .result-sidebar .sidebar-section--edit .button.is-drawer-open .button--label,
+body .stage--result .result-sidebar .sidebar-section--edit .button[aria-expanded="true"] .button--label {
+    color: #e9feff !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit .button.active .button--icon,
+body .stage--result .result-sidebar .sidebar-section--edit .button.is-drawer-open .button--icon,
+body .stage--result .result-sidebar .sidebar-section--edit .button[aria-expanded="true"] .button--icon {
+    color: #ffffff !important;
+    background: #9cc7ff !important;
+}
+/* ID-level pastel rules need an ID-level override. */
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers),
+body .stage--result .result-sidebar #btnCommercialPrintPreview {
+    background: rgba(4, 25, 35, 0.94) !important;
+    color: #e9feff !important;
+    border: 1px solid rgba(47, 123, 255, 0.28) !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 0 12px rgba(47, 123, 255, 0.04) !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers):hover,
+body .stage--result .result-sidebar #btnCommercialPrintPreview:hover {
+    background: rgba(47, 123, 255, 0.12) !important;
+    border-color: rgba(47, 123, 255, 0.62) !important;
+    box-shadow: 0 0 26px rgba(47, 123, 255, 0.2), inset 0 0 12px rgba(47, 123, 255, 0.06) !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers) .button--label,
+body .stage--result .result-sidebar #btnCommercialPrintPreview .button--label {
+    color: #e9feff !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers) .button--icon,
+body .stage--result .result-sidebar #btnCommercialPrintPreview .button--icon {
+    color: #9cc7ff !important;
+    background: rgba(47, 123, 255, 0.09) !important;
+    border-color: rgba(47, 123, 255, 0.2) !important;
+}
+/* Studio AI catalog labels and workshop primary CTA. */
+.stage--studio .ai-catalog-controls label,
+.stage--studio .ai-catalog-controls span,
+.stage--studio .ai-catalog-controls select,
+.stage--studio .wb-tpl-toolbar-title,
+.stage--studio .wb-tpl-toolbar,
+.stage--studio .wb-selected-name,
+.stage--studio .workbench-subtitle {
+  color: #b9edf1 !important;
+}
+
+.stage--studio .ai-catalog-controls label {
+  font-weight: 700;
+}
+
+.stage--studio .wb-upload-btn,
+.stage--studio .wb-reset-btn {
+  background: rgba(4, 28, 38, 0.9) !important;
+  color: #dbeafe !important;
+  border: 1px solid rgba(47, 123, 255, 0.28) !important;
+  border-radius: 10px !important;
+}
+
+body .workshop .workshop__button.workshop__button--primary {
+  background: linear-gradient(135deg, #2f7bff, #3b82f6) !important;
+  border-color: #9cc7ff !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 26px rgba(47, 123, 255, 0.26) !important;
+}
+
+body .workshop .workshop__button.workshop__button--primary *,
+body .workshop .workshop__button.workshop__button--primary:hover {
+  color: #ffffff !important;
+}
+/* Blue-white portal cards: remove the remaining mint, violet and amber accents. */
+.portal-card {
+    --portal-tint: #1e40af;
+    --portal-tint-deep: #2563eb;
+    --portal-accent-ink: #dbeafe;
+    --portal-pill-bg: rgba(59, 130, 246, 0.14);
+    --portal-border-hover: rgba(96, 165, 250, 0.72);
+}
+
+.portal-card--featured,
+.portal-card--ai,
+.portal-card--workshop {
+    --portal-tint: #1d4ed8;
+    --portal-tint-deep: #3b82f6;
+    --portal-accent-ink: #eff6ff;
+    --portal-pill-bg: rgba(59, 130, 246, 0.14);
+    --portal-border-hover: rgba(147, 197, 253, 0.8);
+}
+
+.portal-card__icon {
+    background: linear-gradient(145deg, #1e40af, #3b82f6) !important;
+    color: #ffffff !important;
+    border-color: rgba(191, 219, 254, 0.7) !important;
+    box-shadow: 0 0 22px rgba(59, 130, 246, 0.3), inset 0 0 12px rgba(255, 255, 255, 0.12) !important;
+}
+
+.portal-card__badge {
+    background: rgba(59, 130, 246, 0.16) !important;
+    color: #dbeafe !important;
+    border-color: rgba(147, 197, 253, 0.38) !important;
+}
+
+.portal-card__pills span,
+.portal-card__pill {
+    background: rgba(59, 130, 246, 0.12) !important;
+    color: #dbeafe !important;
+    border-color: rgba(147, 197, 253, 0.3) !important;
+}
+
+.portal-card--ai .portal-card__cta,
+.portal-card--workshop .portal-card__cta {
+    background: linear-gradient(135deg, #1d4ed8, #60a5fa) !important;
+    color: #ffffff !important;
+    border-color: #93c5fd !important;
+    box-shadow: 0 0 24px rgba(59, 130, 246, 0.3) !important;
+}
+
+.portal-card--ai .portal-card__cta *,
+.portal-card--workshop .portal-card__cta * {
+    color: #ffffff !important;
+}
+
+.portal-preview--collage {
+    background:
+        radial-gradient(circle at 50% 45%, rgba(59, 130, 246, 0.14), transparent 55%),
+        linear-gradient(145deg, #071a2e, #030d18) !important;
+    border-color: rgba(96, 165, 250, 0.28) !important;
+}
+
+.portal-collage-sheet {
+    background: rgba(6, 22, 38, 0.98) !important;
+    border-color: rgba(96, 165, 250, 0.35) !important;
+    box-shadow: 0 0 18px rgba(59, 130, 246, 0.12) !important;
+}
+
+.portal-collage-cell:nth-child(1) { background: rgba(37, 99, 235, 0.26) !important; }
+.portal-collage-cell:nth-child(2) { background: rgba(59, 130, 246, 0.34) !important; }
+.portal-collage-cell:nth-child(3) { background: rgba(96, 165, 250, 0.3) !important; }
+.portal-collage-cell:nth-child(4) { background: rgba(147, 197, 253, 0.24) !important; }
+
+.portal-collage-cell i,
+.portal-collage-sheet i {
+    color: #eff6ff !important;
+}
+.portal-strip-slot { background: linear-gradient(135deg, #1e40af, #3b82f6) !important; box-shadow: 0 0 10px rgba(59, 130, 246, 0.25) !important; }
+
+/* ===== Bright blue-white main screen ===== */
+body .stage--start {
+    background-color: #f2f8ff !important;
+    background-image:
+        radial-gradient(circle at 14% 12%, rgba(59, 130, 246, 0.16), transparent 32%),
+        radial-gradient(circle at 86% 18%, rgba(147, 197, 253, 0.28), transparent 34%),
+        radial-gradient(circle at 50% 108%, rgba(191, 219, 254, 0.32), transparent 46%),
+        linear-gradient(155deg, #ffffff 0%, #eaf3ff 48%, #f7fbff 100%) !important;
+    color: #0b2342 !important;
+}
+
+body .stage--start .flat-background-decorations { opacity: 0.25; }
+
+body .stage--start .start-tech-grid {
+    background-image:
+        linear-gradient(rgba(37, 99, 235, 0.1) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(37, 99, 235, 0.1) 1px, transparent 1px) !important;
+    opacity: 0.85 !important;
+}
+
+body .stage--start .start-tech-layer::before {
+    background:
+        conic-gradient(from 210deg at 50% 50%, transparent 0 34%, rgba(59, 130, 246, 0.1) 42%, transparent 50%, rgba(147, 197, 253, 0.14) 58%, transparent 66%) !important;
+    opacity: 0.75 !important;
+}
+
+body .stage--start .start-tech-layer::after {
+    background: repeating-linear-gradient(0deg, rgba(37, 99, 235, 0.035) 0 1px, transparent 1px 4px) !important;
+    opacity: 0.4 !important;
+}
+
+body .stage--start .tech-orb {
+    opacity: 0.55 !important;
+    background: radial-gradient(circle at 35% 35%, rgba(96, 165, 250, 0.3), rgba(191, 219, 254, 0.18) 42%, transparent 70%) !important;
+}
+
+body .stage--start .tech-orbit {
+    border-color: rgba(37, 99, 235, 0.24) !important;
+    box-shadow: 0 0 30px rgba(59, 130, 246, 0.08), inset 0 0 30px rgba(59, 130, 246, 0.05) !important;
+}
+
+body .stage--start .tech-orbit::before { border-color: rgba(37, 99, 235, 0.16) !important; }
+body .stage--start .tech-orbit::after { border-color: rgba(37, 99, 235, 0.18) !important; }
+
+body .stage--start .tech-network {
+    color: rgba(37, 99, 235, 0.42) !important;
+    filter: drop-shadow(0 0 5px rgba(59, 130, 246, 0.18)) !important;
+}
+
+body .stage--start .tech-network circle {
+    fill: #2f7bff !important;
+    filter: drop-shadow(0 0 4px rgba(47, 123, 255, 0.55)) !important;
+}
+
+body .stage--start .tech-scanline {
+    background: linear-gradient(90deg, transparent, #2f7bff, #93c5fd, #2f7bff, transparent) !important;
+    box-shadow: 0 0 18px rgba(59, 130, 246, 0.45) !important;
+    opacity: 0.7 !important;
+}
+
+body .stage--start .tech-data {
+    color: rgba(37, 99, 235, 0.5) !important;
+    text-shadow: none !important;
+}
+
+body .stage--start .flat-header {
+    background: rgba(255, 255, 255, 0.84) !important;
+    border: 1px solid rgba(37, 99, 235, 0.2) !important;
+    box-shadow: 0 12px 34px rgba(37, 99, 235, 0.1), inset 0 0 24px rgba(147, 197, 253, 0.16) !important;
+    backdrop-filter: blur(18px);
+}
+
+body .stage--start .flat-header::after {
+    background: linear-gradient(90deg, transparent, #2f7bff, #93c5fd, transparent) !important;
+    box-shadow: 0 0 12px rgba(59, 130, 246, 0.3) !important;
+}
+
+body .stage--start .flat-title {
+    color: #0b2342 !important;
+    text-shadow: none !important;
+}
+
+body .stage--start .flat-school { color: #42678a !important; }
+body .stage--start .flat-status { color: #1d4ed8 !important; }
+
+body .stage--start .flat-status-dot,
+body .stage--start .flat-status-dot.is-online {
+    background: #2f7bff !important;
+    box-shadow: 0 0 8px rgba(47, 123, 255, 0.55) !important;
+}
+
+body .stage--start .flat-settings-btn,
+body .stage--start .flat-clock {
+    color: #12345c !important;
+    background: rgba(255, 255, 255, 0.9) !important;
+    border: 1px solid rgba(37, 99, 235, 0.24) !important;
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.08), inset 0 0 12px rgba(191, 219, 254, 0.14) !important;
+}
+
+body .stage--start .names h1.start-text {
+    color: #0b2342 !important;
+    text-shadow: 0 2px 0 #ffffff, 0 10px 26px rgba(37, 99, 235, 0.1) !important;
+}
+
+body .stage--start .names h2.start-text {
+    color: #2f5d8a !important;
+    text-shadow: none !important;
+}
+
+body .stage--start .mode-portal__header .mode-portal__title {
+    color: #12345c !important;
+    text-shadow: none !important;
+}
+
+body .stage--start .mode-portal::before {
+    border-color: rgba(37, 99, 235, 0.22) !important;
+    box-shadow: 0 0 34px rgba(59, 130, 246, 0.08), inset 0 0 24px rgba(147, 197, 253, 0.08) !important;
+    background:
+        linear-gradient(90deg, rgba(37, 99, 235, 0.42), transparent 18%, transparent 82%, rgba(147, 197, 253, 0.55)) top left / 100% 1px no-repeat,
+        linear-gradient(180deg, rgba(37, 99, 235, 0.2), transparent 30%, transparent 70%, rgba(147, 197, 253, 0.24)) top left / 1px 100% no-repeat !important;
+}
+
+body .stage--start .mode-portal::after {
+    background:
+        linear-gradient(#2f7bff, #2f7bff) left top / 3.2rem 2px no-repeat,
+        linear-gradient(#2f7bff, #2f7bff) left top / 2px 3.2rem no-repeat,
+        linear-gradient(#93c5fd, #93c5fd) right top / 3.2rem 2px no-repeat,
+        linear-gradient(#93c5fd, #93c5fd) right top / 2px 3.2rem no-repeat,
+        linear-gradient(#2f7bff, #2f7bff) left bottom / 3.2rem 2px no-repeat,
+        linear-gradient(#2f7bff, #2f7bff) left bottom / 2px 3.2rem no-repeat,
+        linear-gradient(#93c5fd, #93c5fd) right bottom / 3.2rem 2px no-repeat,
+        linear-gradient(#93c5fd, #93c5fd) right bottom / 2px 3.2rem no-repeat !important;
+    filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.28)) !important;
+}
+
+body .stage--start .portal-card {
+    --portal-tint: #dbeafe;
+    --portal-tint-deep: #bfdbfe;
+    --portal-accent-ink: #1d4ed8;
+    --portal-pill-bg: #eff6ff;
+    --portal-border-hover: rgba(37, 99, 235, 0.42);
+    background: rgba(255, 255, 255, 0.94) !important;
+    border: 1px solid rgba(37, 99, 235, 0.18) !important;
+    box-shadow: 0 16px 42px rgba(37, 99, 235, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.8) !important;
+}
+
+body .stage--start .portal-card--featured {
+    background:
+        radial-gradient(circle at 18% 0%, rgba(191, 219, 254, 0.42), transparent 45%),
+        linear-gradient(180deg, #ffffff, #f4f9ff) !important;
+    border-color: rgba(37, 99, 235, 0.26) !important;
+}
+
+body .stage--start .portal-card:hover {
+    border-color: rgba(37, 99, 235, 0.48) !important;
+    box-shadow: 0 20px 50px rgba(37, 99, 235, 0.18), 0 0 26px rgba(59, 130, 246, 0.08) !important;
+}
+
+body .stage--start .portal-card__icon {
+    background: linear-gradient(145deg, #2f7bff, #60a5fa) !important;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.85) !important;
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.22) !important;
+}
+
+body .stage--start .portal-card__badge {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    border-color: rgba(37, 99, 235, 0.18) !important;
+}
+
+body .stage--start .portal-card__title { color: #0b2342 !important; text-shadow: none !important; }
+body .stage--start .portal-card__subtitle { color: #4a6b85 !important; }
+
+body .stage--start .portal-card__pills span,
+body .stage--start .portal-card__pill {
+    background: #eff6ff !important;
+    color: #24527d !important;
+    border-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--start .portal-card--featured .portal-card__cta,
+body .stage--start .portal-card--ai .portal-card__cta,
+body .stage--start .portal-card--workshop .portal-card__cta {
+    background: linear-gradient(135deg, #2f7bff, #60a5fa) !important;
+    color: #ffffff !important;
+    border-color: #93c5fd !important;
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.22) !important;
+}
+
+body .stage--start .portal-card__cta * { color: #ffffff !important; }
+
+body .stage--start .portal-card__visual {
+    background: #f4f9ff !important;
+    border-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--start .portal-cam-frame {
+    background: linear-gradient(145deg, #f8fcff, #e8f3ff) !important;
+    border-color: rgba(37, 99, 235, 0.16) !important;
+}
+
+body .stage--start .portal-cam-grid--h {
+    border-top-color: rgba(37, 99, 235, 0.14) !important;
+    border-bottom-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--start .portal-cam-grid--v {
+    border-left-color: rgba(37, 99, 235, 0.14) !important;
+    border-right-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--start .portal-cam-chip {
+    background: rgba(255, 255, 255, 0.9) !important;
+    color: #1d4ed8 !important;
+    border-color: rgba(37, 99, 235, 0.16) !important;
+}
+
+body .stage--start .portal-cam-head {
+    background: #dbeafe !important;
+    border-color: rgba(255, 255, 255, 0.9) !important;
+}
+
+body .stage--start .portal-cam-shoulders {
+    background: #2f7bff !important;
+    border-color: rgba(255, 255, 255, 0.9) !important;
+}
+
+body .stage--start .portal-preview--collage {
+    background: linear-gradient(145deg, #f8fcff, #eaf4ff) !important;
+    border-color: rgba(37, 99, 235, 0.16) !important;
+}
+
+body .stage--start .portal-collage-sheet {
+    background: #ffffff !important;
+    border-color: rgba(37, 99, 235, 0.2) !important;
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.08) !important;
+}
+
+body .stage--start .portal-collage-cell:nth-child(1) { background: #bfdbfe !important; }
+body .stage--start .portal-collage-cell:nth-child(2) { background: #93c5fd !important; }
+body .stage--start .portal-collage-cell:nth-child(3) { background: #dbeafe !important; }
+body .stage--start .portal-collage-cell:nth-child(4) { background: #c7ddff !important; }
+
+body .stage--start .portal-collage-cell i,
+body .stage--start .portal-collage-sheet i {
+    color: #1d4ed8 !important;
+    text-shadow: none !important;
+}
+
+body .stage--start .portal-strip-slot {
+    background: linear-gradient(135deg, #2f7bff, #93c5fd) !important;
+    box-shadow: 0 0 10px rgba(37, 99, 235, 0.18) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body .stage--start .start-tech-layer::before { animation: none !important; }
+}
+/* ===== Light blue-white theme for all remaining customer screens ===== */
+:root {
+    --dp-color-ground: #f2f8ff;
+    --dp-color-ink: #0b2342;
+    --dp-color-ink-secondary: #4a6b85;
+    --dp-color-accent: #2f7bff;
+    --dp-color-surface: #ffffff;
+    --dp-color-surface-support: #eaf4ff;
+    --dp-color-surface-compare: #e8f0ff;
+    --dp-color-surface-warm: #f5f9ff;
+    --dp-color-surface-cool: #e5f0ff;
+    --pg-bg: #f2f8ff;
+    --pg-fg: #0b2342;
+    --pg-muted-fg: #4a6b85;
+    --pg-card: #ffffff;
+    --pg-border: rgba(37, 99, 235, 0.16);
+    --pg-border-soft: rgba(37, 99, 235, 0.09);
+    --pg-ring: #2f7bff;
+    --pg-shadow: 0 10px 28px rgba(37, 99, 235, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+    --pg-shadow-sm: 0 6px 16px rgba(37, 99, 235, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.85);
+    --pg-shadow-lg: 0 18px 42px rgba(37, 99, 235, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+    --nb-bg: #f2f8ff;
+    --nb-ink: #0b2342;
+    --nb-card: #ffffff;
+    --nb-border-sm: 1px solid rgba(37, 99, 235, 0.14);
+    --nb-border: 1px solid rgba(37, 99, 235, 0.18);
+    --nb-border-lg: 1px solid rgba(37, 99, 235, 0.24);
+    --nb-shadow-xs: 0 4px 12px rgba(37, 99, 235, 0.08);
+    --nb-shadow-sm: 0 6px 18px rgba(37, 99, 235, 0.1);
+    --nb-shadow: 0 10px 28px rgba(37, 99, 235, 0.12);
+    --nb-shadow-hover: 0 16px 36px rgba(37, 99, 235, 0.16);
+    --nb-shadow-lg: 0 18px 42px rgba(37, 99, 235, 0.14);
+    --flat-bg: #f2f8ff;
+    --flat-fg: #0b2342;
+    --flat-primary: #2f7bff;
+}
+
+html, body {
+    background-color: #f2f8ff !important;
+    color: #0b2342 !important;
+}
+
+body .stage--studio,
+body .stage--result,
+body .stage--workshop,
+body .stage--loader {
+    background-color: #f2f8ff !important;
+    background-image:
+        radial-gradient(circle at 16% 10%, rgba(59, 130, 246, 0.14), transparent 34%),
+        radial-gradient(circle at 84% 18%, rgba(147, 197, 253, 0.24), transparent 36%),
+        linear-gradient(155deg, #ffffff 0%, #eaf3ff 50%, #f7fbff 100%) !important;
+    color: #0b2342 !important;
+}
+
+body .stage--studio::before,
+body .stage--result::before,
+body .stage--workshop::before,
+body .stage--loader::before {
+    background-image:
+        linear-gradient(rgba(37, 99, 235, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(37, 99, 235, 0.06) 1px, transparent 1px) !important;
+    background-size: 42px 42px !important;
+    opacity: 0.9 !important;
+}
+
+/* Studio: bright workbench, dark only inside the camera feed. */
+body .stage--studio .studio-viewport {
+    background-color: #eaf3ff !important;
+    background-image:
+        radial-gradient(circle at 50% 45%, rgba(191, 219, 254, 0.35), transparent 55%),
+        linear-gradient(rgba(37, 99, 235, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(37, 99, 235, 0.05) 1px, transparent 1px) !important;
+    background-size: auto, 42px 42px, 42px 42px !important;
+}
+
+body .stage--studio .studio-workbench {
+    background: #f4f9ff !important;
+    border-left: 1px solid rgba(37, 99, 235, 0.16) !important;
+}
+
+body .stage--studio .workbench-header {
+    background: rgba(255, 255, 255, 0.94) !important;
+    border-bottom: 1px solid rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--studio .workbench-title { color: #0b2342 !important; text-shadow: none !important; }
+body .stage--studio .workbench-subtitle { color: #4a6b85 !important; }
+
+body .stage--studio .workbench-tabs {
+    background: #eef6ff !important;
+    border-bottom: 1px solid rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--studio .wb-tab-btn {
+    color: #42678a !important;
+    background: transparent !important;
+}
+
+body .stage--studio .wb-tab-btn.active {
+    background: #ffffff !important;
+    color: #0b2342 !important;
+    border-color: rgba(37, 99, 235, 0.2) !important;
+    box-shadow: 0 -3px 0 0 #2f7bff !important;
+}
+
+body .stage--studio .studio-top-btn,
+body .stage--studio .studio-viewport-topbar,
+body .stage--studio .studio-hud-actions,
+body .stage--studio .studio-hud-center {
+    background: rgba(255, 255, 255, 0.9) !important;
+    color: #12345c !important;
+    border-color: rgba(37, 99, 235, 0.2) !important;
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.1) !important;
+}
+
+body .stage--studio .studio-top-btn { color: #12345c !important; border: 1px solid rgba(37, 99, 235, 0.22) !important; }
+body .stage--studio .studio-top-btn:hover { background: #eaf4ff !important; color: #1d4ed8 !important; }
+
+body .stage--studio .studio-mode-pill,
+body .stage--studio .studio-live-pill,
+body .stage--studio .studio-beauty-pill {
+    background: #ffffff !important;
+    color: #1d4ed8 !important;
+    border: 1px solid rgba(37, 99, 235, 0.22) !important;
+}
+
+body .stage--studio .studio-pose-card {
+    background: rgba(255, 255, 255, 0.94) !important;
+    border: 1px solid rgba(37, 99, 235, 0.18) !important;
+    box-shadow: 0 12px 30px rgba(37, 99, 235, 0.1) !important;
+    color: #0b2342 !important;
+}
+
+body .stage--studio .studio-pose-card *,
+body .stage--studio .pose-title,
+body .stage--studio .pose-desc,
+body .stage--studio .pose-counter { color: #0b2342 !important; }
+body .stage--studio .pose-desc { color: #4a6b85 !important; }
+
+body .stage--studio .studio-guide-strip {
+    background: rgba(255, 255, 255, 0.94) !important;
+    border-color: rgba(37, 99, 235, 0.18) !important;
+    color: #0b2342 !important;
+}
+
+body .stage--studio .studio-paper-guide-badge {
+    background: #ffffff !important;
+    color: #1d4ed8 !important;
+    border-color: rgba(37, 99, 235, 0.24) !important;
+}
+
+body .stage--studio .ai-catalog-controls label,
+body .stage--studio .ai-catalog-controls span,
+body .stage--studio .wb-tpl-toolbar-title,
+body .stage--studio .wb-tpl-toolbar,
+body .stage--studio .wb-selected-name,
+body .stage--studio .wb-section-title,
+body .stage--studio .wb-slider-label,
+body .stage--studio .wb-slider-val {
+    color: #24527d !important;
+}
+
+body .stage--studio .wb-section,
+body .stage--studio .wb-beauty-card {
+    background: #ffffff !important;
+    border-color: rgba(37, 99, 235, 0.14) !important;
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.07) !important;
+}
+
+body .stage--studio .wb-preset-pill {
+    background: #f4f9ff !important;
+    color: #24527d !important;
+    border-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--studio .wb-preset-pill.active {
+    background: #dbeafe !important;
+    color: #1d4ed8 !important;
+    border-color: #2f7bff !important;
+}
+
+body .stage--studio .wb-upload-btn,
+body .stage--studio .wb-reset-btn {
+    background: #ffffff !important;
+    color: #1d4ed8 !important;
+    border-color: rgba(37, 99, 235, 0.24) !important;
+}
+
+body .stage--studio select,
+body .stage--studio input,
+body .stage--result select,
+body .stage--result input,
+body .stage--workshop select,
+body .stage--workshop input {
+    background: #ffffff !important;
+    color: #0b2342 !important;
+    border: 1px solid rgba(37, 99, 235, 0.24) !important;
+}
+
+body .stage--studio .wb-range-slider { background: #dbeafe !important; }
+body .stage--studio .wb-range-slider::-webkit-slider-thumb { background: #2f7bff !important; border-color: #ffffff !important; }
+body .stage--studio .studio-countdown-number { color: #0b2342 !important; text-shadow: 0 0 24px rgba(59, 130, 246, 0.35) !important; }
+body .stage--studio .studio-countdown-tip { color: #24527d !important; }
+
+/* Result: light page, white sidebar, blue actions. */
+body .stage--result .result-sidebar {
+    background: rgba(255, 255, 255, 0.96) !important;
+    border-left: 1px solid rgba(37, 99, 235, 0.16) !important;
+    color: #0b2342 !important;
+}
+
+body .stage--result .sidebar-section,
+body .stage--result .sidebar-section--edit,
+body .stage--result .sidebar-section--delivery,
+body .stage--result .sidebar-section--utility {
+    background: transparent !important;
+    border-color: rgba(37, 99, 235, 0.14) !important;
+    color: #0b2342 !important;
+}
+
+body .stage--result .sidebar-section-title {
+    color: #0b2342 !important;
+    border-bottom: 1px solid rgba(37, 99, 235, 0.16) !important;
+    text-shadow: none !important;
+}
+
+body .stage--result .classic-result-action,
+body .stage--result .button,
+body .stage--result .beauty-btn,
+body .stage--result .beauty-drawer-close-btn {
+    background: #ffffff !important;
+    color: #12345c !important;
+    border: 1px solid rgba(37, 99, 235, 0.2) !important;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.07) !important;
+}
+
+body .stage--result .classic-result-action:hover,
+body .stage--result .button:hover,
+body .stage--result .beauty-btn:hover {
+    background: #eaf4ff !important;
+    border-color: rgba(37, 99, 235, 0.45) !important;
+    color: #1d4ed8 !important;
+}
+
+body .stage--result .button .button--label,
+body .stage--result .classic-result-action .button--label { color: #12345c !important; }
+body .stage--result .button .button--icon,
+body .stage--result .classic-result-action .button--icon {
+    color: #1d4ed8 !important;
+    background: #eff6ff !important;
+    border-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--result .button.printbtn,
+body .stage--result .button.primary-delivery-btn {
+    background: linear-gradient(135deg, #2f7bff, #60a5fa) !important;
+    color: #ffffff !important;
+    border-color: #93c5fd !important;
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.2) !important;
+}
+body .stage--result .button.printbtn .button--label,
+body .stage--result .button.primary-delivery-btn .button--label { color: #ffffff !important; }
+body .stage--result .button.printbtn .button--icon,
+body .stage--result .button.primary-delivery-btn .button--icon {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.2) !important;
+}
+
+body .stage--result .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers),
+body .stage--result .result-sidebar #btnCommercialPrintPreview {
+    background: #ffffff !important;
+    color: #12345c !important;
+    border-color: rgba(37, 99, 235, 0.2) !important;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.07) !important;
+}
+
+body .stage--result .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers) .button--label,
+body .stage--result .result-sidebar #btnCommercialPrintPreview .button--label { color: #12345c !important; }
+
+body .stage--result .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers) .button--icon,
+body .stage--result .result-sidebar #btnCommercialPrintPreview .button--icon {
+    color: #1d4ed8 !important;
+    background: #eff6ff !important;
+    border-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--result .sidebar-section--edit .button.active,
+body .stage--result .sidebar-section--edit .button.is-drawer-open,
+body .stage--result .sidebar-section--edit .button[aria-expanded="true"] {
+    background: #dbeafe !important;
+    color: #1d4ed8 !important;
+    border-color: #2f7bff !important;
+    box-shadow: 0 0 0 1px rgba(47, 123, 255, 0.3) !important;
+}
+
+body .stage--result .beauty-drawer,
+body .stage--result .editor-drawer,
+body .stage--result .commercial-print-dialog,
+body .stage--result .stage-matting-loader-card {
+    background: #ffffff !important;
+    color: #0b2342 !important;
+    border-color: rgba(37, 99, 235, 0.18) !important;
+    box-shadow: 0 20px 50px rgba(37, 99, 235, 0.16) !important;
+}
+
+body .stage--result .beauty-drawer *,
+body .stage--result .editor-drawer *,
+body .stage--result .commercial-print-dialog * { color: #0b2342; }
+
+body .stage--result .beauty-drawer-backdrop,
+body .stage--result .editor-drawer-backdrop,
+body .stage--result .commercial-print-backdrop,
+body .stage--result .stage-matting-loader-backdrop {
+    background: rgba(219, 234, 254, 0.78) !important;
+    backdrop-filter: blur(8px);
+}
+
+body .stage--result .stage-cutout-canvas-frame,
+body .stage--result .stage-person-transform-box,
+body .stage--result .stage-transform-box {
+    border-color: #2f7bff !important;
+    box-shadow: 0 0 20px rgba(59, 130, 246, 0.18) !important;
+}
+/* Light result sidebar: beat the legacy ID-specific dark overrides. */
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers),
+body .stage--result .result-sidebar #btnCommercialPrintPreview {
+    background: #ffffff !important;
+    color: #12345c !important;
+    border: 1px solid rgba(37, 99, 235, 0.2) !important;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.07) !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers):hover,
+body .stage--result .result-sidebar #btnCommercialPrintPreview:hover {
+    background: #eaf4ff !important;
+    border-color: rgba(37, 99, 235, 0.45) !important;
+    color: #1d4ed8 !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers) .button--label,
+body .stage--result .result-sidebar #btnCommercialPrintPreview .button--label {
+    color: #12345c !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers) .button--icon,
+body .stage--result .result-sidebar #btnCommercialPrintPreview .button--icon {
+    color: #1d4ed8 !important;
+    background: #eff6ff !important;
+    border-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers).active,
+body .stage--result .result-sidebar .sidebar-section--edit :is(#btnClassicCustomBg, #btnUndoRembgMerge, #btnClassicBeauty, #btnClassicToggleFilters, #btnClassicToggleFrame, #btnClassicAddSignature, #btnClassicInsertText, #btnClassicOpenStickers)[aria-expanded="true"] {
+    background: #dbeafe !important;
+    color: #1d4ed8 !important;
+    border-color: #2f7bff !important;
+}
+body .stage--studio .ai-catalog-select { color: #0b2342 !important; background: #ffffff !important; border-color: rgba(37,99,235,.24) !important; }
+body .stage--studio .workbench-footer { background: #f8fbff !important; border-top: 1px solid rgba(37,99,235,.14) !important; color: #0b2342 !important; }
+body .stage--studio .workbench-footer * { color: #0b2342 !important; }
+body .stage--studio .workbench-footer select { color: #0b2342 !important; }
+
+/* Light loader overlays */
+body .stage--loader .pb-capture-loader,
+body .stage--loader .ai-shuttle-overlay,
+body .stage--loader .ai-shuttle-backdrop {
+    background: rgba(242, 248, 255, 0.94) !important;
+    color: #0b2342 !important;
+    backdrop-filter: blur(10px);
+}
+body .stage--loader .pb-loader-prompt-card {
+    background: #ffffff !important;
+    border: 1px solid rgba(37, 99, 235, 0.2) !important;
+    box-shadow: 0 18px 40px rgba(37, 99, 235, 0.14) !important;
+    color: #0b2342 !important;
+}
+body .stage--loader .pb-loader-prompt-title,
+body .stage--loader .pb-loader-prompt-sub,
+body .stage--loader .ai-shuttle-title,
+body .stage--loader .ai-shuttle-tips,
+body .stage--loader .ai-shuttle-ticker,
+body .stage--loader .ld-stage { color: #0b2342 !important; text-shadow: none !important; }
+body .stage--loader .ai-shuttle-percent { color: #1d4ed8 !important; text-shadow: none !important; }
+body .stage--loader .pb-loader-btn { background: #ffffff !important; color: #12345c !important; border-color: rgba(37, 99, 235, 0.24) !important; }
+body .stage--loader .pb-loader-btn--primary { background: linear-gradient(135deg, #2f7bff, #60a5fa) !important; color: #ffffff !important; border-color: #93c5fd !important; }
+/* Camera preview lives behind the studio stage; keep the stage transparent so video remains visible. */
+body .stage--studio {
+    background: transparent !important;
+    background-image: none !important;
+}
+
+body .stage--studio::before {
+    display: none !important;
+}
+
+body .stage--studio .studio-viewport {
+    background: transparent !important;
+    background-image: none !important;
+}
+/* Align the two studio HUD buttons and remove the pose-inspiration card. */
+body .stage--studio .studio-hud-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0 !important;
+}
+
+body .stage--studio .studio-hud-actions .studio-top-btn {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    justify-content: center !important;
+    align-items: center !important;
+    box-sizing: border-box !important;
+}
+
+body .stage--studio .studio-pose-card {
+    display: none !important;
+}
+/* Compact studio top controls: no white bar/halo behind the buttons. */
+body .stage--studio .studio-viewport-topbar {
+    background: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+}
+
+body .stage--studio .studio-hud-actions {
+    background: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    gap: 6px !important;
+}
+
+body .stage--studio .studio-hud-actions .studio-top-btn {
+    background: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid rgba(37, 99, 235, 0.28) !important;
+    box-shadow: none !important;
+    border-radius: 10px !important;
+}
+
+body .stage--studio .studio-btn--back {
+    width: auto !important;
+    min-width: 0 !important;
+    height: 38px !important;
+    padding: 0 0.8rem !important;
+    font-size: 0.84rem !important;
+    border-radius: 10px !important;
+    flex: 0 0 auto !important;
+    box-shadow: none !important;
+}
+
+body .stage--studio .studio-hud-center {
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+}
+
+body .stage--studio .studio-mode-pill {
+    background: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid rgba(37, 99, 235, 0.24) !important;
+    box-shadow: none !important;
+    border-radius: 999px !important;
+}
+/* The camera preview is a global fixed layer. It must disappear after capture,
+   otherwise it covers the loader and makes the kiosk look stuck on the camera. */
+/* Robust camera-layer fallback for browsers without :has(). */
+body:not(.pb-camera-layer-visible) .preview,
+body:not(.pb-camera-layer-visible) #preview-container,
+body:not(.pb-camera-layer-visible) #preview--video-container { display: none !important; }
+
+/* Keep frame/filter cards compact instead of stretching grid rows over the drawer height. */
+body .editor-frame-grid,
+body .editor-filter-grid {
+    align-content: start !important;
+    align-items: start !important;
+    grid-auto-rows: max-content !important;
+}
+body .editor-frame-grid button,
+body .editor-filter-grid .classic-qfilter-chip {
+    align-self: start !important;
+    min-height: 0 !important;
+    height: auto !important;
+}
+body .editor-frame-grid button img,
+body .editor-frame-grid .frame-none-box {
+    flex: 0 0 auto !important;
+}
+/* The handwriting photo box is sized to the draft aspect ratio; fill it so
+   the pen coordinate space and visible pixels use exactly the same rectangle. */
+body #inkPhoto {
+    object-fit: fill !important;
+}
+/* The text handwriting pad is a 640x360 SVG. Keep the pad at the same aspect
+   ratio so pointer coordinates and visible strokes share one rectangle. */
+body #textModal .hw-pad-stage {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    aspect-ratio: 16 / 9 !important;
+}
+body #textModal #textHandwriteCanvas {
+    height: 100% !important;
+}
+/* Immediate client-side beauty approximation; the server preview replaces it with the baked result. */
+body .stage--result::after,
+body .stage--result.stage--active::after {
+    filter: var(--stage-result-filter, none) var(--beauty-live-filter, none) !important;
+}
+body .stage-cutout-viewport {
+    filter: var(--stage-result-filter, none) var(--beauty-live-filter, none) !important;
+}
+
+/* Combined live filter; a bare "none" cannot be concatenated with blur(). */
+body .stage--result::after,
+body .stage--result.stage--active::after {
+    filter: var(--beauty-live-filter, var(--stage-result-filter, none)) !important;
+}
+body .stage-cutout-viewport {
+    filter: var(--beauty-live-filter, var(--stage-result-filter, none)) !important;
+}
+
+/* ==========================================================================
+   Start portal — richer holographic HUD / telemetry layer
+   Light blue-white base, all decoration is pointer-transparent.
+   ========================================================================== */
+body .stage--start .start-hud {
+    position: absolute;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: clamp(150px, 13vw, 210px);
+    padding: 10px 12px;
+    border-left: 2px solid rgba(47, 123, 255, 0.52);
+    background: linear-gradient(90deg, rgba(236, 246, 255, 0.78), rgba(236, 246, 255, 0.08));
+    color: #1e4f86;
+    font-family: "Consolas", "SFMono-Regular", monospace;
+    font-size: clamp(7px, 0.56vw, 10px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.82;
+    pointer-events: none;
+    box-shadow: inset 18px 0 24px -24px rgba(47, 123, 255, 0.8);
+}
+body .stage--start .start-hud--tl { left: 2.4vw; top: 16%; }
+body .stage--start .start-hud--tr { right: 2.4vw; top: 16%; border-left: 0; border-right: 2px solid rgba(47, 123, 255, 0.52); text-align: right; background: linear-gradient(270deg, rgba(236, 246, 255, 0.78), rgba(236, 246, 255, 0.08)); box-shadow: inset -18px 0 24px -24px rgba(47, 123, 255, 0.8); }
+body .stage--start .start-hud--bl { left: 2.4vw; bottom: 10%; }
+body .stage--start .start-hud--br { right: 2.4vw; bottom: 10%; border-left: 0; border-right: 2px solid rgba(47, 123, 255, 0.52); text-align: right; background: linear-gradient(270deg, rgba(236, 246, 255, 0.78), rgba(236, 246, 255, 0.08)); box-shadow: inset -18px 0 24px -24px rgba(47, 123, 255, 0.8); }
+body .stage--start .start-hud__kicker { color: rgba(30, 79, 134, 0.56); font-size: 0.82em; letter-spacing: 0.18em; }
+body .stage--start .start-hud__title { color: #123a6b; font-size: 1.22em; font-weight: 800; line-height: 1.2; letter-spacing: 0.02em; }
+body .stage--start .start-hud__title em { display: block; margin-top: 2px; color: #2f7bff; font-size: 0.72em; font-style: normal; letter-spacing: 0.16em; }
+body .stage--start .start-hud__meter { display: block; width: 100%; height: 4px; margin-top: 3px; overflow: hidden; border-radius: 9px; background: rgba(47, 123, 255, 0.12); }
+body .stage--start .start-hud__meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2f7bff, #7dd3fc); box-shadow: 0 0 12px rgba(47, 123, 255, 0.65); animation: start-hud-meter 3.8s ease-in-out infinite alternate; }
+body .stage--start .start-hud__meta { color: rgba(30, 79, 134, 0.72); font-size: 0.88em; }
+body .stage--start .start-hud__meta b { color: #087f5b; font-weight: 800; }
+body .stage--start .start-hud__ticks { display: flex; gap: 3px; justify-content: flex-end; height: 12px; align-items: flex-end; }
+body .stage--start .start-hud__ticks i { display: block; width: 3px; height: 55%; background: rgba(47, 123, 255, 0.5); }
+body .stage--start .start-hud__ticks i:nth-child(2n) { height: 90%; }
+body .stage--start .start-hud__ticks i:nth-child(3n) { height: 72%; opacity: 0.55; }
+body .stage--start .start-hud__binary { color: rgba(47, 123, 255, 0.58); font-size: 1.05em; line-height: 1.6; letter-spacing: 0.14em; }
+
+body .stage--start .tech-radar {
+    position: absolute;
+    z-index: 1;
+    width: clamp(150px, 14vw, 250px);
+    height: clamp(150px, 14vw, 250px);
+    top: 50%;
+    border-radius: 50%;
+    transform: translateY(-50%);
+    opacity: 0.55;
+    pointer-events: none;
+}
+body .stage--start .tech-radar--left { left: 2.6vw; }
+body .stage--start .tech-radar--right { right: 2.6vw; }
+body .stage--start .tech-radar__ring { position: absolute; inset: 0; border: 1px solid rgba(47, 123, 255, 0.28); border-radius: 50%; }
+body .stage--start .tech-radar__ring--outer { box-shadow: 0 0 24px rgba(47, 123, 255, 0.1), inset 0 0 24px rgba(47, 123, 255, 0.06); }
+body .stage--start .tech-radar__ring--inner { inset: 22%; border-style: dashed; border-color: rgba(14, 165, 233, 0.38); }
+body .stage--start .tech-radar__cross { position: absolute; background: rgba(47, 123, 255, 0.22); }
+body .stage--start .tech-radar__cross--h { left: 7%; right: 7%; top: 50%; height: 1px; }
+body .stage--start .tech-radar__cross--v { top: 7%; bottom: 7%; left: 50%; width: 1px; }
+body .stage--start .tech-radar__sweep { position: absolute; inset: 6%; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 78%, rgba(47, 123, 255, 0.04) 82%, rgba(47, 123, 255, 0.34) 98%, transparent 100%); animation: start-radar-spin 7s linear infinite; }
+body .stage--start .tech-radar__core { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #2f7bff; box-shadow: 0 0 0 5px rgba(47, 123, 255, 0.12), 0 0 18px rgba(47, 123, 255, 0.9); }
+body .stage--start .tech-radar__label { position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); color: rgba(30, 79, 134, 0.56); font: 700 clamp(7px, .55vw, 9px)/1 "Consolas", monospace; letter-spacing: .18em; white-space: nowrap; }
+
+body .stage--start .tech-portal-frame { position: absolute; z-index: 0; left: 50%; top: 50%; width: min(1220px, 86vw); height: min(560px, 58vh); transform: translate(-50%, -50%); border: 1px solid rgba(47, 123, 255, 0.1); border-radius: 26px; opacity: .8; pointer-events: none; }
+body .stage--start .tech-portal-frame__corner { position: absolute; width: 34px; height: 34px; border-color: rgba(47, 123, 255, 0.62); border-style: solid; filter: drop-shadow(0 0 6px rgba(47, 123, 255, .2)); }
+body .stage--start .tech-portal-frame__corner--tl { left: -1px; top: -1px; border-width: 2px 0 0 2px; border-radius: 20px 0 0 0; }
+body .stage--start .tech-portal-frame__corner--tr { right: -1px; top: -1px; border-width: 2px 2px 0 0; border-radius: 0 20px 0 0; }
+body .stage--start .tech-portal-frame__corner--bl { left: -1px; bottom: -1px; border-width: 0 0 2px 2px; border-radius: 0 0 0 20px; }
+body .stage--start .tech-portal-frame__corner--br { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; border-radius: 0 0 20px 0; }
+body .stage--start .tech-portal-frame__label { position: absolute; top: -9px; right: 22px; padding: 0 7px; background: #f2f8ff; color: rgba(30, 79, 134, .55); font: 700 clamp(7px, .55vw, 9px)/1 "Consolas", monospace; letter-spacing: .18em; }
+body .stage--start .tech-portal-frame__scan { position: absolute; left: 2%; right: 2%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(47, 123, 255, .45), rgba(125, 211, 252, .7), transparent); box-shadow: 0 0 16px rgba(47, 123, 255, .3); animation: start-portal-scan 8s ease-in-out infinite; }
+
+body .stage--start .tech-particles { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+body .stage--start .tech-particles i { position: absolute; left: var(--px); top: var(--py); width: var(--size); height: var(--size); border-radius: 50%; background: rgba(47, 123, 255, .6); box-shadow: 0 0 8px rgba(47, 123, 255, .5); animation: start-particle-float var(--dur) ease-in-out var(--delay) infinite alternate; }
+body .stage--start .tech-waveform { position: absolute; z-index: 1; left: 50%; bottom: 3.2%; width: min(50vw, 760px); height: clamp(28px, 4.2vh, 54px); color: rgba(47, 123, 255, .32); transform: translateX(-50%); pointer-events: none; filter: drop-shadow(0 0 10px rgba(47, 123, 255, .18)); }
+body .stage--start .tech-waveform path { stroke-dasharray: 7 9; animation: start-wave-dash 9s linear infinite; }
+
+@keyframes start-radar-spin { to { transform: rotate(360deg); } }
+@keyframes start-hud-meter { 0% { width: 58%; } 100% { width: 88%; } }
+@keyframes start-portal-scan { 0%, 10% { top: 0; opacity: 0; } 22% { opacity: .85; } 78% { opacity: .5; } 90%, 100% { top: 100%; opacity: 0; } }
+@keyframes start-particle-float { 0% { transform: translate3d(0, 8px, 0) scale(.7); opacity: .18; } 100% { transform: translate3d(10px, -18px, 0) scale(1.15); opacity: .8; } }
+@keyframes start-wave-dash { to { stroke-dashoffset: -160; } }
+
+@media (max-width: 1450px), (max-height: 820px) {
+    body .stage--start .start-hud,
+    body .stage--start .tech-radar,
+    body .stage--start .tech-portal-frame,
+    body .stage--start .tech-waveform { display: none !important; }
+    body .stage--start .tech-particles i { opacity: .45; }
+}
+@media (prefers-reduced-motion: reduce) {
+    body .stage--start .start-hud__meter i,
+    body .stage--start .tech-radar__sweep,
+    body .stage--start .tech-portal-frame__scan,
+    body .stage--start .tech-particles i,
+    body .stage--start .tech-waveform path { animation: none !important; }
+}
+/* Align the holographic corner frame to the actual portal card grid. */
+.portal-grid {
+    position: relative;
+}
+.portal-grid .tech-portal-frame {
+    position: absolute;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    inset: -16px -20px;
+    width: auto;
+    height: auto;
+    transform: none;
+    z-index: 0;
+    border: 1px solid rgba(47, 123, 255, 0.12);
+    border-radius: 28px;
+    opacity: 0.85;
+    pointer-events: none;
+}
+.portal-grid .portal-card {
+    position: relative;
+    z-index: 1;
+}
+.portal-grid .tech-portal-frame__corner {
+    width: 30px;
+    height: 30px;
+}
+/* Stronger alignment override for the portal frame. */
+body .stage--start .portal-grid .tech-portal-frame {
+    position: absolute !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    bottom: auto !important;
+    inset: -16px -20px !important;
+    width: auto !important;
+    height: auto !important;
+    transform: none !important;
+    z-index: 0 !important;
+    border: 1px solid rgba(47, 123, 255, 0.12) !important;
+    border-radius: 28px !important;
+    opacity: 0.85 !important;
+    pointer-events: none !important;
+}
+body .stage--start .portal-grid .tech-portal-frame__corner {
+    width: 30px !important;
+    height: 30px !important;
+}
+/* Remove the legacy border box around the mode portal. */
+body .stage--start .mode-portal::before {
+    content: none !important;
+    display: none !important;
+    border: 0 !important;
+    background: none !important;
+}
+/* Also remove the corner-bracket decoration on the mode portal. */
+body .stage--start .mode-portal::after {
+    content: none !important;
+    display: none !important;
+    background: none !important;
+    filter: none !important;
 }

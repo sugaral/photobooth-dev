@@ -26,7 +26,7 @@ $(function () {
             $('.pageLoader').addClass('isActive');
             $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
 
-            const data = new FormData(document.querySelector('form'));
+            const data = new FormData($(this).closest('form')[0] || document.querySelector('form'));
             data.append('type', 'reset');
             if (typeof csrf !== 'undefined') {
                 data.append(csrf.key, csrf.token);
@@ -81,6 +81,38 @@ $(function () {
             })
             .catch((error) => {
                 photoboothTools.console.logDev('Error:', error);
+            });
+    });
+
+    $('#mail-test-btn').on('click', function (e) {
+        e.preventDefault();
+        const button = $(this);
+        const original = button.html();
+        button.prop('disabled', true).html('正在测试...');
+
+        const data = new FormData(document.querySelector('form'));
+        if (typeof csrf !== 'undefined') {
+            data.append(csrf.key, csrf.token);
+        }
+
+        fetch('../api/mailTest.php', {
+            method: 'POST',
+            body: data
+        })
+            .then((response) => response.json())
+            .then((result) => {
+                if (result && result.success) {
+                    photoboothTools.showNotification('success', result.message || '测试邮件已发送');
+                } else {
+                    photoboothTools.showNotification('error', result && result.message ? result.message : '测试邮件发送失败');
+                }
+            })
+            .catch((error) => {
+                photoboothTools.showNotification('error', '测试请求失败，请检查后台登录状态或服务器日志');
+                photoboothTools.console.logDev('SMTP test error:', error);
+            })
+            .finally(() => {
+                button.prop('disabled', false).html(original);
             });
     });
 
@@ -239,7 +271,38 @@ $(function () {
         });
     });
 
-    $('#reset-print-lock-btn').on('click', function (e) {
+    $('#auto-update-btn').on('click', function (ev) {
+    ev.preventDefault();
+    var elem = $(this);
+    if (!window.confirm(photoboothTools.getTranslation('auto_update_confirm'))) {
+      return;
+    }
+    $('.pageLoader').addClass('isActive');
+    $('.pageLoader').find('label').html(photoboothTools.getTranslation('auto_update_checking'));
+    $.ajax({
+      url: '../api/autoUpdate.php',
+      method: 'POST',
+      data: _defineProperty({}, csrf.key, csrf.token),
+      dataType: 'json',
+      timeout: 300000,
+      success: function success(data) {
+        $('.pageLoader').removeClass('isActive');
+        var message = data && data.message ? data.message : photoboothTools.getTranslation(data && data.success ? 'auto_update_success' : 'auto_update_failed');
+        $('.adminToast').removeClass('isError').addClass('isActive isSuccess');
+        $('.adminToast').find('.headline').text(message);
+        if (data && data.success && data.status !== 'latest') {
+          setTimeout(function () { window.location.reload(); }, 1500);
+        }
+      },
+      error: function error(jqXHR) {
+        $('.pageLoader').removeClass('isActive');
+        $('.adminToast').removeClass('isSuccess').addClass('isActive isError');
+        $('.adminToast').find('.headline').text(photoboothTools.getTranslation('auto_update_failed'));
+        photoboothTools.console.log('Auto update error:', jqXHR.responseText);
+      }
+    });
+  });
+  $('#reset-print-lock-btn').on('click', function (e) {
         e.preventDefault();
         const elem = $(this);
 

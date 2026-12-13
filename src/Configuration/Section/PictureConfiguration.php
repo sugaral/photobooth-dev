@@ -21,7 +21,7 @@ final class PictureConfiguration
                     ->defaultValue('540px')
                     ->end()
                 ->integerNode('time_to_live')
-                    ->defaultValue(90)
+                    ->defaultValue(300)
                     ->beforeNormalization()
                         ->ifString()
                         ->then(function (string $value): int {

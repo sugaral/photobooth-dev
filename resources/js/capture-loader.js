@@ -103,7 +103,7 @@
     out.s = s;
     return out;
   }
-  var STAGES = [[0, '检测人脸 · FACE DETECT'], [.2, '扫描显影 · SCANNING'], [.45, '智能抠图 · ALPHA MATTE'], [.72, '身份迁移 · FACE SWAP'], [.97, '渲染完成 · READY']];
+  var STAGES = [[0, '检测人脸'], [.2, '扫描显影'], [.45, '智能抠图'], [.72, '人像融合'], [.97, '渲染完成']];
   function PhotoboothCaptureLoader(rootEl) {
     this.el = rootEl || document.getElementById('pbCaptureLoader') || document.getElementById('loader');
     this.cv = this.el ? this.el.querySelector('canvas') : null;

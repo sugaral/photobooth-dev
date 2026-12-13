@@ -6,7 +6,9 @@ $mattingGpuMode = strtolower(trim((string)($config['rembg']['gpu_mode'] ?? 'auto
 $mattingCpuThreads = (int)($config['rembg']['cpu_threads'] ?? 8);
 $mattingCpuPct = isset($config['rembg']['cpu_usage_percent']) ? (int)$config['rembg']['cpu_usage_percent'] : 0;
 $mattingEngine = strtolower(trim((string)($config['rembg']['engine'] ?? 'birefnet')));
-$mattingStageTag = $mattingEngine === 'rmbg2' ? 'RMBG-2.0 · PRECISION MATTE' : 'BiRefNet · HAIRLINE ALPHA';
+$mattingStageTag = $mattingEngine === 'rmbg14'
+    ? 'RMBG-1.4 · CPU FAST'
+    : ($mattingEngine === 'rmbg2' ? 'RMBG-2.0 · PRECISION MATTE' : 'BiRefNet · HAIRLINE ALPHA');
 $mattingDeviceTag = $mattingGpuMode === 'cpu'
     ? ($mattingCpuPct > 0
         ? ('CPU ' . $mattingCpuPct . '% (' . $mattingCpuThreads . 'T) · 4K COMPOSITE')
@@ -53,11 +55,11 @@ echo '
         <span class="resizer-val" id="lblPersonScaleVal">100%</span>
         <button type="button" class="resizer-btn" id="btnPersonScalePlus" title="放大人像"><i class="fa fa-plus"></i></button>
         <button type="button" class="resizer-btn resizer-action" id="btnPersonReset" title="居中重置"><i class="fa fa-undo"></i> 居中重置</button>
-        <label class="resizer-relight-toggle" title="开启后在确认合层时重新匹配背景光照">
+        <label class="resizer-relight-toggle" title="开启后在完成并应用时重新匹配背景光照">
             <input type="checkbox" id="chkEnableRelightOnConfirm" class="js-relight-confirm-checkbox">
-            <span>是否开始重新匹配光照(cpu模式耗时较久)</span>
+            <span>重新匹配光照（CPU 模式耗时较久）</span>
         </label>
-        <button type="button" class="resizer-btn resizer-action resizer-confirm" id="btnPersonConfirm" title="确认调整并合层"><i class="fa fa-check"></i> 确认合层</button>
+        <button type="button" class="resizer-btn resizer-action resizer-confirm" id="btnPersonConfirm" title="将人像与背景合成为一张成片"><i class="fa fa-check"></i> 完成并应用</button>
     </div>
     <div class="stage-bg-resizer-bar" id="stageBgResizerBar" style="display:none;">
         <span class="resizer-label"><i class="fa fa-expand"></i> 模板尺寸:</span>
@@ -66,11 +68,11 @@ echo '
         <button type="button" class="resizer-btn" id="btnBgScalePlus" title="放大"><i class="fa fa-plus"></i></button>
         <button type="button" class="resizer-btn resizer-action" id="btnBgScaleFit" title="铺满"><i class="fa fa-maximize"></i> 铺满</button>
         <button type="button" class="resizer-btn resizer-action" id="btnBgScaleReset" title="重置"><i class="fa fa-undo"></i> 重置</button>
-        <label class="resizer-relight-toggle" title="开启后在确认合层时重新匹配背景光照">
+        <label class="resizer-relight-toggle" title="开启后在完成并应用时重新匹配背景光照">
             <input type="checkbox" id="chkBgEnableRelightOnConfirm" class="js-relight-confirm-checkbox">
-            <span>是否开始重新匹配光照(cpu模式耗时较久)</span>
+            <span>重新匹配光照（CPU 模式耗时较久）</span>
         </label>
-        <button type="button" class="resizer-btn resizer-action resizer-confirm" id="btnBgConfirm" title="确认调整并合层"><i class="fa fa-check"></i> 确认合层</button>
+        <button type="button" class="resizer-btn resizer-action resizer-confirm" id="btnBgConfirm" title="将人像与背景合成为一张成片"><i class="fa fa-check"></i> 完成并应用</button>
     </div>
 </div>
 
@@ -99,7 +101,7 @@ echo '
         <div class="matting-hud-panel">
             <div class="matting-hud-badge">
                 <span class="matting-live-dot"></span>
-                <span id="stageMattingBadgeText">AI MATTING STUDIO · 实时图层分离</span>
+                <span id="stageMattingBadgeText">AI 抠图工作室 · 实时图层分离</span>
             </div>
             <h2 class="stage-matting-title" id="stageMattingTitle">正在精修发丝级人像图层</h2>
             <p class="stage-matting-desc" id="stageMattingEngineHint">正在精确分离人像主体轮廓与微米级发丝边缘…</p>
@@ -109,7 +111,7 @@ echo '
                     <span class="matting-step-idx">01</span>
                     <div class="matting-step-copy">
                         <strong>人像主体语义定位</strong>
-                        <span>Subject &amp; Pose Segmentation</span>
+                        <span>人物与姿态分割</span>
                     </div>
                     <i class="matting-step-state"></i>
                 </div>
@@ -117,7 +119,7 @@ echo '
                     <span class="matting-step-idx">02</span>
                     <div class="matting-step-copy">
                         <strong>发丝级 Alpha 透明通道提取</strong>
-                        <span>Sub-pixel Hairline Alpha Matte</span>
+                        <span>亚像素发丝级透明抠图</span>
                     </div>
                     <i class="matting-step-state"></i>
                 </div>
@@ -125,7 +127,7 @@ echo '
                     <span class="matting-step-idx">03</span>
                     <div class="matting-step-copy">
                         <strong>边缘去溢色与色彩净化</strong>
-                        <span>Foreground Edge Decontamination</span>
+                        <span>前景边缘净化</span>
                     </div>
                     <i class="matting-step-state"></i>
                 </div>
@@ -133,7 +135,7 @@ echo '
                     <span class="matting-step-idx">04</span>
                     <div class="matting-step-copy">
                         <strong>场景光影匹配与自然合层</strong>
-                        <span>Optical Ambient Harmonization</span>
+                        <span>环境光智能融合</span>
                     </div>
                     <i class="matting-step-state"></i>
                 </div>
@@ -185,7 +187,7 @@ echo '<div class="sidebar-section sidebar-section--delivery">';
 echo '<div class="sidebar-section-title"><i class="fa fa-circle-check"></i> 出片交付</div>';
 echo '<div class="sidebar-section-buttons">';
 if ($config['print']['from_result']) {
-    echo ComponentUtility::renderButton('print', $config['icons']['print'], 'printbtn primary-delivery-btn');
+    echo ComponentUtility::renderButton('print', $config['icons']['print'], 'printbtn', true, ['class' => 'primary-delivery-btn']);
 }
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnCommercialPrintPreview" title="业务冲印成片预览"><span class="button--icon fa fa-eye"></span><span class="button--label">冲印预览</span></button>';
 if ($config['qr']['enabled']) {
@@ -230,7 +232,7 @@ echo '
         <i class="fa fa-print"></i>
         <span class="paper-spec-title" id="lblResultPaperTitle">6寸标准相纸 (4" × 6")</span>
         <span class="paper-spec-divider">·</span>
-        <span class="paper-spec-sub" id="lblResultPaperDetail">300 DPI 富士晶彩冲印 · 1800×1200px</span>
+        <span class="paper-spec-sub" id="lblResultPaperDetail">300 DPI 富士晶彩冲印 · 1200×1800px</span>
     </div>
     <button type="button" class="paper-spec-proof-btn" id="btnHeaderPrintProof">
         <i class="fa fa-eye"></i> 业务冲印预览
@@ -263,8 +265,9 @@ echo '
             <i class="fa fa-wand-magic-sparkles"></i>
             <span>更换背景模板</span>
         </div>
-        <button type="button" class="rembg-drawer-close-btn rotaryfocus" id="btnRembgClose" title="关闭">
+        <button type="button" class="rembg-drawer-close-btn rotaryfocus" id="btnRembgClose" title="继续调整，不会保存或合成">
             <i class="fa fa-times"></i>
+            <span class="sr-only">关闭背景列表，继续调整</span>
         </button>
     </div>
     <div class="rembg-drawer-toolbar">
@@ -280,86 +283,33 @@ echo '
     <div class="rembg-scrollable-list" id="rembgTemplateGrid">
         <!-- Dynamically populated background cards -->
     </div>
+
+    <div class="rembg-quality-panel" aria-label="合成质量设置">
+        <label>
+            <span>背景景深</span>
+            <select id="rembgDofMode">
+                <option value="off">清晰背景</option>
+                <option value="natural" selected>自然景深</option>
+                <option value="strong">明显虚化</option>
+            </select>
+        </label>
+        <label>
+            <span>成片细节</span>
+            <select id="rembgDetailMode">
+                <option value="soft">柔和</option>
+                <option value="auto" selected>自动均衡</option>
+                <option value="crisp">清晰锐化</option>
+                <option value="off">关闭</option>
+            </select>
+        </label>
+        <p>景深与细节在点击「完成并应用」时生效。</p>
+    </div>
     
     <div class="rembg-drawer-footer">
+        <p class="rembg-drawer-hint">关闭列表不会保存；调整完成后请点击画布上的「完成并应用」。</p>
         <button type="button" class="rembg-btn-footer rembg-btn-revert" id="btnRembgRevert" style="flex: 1;">
             <i class="fa fa-undo"></i>
-            <span>还原原图</span>
-        </button>
-    </div>
-</div>
-
-<!-- AI Beauty Retouch Drawer (微调大眼、瘦脸、磨皮、美白) -->
-<div class="beauty-drawer rotarygroup" id="beautyModal" aria-hidden="true">
-    <div class="beauty-drawer-header">
-        <div class="beauty-drawer-title">
-            <i class="fa fa-wand-magic-sparkles"></i>
-            <span>AI 人像美颜微调</span>
-        </div>
-        <button type="button" class="beauty-drawer-close-btn rotaryfocus" id="btnBeautyClose" title="关闭">
-            <i class="fa fa-times"></i>
-        </button>
-    </div>
-    <div class="beauty-drawer-body">
-        <div class="beauty-sync-badge">
-            <i class="fa fa-users"></i>
-            <span>合影所有人脸自动同步修饰</span>
-        </div>
-
-        <!-- 1. 自然大眼 -->
-        <div class="beauty-control-group">
-            <div class="beauty-control-header">
-                <span class="beauty-control-title"><i class="fa fa-eye"></i> 自然大眼</span>
-                <span class="beauty-control-val" id="lblBeautyEye">15%</span>
-            </div>
-            <div class="beauty-slider-wrap">
-                <input type="range" id="sliderBeautyEye" min="0" max="100" value="15" class="beauty-slider">
-            </div>
-        </div>
-
-        <!-- 2. 精致瘦脸 -->
-        <div class="beauty-control-group">
-            <div class="beauty-control-header">
-                <span class="beauty-control-title"><i class="fa fa-heart"></i> 精致瘦脸</span>
-                <span class="beauty-control-val" id="lblBeautySlim">15%</span>
-            </div>
-            <div class="beauty-slider-wrap">
-                <input type="range" id="sliderBeautySlim" min="0" max="100" value="15" class="beauty-slider">
-            </div>
-        </div>
-
-        <!-- 3. 质感磨皮 -->
-        <div class="beauty-control-group">
-            <div class="beauty-control-header">
-                <span class="beauty-control-title"><i class="fa fa-sparkles"></i> 质感磨皮</span>
-                <span class="beauty-control-val" id="lblBeautySmooth">20%</span>
-            </div>
-            <div class="beauty-slider-wrap">
-                <input type="range" id="sliderBeautySmooth" min="0" max="100" value="20" class="beauty-slider">
-            </div>
-        </div>
-
-        <!-- 4. 透亮美白 -->
-        <div class="beauty-control-group">
-            <div class="beauty-control-header">
-                <span class="beauty-control-title"><i class="fa fa-sun"></i> 透亮美白</span>
-                <span class="beauty-control-val" id="lblBeautyWhite">15%</span>
-            </div>
-            <div class="beauty-slider-wrap">
-                <input type="range" id="sliderBeautyWhite" min="0" max="100" value="15" class="beauty-slider">
-            </div>
-        </div>
-
-    </div>
-    
-    <div class="beauty-drawer-footer">
-        <button type="button" class="beauty-btn-footer beauty-btn-reset" id="btnBeautyReset">
-            <i class="fa fa-undo"></i>
-            <span>重置为默认</span>
-        </button>
-        <button type="button" class="beauty-btn-footer beauty-btn-done" id="btnBeautyDone">
-            <i class="fa fa-check"></i>
-            <span>完成保存</span>
+            <span>放弃修改，还原原图</span>
         </button>
     </div>
 </div>
@@ -409,11 +359,11 @@ echo '
         </div>
         <div class="sticker-grid" id="stickerGridText" style="display:none;">
             <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="人生四格"><span>人生四格</span></button>
-            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="HAPPY DAY"><span>HAPPY DAY</span></button>
-            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="BESTIE"><span>BESTIE</span></button>
-            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="VIBES"><span>VIBES</span></button>
-            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="MEMORIES"><span>MEMORIES</span></button>
-            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="SWEET"><span>SWEET</span></button>
+            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="快乐每一天"><span>快乐每一天</span></button>
+            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="好闺蜜"><span>好闺蜜</span></button>
+            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="好心情"><span>好心情</span></button>
+            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="美好回忆"><span>美好回忆</span></button>
+            <button type="button" class="sticker-item sticker-item--stamp" data-type="stamp" data-content="甜蜜时刻"><span>甜蜜时刻</span></button>
         </div>
     </div>
     <div class="sticker-drawer-footer">
@@ -542,7 +492,7 @@ echo '
                     </div>
                     <!-- 相纸底部品牌微标水印 (富士/DNP 冲印标) -->
                     <div class="print-paper-watermark" id="printPaperWatermark">
-                        <span>FUJIFILM Quality DryLab Print · Commercial Kiosk Edition</span>
+                        <span>富士专业干式冲印 · 商用自助机版本</span>
                     </div>
                 </div>
             </div>
@@ -555,7 +505,7 @@ echo '
                     <div class="pcontrol-spec-card">
                         <strong id="printSpecName">6寸标准相纸 (4" × 6")</strong>
                         <span id="printSpecDimension">102mm × 152mm (300 DPI 印刷级)</span>
-                        <span id="printSpecResolution">有效像素: 1800 × 1200 px</span>
+                        <span id="printSpecResolution">有效像素: 1200 × 1800 px</span>
                     </div>
                 </div>
 

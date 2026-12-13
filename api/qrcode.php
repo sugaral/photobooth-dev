@@ -4,12 +4,14 @@
 
 use Photobooth\Service\RemoteStorageService;
 use Photobooth\Utility\HotspotUtility;
+use Photobooth\Utility\ImageTokenUtility;
 use Photobooth\Utility\PathUtility;
+use Photobooth\Utility\PublicUrlUtility;
 use Photobooth\Utility\QrCodeUtility;
 
 require_once __DIR__ . '/../lib/boot.php';
 
-HotspotUtility::ensureStarted($config);
+HotspotUtility::ensureStarted($config, true);
 
 if (isset($_GET['wifi']) && $_GET['wifi'] === '1') {
     $ssid = (string)($config['webserver']['ssid'] ?? '');
@@ -45,7 +47,7 @@ if ($filename) {
         echo 'Invalid filename.';
         exit();
     }
-    $url = $config['qr']['url'];
+    $url = PublicUrlUtility::imageBaseUrl($config);
     if ($config['ftp']['enabled'] && $config['ftp']['useForQr']) {
         $remoteStorageService = RemoteStorageService::getInstance();
         $url = $remoteStorageService->getWebpageUri();
@@ -55,6 +57,10 @@ if ($filename) {
     }
     if ($config['qr']['append_filename']) {
         $url .= $filename;
+        $token = ImageTokenUtility::token($filename);
+        if ($token !== '') {
+            $url .= (str_contains($url, '?') ? '&' : '?') . 't=' . $token;
+        }
     }
     $url = PathUtility::getPublicPath($url, true);
     try {

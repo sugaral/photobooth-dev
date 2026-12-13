@@ -53,7 +53,7 @@ ProcessService::getInstance()->shutdown();
     <div class="<?= $status ?>">
         <?= htmlspecialchars($message) ?>
     </div>
-    <p>Redirecting…</p>
+    <p>正在跳转…</p>
 </body>
 </html>
 <?php

@@ -10,7 +10,7 @@ use Photobooth\Utility\PathUtility;
 
 $languageService = LanguageService::getInstance();
 $assetService = AssetService::getInstance();
-$pageTitle = 'Debugpanel - ' . ApplicationService::getInstance()->getTitle();
+$pageTitle = '调试面板 - ' . ApplicationService::getInstance()->getTitle();
 include PathUtility::getAbsolutePath('admin/components/head.admin.php');
 include PathUtility::getAbsolutePath('admin/helper/index.php');
 include PathUtility::getAbsolutePath('admin/components/navItem.debug.php');
@@ -24,7 +24,7 @@ include PathUtility::getAbsolutePath('admin/components/navItem.debug.php');
             <div class="w-full h-full flex flex-1 flex-col md:flex-row mt-5 overflow-hidden">
                 <div class="w-full flex md:hidden px-5 pb-5 items-center">
                     <div class="w-full flex flex-col">
-                        <span class="text-2xl text-white">Debugpanel</span>
+                        <span class="text-2xl text-white">调试面板</span>
                     </div>
                     <div class="w-12 h-12 ml-auto text white cursor-pointer flex items-center justify-center" onclick="toggleAdminNavi()">
                         <span class="text-white text-3xl fa fa-bars"></span>
@@ -38,7 +38,7 @@ include PathUtility::getAbsolutePath('admin/components/navItem.debug.php');
                             <a href="<?=PathUtility::getPublicPath('admin')?>" class="h-4 mr-4 flex items-center justify-center border-r border-solid border-white/20 px-3">
                                 <span class="fa fa-chevron-left text-white/60 text-md hover:text-white/100 transition-all"></span>
                             </a>
-                            <h1 class="text-white font-bold">Debugpanel</h1>
+                            <h1 class="text-white font-bold">调试面板</h1>
                             <div class="w-12 h-12 ml-auto text white cursor-pointer flex items-center justify-center md:hidden" onclick="toggleAdminNavi()">
                                 <span class="text-white !text-2xl fa fa-close"></span>
                             </div>

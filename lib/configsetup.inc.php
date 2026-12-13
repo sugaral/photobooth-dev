@@ -8,6 +8,7 @@ use Photobooth\Service\ApplicationService;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LanguageService;
 use Photobooth\Service\PrintManagerService;
+use Photobooth\Service\PrinterService;
 use Photobooth\Utility\PathUtility;
 use Photobooth\Utility\StartpageTextPosition;
 
@@ -83,6 +84,9 @@ $configurationService = ConfigurationService::getInstance();
 $defaultConfig = $configurationService->getDefaultConfiguration();
 $config = $configurationService->getConfiguration();
 $appVersion = ApplicationService::getInstance()->getVersion();
+$printerOptions = PrinterService::getOptions((string) ($config['print']['printer'] ?? ''));
+$smtpPasswordConfigured = trim((string) ($config['mail']['password'] ?? '')) !== ''
+    && $config['mail']['password'] !== 'yourpassword';
 
 $mediaCounts = [
     'original' => PathUtility::countFilesInDirectory(PathUtility::getAbsolutePath('data/tmp')),
@@ -92,7 +96,7 @@ $mediaCounts = [
     'videos' => PathUtility::countFilesInDirectory(PathUtility::getAbsolutePath('private/videos')),
 ];
 $mailAddressesCount = 0;
-$mailDb = PathUtility::getAbsolutePath('data/mail_addresses.json');
+$mailDb = PathUtility::getAbsolutePath('data/' . ($config['mail']['file'] ?? 'mail-adresses') . '.txt');
 if (is_file($mailDb)) {
     $mailRaw = file_get_contents($mailDb);
     if ($mailRaw !== false) {
@@ -143,16 +147,17 @@ return [
             'name' => 'ui[language]',
             'placeholder' => $defaultConfig['ui']['language'],
             'options' => [
-                'cs' => 'CS',
-                'de' => 'DE',
-                'en' => 'EN',
-                'es' => 'ES',
-                'fr' => 'FR',
-                'hr' => 'HR',
-                'it' => 'IT',
-                'nl' => 'NL',
-                'pt' => 'PT',
-                'tr' => 'TR',
+                'zh' => '中文（简体）',
+                'cs' => '捷克语 (CS)',
+                'de' => '德语 (DE)',
+                'en' => '英语 (EN)',
+                'es' => '西班牙语 (ES)',
+                'fr' => '法语 (FR)',
+                'hr' => '克罗地亚语 (HR)',
+                'it' => '意大利语 (IT)',
+                'nl' => '荷兰语 (NL)',
+                'pt' => '葡萄牙语 (PT)',
+                'tr' => '土耳其语 (TR)',
             ],
             'value' => $config['ui']['language'],
         ],
@@ -177,9 +182,9 @@ return [
             'name' => 'adminpanel[view]',
             'placeholder' => $defaultConfig['adminpanel']['view'],
             'options' => [
-                'basic' => 'Basic View',
-                'advanced' => 'Advanced View',
-                'expert' => 'Expert View',
+                'basic' => '基础视图',
+                'advanced' => '高级视图',
+                'expert' => '专家视图',
             ],
             'value' => $config['adminpanel']['view'],
         ],
@@ -307,7 +312,7 @@ return [
             'name' => 'picture[time_to_live]',
             'value' => $config['picture']['time_to_live'],
             'range_min' => 0,
-            'range_max' => 90,
+            'range_max' => 600,
             'range_step' => 1,
             'unit' => 'seconds',
         ],
@@ -1355,7 +1360,11 @@ return [
         'rembg_engine' => [
              'view' => 'basic', 'type' => 'select', 'name' => 'rembg[engine]',
              'placeholder' => $defaultConfig['rembg']['engine'],
-             'options' => ['rembg' => 'Rembg (fast)', 'feynobg' => 'FeyNoBg (high quality)'],
+             'options' => [
+                 'rmbg14' => 'RMBG-1.4（CPU 极速，约 1 秒）',
+                 'rmbg2' => 'RMBG-2.0（高精度，CPU 约 22 秒）',
+                 'birefnet' => 'BiRefNet-Portrait（发丝优先，CPU 约 11 秒）',
+             ],
              'value' => $config['rembg']['engine'],
          ],
          'rembg_relight_model' => [
@@ -1399,6 +1408,26 @@ return [
              'placeholder' => $defaultConfig['rembg']['quality_preset'],
              'options' => ['speed' => 'Speed priority', 'balanced' => 'Balanced (recommended)', 'quality' => 'High quality', 'hair' => 'Hair/detail priority', 'custom' => 'Custom'],
              'value' => $config['rembg']['quality_preset'],
+         ],
+         'rembg_dof_mode' => [
+             'view' => 'basic', 'type' => 'select', 'name' => 'rembg[dof_mode]',
+             'placeholder' => $defaultConfig['rembg']['dof_mode'],
+             'options' => ['off' => '关闭景深', 'natural' => '自然景深', 'strong' => '明显虚化'],
+             'value' => $config['rembg']['dof_mode'],
+         ],
+         'rembg_detail_mode' => [
+             'view' => 'basic', 'type' => 'select', 'name' => 'rembg[detail_mode]',
+             'placeholder' => $defaultConfig['rembg']['detail_mode'],
+             'options' => ['off' => '关闭锐化', 'soft' => '柔和', 'auto' => '自动', 'crisp' => '清晰'],
+             'value' => $config['rembg']['detail_mode'],
+         ],
+         'rembg_min_output_width' => [
+             'view' => 'advanced', 'type' => 'number', 'name' => 'rembg[min_output_width]',
+             'placeholder' => $defaultConfig['rembg']['min_output_width'], 'value' => $config['rembg']['min_output_width'],
+         ],
+         'rembg_min_output_height' => [
+             'view' => 'advanced', 'type' => 'number', 'name' => 'rembg[min_output_height]',
+             'placeholder' => $defaultConfig['rembg']['min_output_height'], 'value' => $config['rembg']['min_output_height'],
          ],
          'rembg_max_input_size' => [
              'view' => 'advanced', 'type' => 'number', 'name' => 'rembg[max_input_size]',
@@ -2139,6 +2168,15 @@ return [
             'name' => 'print[from_result]',
             'value' => $config['print']['from_result'],
         ],
+        'print_printer' => [
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'print[printer]',
+            'placeholder' => '',
+            'options' => $printerOptions,
+            'value' => $config['print']['printer'] ?? '',
+            'note' => '列表自动读取本机已安装打印机；安装新打印机后刷新本页。',
+        ],
         'print_from_gallery' => [
             'view' => 'basic',
             'type' => 'checkbox',
@@ -2587,9 +2625,9 @@ return [
             'type' => 'select',
             'name' => 'mail[keyboardLayout]',
             'options' => [
-                'azerty' => 'AZERTY',
-                'qwerty' => 'QWERTY',
-                'qwertz' => 'QWERTZ',
+                'azerty' => 'AZERTY 键盘',
+                'qwerty' => 'QWERTY 键盘',
+                'qwertz' => 'QWERTZ 键盘',
             ],
             'value' => $config['mail']['keyboardLayout'],
         ],
@@ -2636,10 +2674,33 @@ return [
         ],
         'mail_password' => [
             'view' => 'basic',
-            'type' => 'input',
-            'placeholder' => $defaultConfig['mail']['password'],
+            'type' => 'password',
+            'placeholder' => $smtpPasswordConfigured ? '已保存；留空表示不修改' : '请输入 SMTP 密码或授权码',
             'name' => 'mail[password]',
-            'value' => htmlentities($config['mail']['password'] ?? ''),
+            'value' => '',
+            'attributes' => ['autocomplete' => 'on'],
+            'note' => $smtpPasswordConfigured ? '检测到已保存的 SMTP 密码；留空保存时不会清空。' : '',
+        ],
+        'mail_remember_credentials' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'mail[remember_credentials]',
+            'value' => $config['mail']['remember_credentials'] ?? true,
+            'note' => '记住账号密码：勾选后保存到本机 config/my.config.inc.php；取消后不保存密码，仅本次后台测试可用。',
+        ],
+        'mail_test_recipient' => [
+            'view' => 'basic',
+            'type' => 'input',
+            'placeholder' => '测试收件邮箱（留空则使用发件地址）',
+            'name' => 'mail[test_recipient]',
+            'value' => htmlentities($config['mail']['test_recipient'] ?? '', ENT_QUOTES, 'UTF-8'),
+        ],
+        'mail_test' => [
+            'view' => 'basic',
+            'type' => 'button',
+            'name' => 'mail_test',
+            'placeholder' => '发送测试邮件',
+            'value' => 'mail-test-btn',
         ],
         'mail_fromAddress' => [
             'view' => 'basic',
@@ -3060,10 +3121,10 @@ return [
             'data-theme-field' => 'true',
             'placeholder' => $defaultConfig['ui']['style'],
             'options' => [
-                'classic' => 'classic',
-                'classic_rounded' => 'classic rounded',
-                'modern' => 'modern',
-                'modern_squared' => 'squared',
+                'classic' => '经典',
+                'classic_rounded' => '经典圆角',
+                'modern' => '现代',
+                'modern_squared' => '现代方形',
             ],
             'value' => $config['ui']['style'],
         ],
@@ -3074,10 +3135,10 @@ return [
             'data-theme-field' => 'true',
             'placeholder' => $defaultConfig['ui']['button'],
             'options' => [
-                'classic' => 'classic',
-                'classic_rounded' => 'classic rounded',
-                'modern' => 'modern',
-                'modern_squared' => 'squared',
+                'classic' => '经典',
+                'classic_rounded' => '经典圆角',
+                'modern' => '现代',
+                'modern_squared' => '现代方形',
             ],
             'value' => $config['ui']['button'],
         ],
@@ -4072,6 +4133,13 @@ return [
             'placeholder' => 'check_version',
             'name' => 'CHECKVERSIONBUTTON',
             'value' => 'checkversion-btn',
+        ],
+        'auto_update' => [
+            'view' => 'basic',
+            'type' => 'button',
+            'placeholder' => 'auto_update',
+            'name' => 'AUTOUPDATEBUTTON',
+            'value' => 'auto-update-btn',
         ],
     ],
     'power' => [

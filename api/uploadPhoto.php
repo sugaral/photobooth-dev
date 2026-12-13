@@ -76,11 +76,36 @@ try {
     $imageNewName = pathinfo(Image::createNewFilename($naming, '.jpg'), PATHINFO_FILENAME) . '_' . bin2hex(random_bytes(8)) . '.jpg';
     $saveId = (string)($_POST['composite_save_id'] ?? '');
     if ($saveId !== '') {
-        // boot.php selects a private session directory outside the document root.
-        $journalDirectory = realpath(session_save_path());
+        // Keep the replay journal outside the web root. The PHP session path
+        // may legitimately be data/tmp/sessions (inside the project), so it
+        // must not be used as the journal directory.
         $publicRoot = realpath(dirname(__DIR__));
-        if (!$journalDirectory || str_starts_with(strtolower($journalDirectory . DIRECTORY_SEPARATOR), strtolower($publicRoot . DIRECTORY_SEPARATOR))) {
-            throw new \RuntimeException('合成保存记录目录必须位于网站根目录之外');
+        $journalCandidates = [
+            dirname($publicRoot) . DIRECTORY_SEPARATOR . '.photobooth-journal',
+            sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'photobooth-journal',
+        ];
+        $journalDirectory = false;
+        foreach ($journalCandidates as $candidate) {
+            if (!is_dir($candidate)) {
+                @mkdir($candidate, 0700, true);
+            }
+            $resolved = realpath($candidate);
+            if (!$resolved) {
+                continue;
+            }
+            $probe = $resolved . DIRECTORY_SEPARATOR . '.write-probe-' . bin2hex(random_bytes(4));
+            if (@file_put_contents($probe, '') === false) {
+                continue;
+            }
+            @unlink($probe);
+            if (str_starts_with(strtolower($resolved . DIRECTORY_SEPARATOR), strtolower($publicRoot . DIRECTORY_SEPARATOR))) {
+                continue;
+            }
+            $journalDirectory = $resolved;
+            break;
+        }
+        if ($journalDirectory === false) {
+            throw new \RuntimeException('Composite journal directory must be outside the web root');
         }
         $journal = new CompositeSaveService($journalDirectory . DIRECTORY_SEPARATOR . 'composite-' . hash('sha256', $publicRoot) . '.sqlite');
         $owner = hash('sha256', session_id());
@@ -88,7 +113,7 @@ try {
         $imageNewName = $record['filename'];
         if ($record['completed']) {
             if (!is_file(FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $imageNewName)) {
-                throw new \DomainException('已保存成片已被删除，请重新编辑后保存');
+                throw new \DomainException('Saved composite was removed; please edit and save again');
             }
             $journal->complete($owner, $saveId);
             echo json_encode(['success' => true, 'file' => $imageNewName, 'replayed' => true]);
@@ -129,6 +154,8 @@ try {
 
     $width = imagesx($imageResource);
     $height = imagesy($imageResource);
+    $sourceWidth = $width;
+    $sourceHeight = $height;
 
     // If image exceeds 4K max dimension (e.g. 28MP Pexels photo 4314x6471), downscale smoothly
     // to preserve studio quality while keeping subsequent AI matting and filter effects ultra-fast
@@ -185,10 +212,19 @@ try {
     }
     if ($journal) $journal->complete($owner, $saveId);
 
+    $qualityWarning = '';
+    if ($sourceWidth < 1280 || $sourceHeight < 720) {
+        $qualityWarning = "上传照片为 {$sourceWidth}×{$sourceHeight}，合成时会保留原尺寸以避免人物过度放大；建议使用 1280×720 及以上照片。";
+    }
     echo json_encode([
         'success' => true,
         'file' => $imageNewName,
-        'url' => '../data/images/' . $imageNewName
+        'url' => '../data/images/' . $imageNewName,
+        'quality' => [
+            'source_size' => [$sourceWidth, $sourceHeight],
+            'output_size' => [$width, $height],
+            'warning' => $qualityWarning,
+        ],
     ]);
     exit;
 } catch (\Throwable $e) {

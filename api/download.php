@@ -4,6 +4,7 @@
 
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Utility\HotspotUtility;
+use Photobooth\Utility\ImageTokenUtility;
 
 require_once __DIR__ . '/../lib/boot.php';
 
@@ -18,12 +19,24 @@ if ($image) {
         echo 'Invalid image name.';
         exit();
     }
+    $token = (string) ($_GET['t'] ?? '');
+    $isLocal = function_exists('photoboothIsLoopbackRequest') ? photoboothIsLoopbackRequest() : in_array((string) ($_SERVER['REMOTE_ADDR'] ?? ''), ['127.0.0.1', '::1'], true);
+    if (!$isLocal && $token === '') {
+        http_response_code(403);
+        echo 'Image token required.';
+        exit();
+    }
+    if ($token !== '' && !ImageTokenUtility::verify($basename, $token)) {
+        http_response_code(403);
+        echo 'Invalid image token.';
+        exit();
+    }
 
     $path = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $basename;
 
     if (!is_file($path)) {
         http_response_code(404);
-        echo $image . ' does not exist.';
+        echo htmlspecialchars((string) $image, ENT_QUOTES, 'UTF-8') . ' does not exist.';
         exit();
     }
 
@@ -34,7 +47,7 @@ if ($image) {
             throw new \Exception('Extension not found!');
         }
         $extension = $pathinfo['extension'];
-        if ($config['download']['thumbs'] && $extension !== 'mp4' && $extension !== 'gif') {
+        if ($config['download']['thumbs'] && !$forceDownload && $extension !== 'mp4' && $extension !== 'gif') {
             $thumb = FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $image;
             if (is_file($thumb)) {
                 $path = $thumb;

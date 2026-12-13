@@ -140,6 +140,8 @@ MANAGER = MattingEngineManager(
 )
 apply_runtime_cpu_threads(MANAGER.threads)
 MANAGER_LOCK = threading.Lock()
+WARM = False
+WARMUP_ERROR = ""
 BEAUTY_ENGINE = None
 BEAUTY_LOCK = threading.Lock()
 FACESWAP_ENGINE = None
@@ -179,6 +181,8 @@ class RembgHandler(BaseHTTPRequestHandler):
                 "project_root": os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
                 "python_executable": sys.executable,
                 "device_mode": MANAGER.device_mode,
+                "warm": bool(WARM),
+                "warmup_error": WARMUP_ERROR,
             })
         elif self.path == "/health":
             with MANAGER_LOCK:
@@ -604,6 +608,10 @@ class RembgHandler(BaseHTTPRequestHandler):
                         relight=req_relight,
                         relight_model=req_relight_model,
                         on_cutout_ready=cutout_cb,
+                        dof_mode=str(data.get("dof_mode", "natural")),
+                        detail_mode=str(data.get("detail_mode", "auto")),
+                        min_output_width=int(data.get("min_output_width", 1280)),
+                        min_output_height=int(data.get("min_output_height", 720)),
                     )
             dur = round((time.time() - t0) * 1000, 1)
             relight_info = result.get("relight") or {}
@@ -619,18 +627,26 @@ class RembgHandler(BaseHTTPRequestHandler):
         pass
 
 
+class RembgHTTPServer(ThreadingHTTPServer):
+    # Do not let a second instance silently share the port on Windows.
+    allow_reuse_address = False
+    daemon_threads = True
+
+
 def run():
     print(f"[MattingService] Running on http://{HOST}:{PORT} with SOTA BiRefNet & RMBG-2.0 engines ...")
     try:
-        server = ThreadingHTTPServer((HOST, PORT), RembgHandler)
+        server = RembgHTTPServer((HOST, PORT), RembgHandler)
     except OSError as exc:
         print(f"[MattingService] Cannot bind port {PORT}: {exc}. Exiting.")
-        sys.exit(0)
+        sys.exit(1)
 
     def _initial_warmup():
+        global WARM, WARMUP_ERROR
         time.sleep(0.5)
         with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
             if FACESWAP_ENGINE is not None:
+                WARM = True
                 return
             try:
                 t_w = time.perf_counter()
@@ -639,7 +655,12 @@ def run():
                 mode_tag = "CPU" if MANAGER.device_mode == "cpu" else "GPU"
                 print(f"[MattingService] Warmup complete in {(time.perf_counter() - t_w)*1000:.0f}ms ({mode_tag}, engine={resolved}).")
             except Exception as exc:
+                WARMUP_ERROR = str(exc)
                 print(f"[MattingService] Warmup failed: {exc}")
+            finally:
+                # Readiness must not hang forever if a model is missing; the
+                # first request will report the concrete model error instead.
+                WARM = True
     threading.Thread(target=_initial_warmup, daemon=True).start()
     try:
         server.serve_forever()

@@ -1,17 +1,69 @@
-/* globals photoboothTools */
-/* exported adminsettings */
-let admincount = 0;
+/* Hidden administrator entry: press and hold for 1.5s.
+ * The actual authentication happens on admin/login.php; this only avoids a
+ * visible settings button on the customer-facing screen. */
+(function () {
+    'use strict';
+    var HOLD_MS = 1500;
+    var timer = null;
+    var fired = false;
 
-function countreset() {
-    admincount = 0;
-}
-
-// eslint-disable-next-line no-unused-vars
-function adminsettings(rootPath = '') {
-    if (admincount == 5) {
-        window.location.href = rootPath + 'admin';
+    function target() {
+        return document.querySelector('.adminshortcut');
     }
-    photoboothTools.console.log(admincount);
-    admincount++;
-    setTimeout(countreset, 5000);
-}
+
+    function clear() {
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+        }
+    }
+
+    function start(event) {
+        if (event) {
+            event.preventDefault();
+        }
+        var button = target();
+        if (!button) {
+            return;
+        }
+        fired = false;
+        button.classList.add('is-holding');
+        clear();
+        timer = setTimeout(function () {
+            fired = true;
+            button.classList.remove('is-holding');
+            window.location.href = 'admin/login.php';
+        }, HOLD_MS);
+    }
+
+    function cancel(event) {
+        if (event && event.type === 'pointerup' && fired) {
+            event.preventDefault();
+        }
+        var button = target();
+        if (button) {
+            button.classList.remove('is-holding');
+        }
+        clear();
+    }
+
+    function bind() {
+        var button = target();
+        if (!button) {
+            return;
+        }
+        button.addEventListener('pointerdown', start);
+        button.addEventListener('pointerup', cancel);
+        button.addEventListener('pointercancel', cancel);
+        button.addEventListener('pointerleave', cancel);
+        button.addEventListener('contextmenu', function (event) {
+            event.preventDefault();
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bind);
+    } else {
+        bind();
+    }
+})();

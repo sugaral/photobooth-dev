@@ -29,6 +29,7 @@ $uiOrientation = 'landscape';
     <title><?= $pageTitle ?></title>
 
     <!-- Favicon + Android/iPhone Icons -->
+    <link rel="icon" type="image/svg+xml" href="<?=$assetService->getUrl('resources/img/hainnu-ai-emblem.svg')?>">
     <link rel="apple-touch-icon" sizes="180x180" href="<?=$assetService->getUrl('resources/img/apple-touch-icon.png')?>">
     <link rel="icon" type="image/png" sizes="32x32" href="<?=$assetService->getUrl('resources/img/favicon-32x32.png')?>">
     <link rel="icon" type="image/png" sizes="16x16" href="<?=$assetService->getUrl('resources/img/favicon-16x16.png')?>">
@@ -44,9 +45,6 @@ $uiOrientation = 'landscape';
     <link rel="stylesheet" href="<?=$assetService->getUrl('node_modules/material-icons/iconfont/material-icons.css')?>">
     <link rel="stylesheet" href="<?=$assetService->getUrl('node_modules/material-icons/css/material-icons.css')?>">
     <?= $photoswipe ? '<link rel="stylesheet" href="' . $assetService->getUrl('node_modules/photoswipe/dist/photoswipe.css') . '" />' : ''?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?=$assetService->getUrl('resources/css/fonts.css')?>" />
     <link rel="stylesheet" href="<?=$assetService->getUrl('resources/css/framework.css')?>" />
     <?= $photoswipe && $config['gallery']['bottom_bar'] ? '<link rel="stylesheet" href="' . $assetService->getUrl('resources/css/photoswipe-bottom.css') . '"/>' : '' ?>
@@ -55,7 +53,68 @@ $uiOrientation = 'landscape';
     <link rel="stylesheet" href="<?=$assetService->getUrl('private/editor-upgrade.css')?>" />
     <link rel="stylesheet" href="<?=$assetService->getUrl('resources/css/workshop.css')?>" />
     <?= ($uiOrientation === 'portrait' && is_file(PathUtility::getAbsolutePath('private/portrait.css'))) ? '<link rel="stylesheet" href="' . $assetService->getUrl('private/portrait.css') . '" />' : '' ?>
-    <link rel="preconnect" href="https://fonts.font.im" crossorigin />
-    <link rel="stylesheet" href="https://fonts.font.im/css?family=Pacifico|Caveat|Dancing+Script|Lobster|Sacramento|Great+Vibes|Allura|Alex+Brush|Cookie|Satisfy|Yellowtail|Parisienne|Courgette|Damion|Marck+Script|Righteous|Cinzel|Abril+Fatface|Playfair+Display|Fredericka+the+Great|Rye|Sancreek|Vast+Shadow|Bungee|Bungee+Shade|Faster+One|Monoton|Limelight|Megrim|Orbitron|Press+Start+2P|VT323|Audiowide|Russo+One|Black+Ops+One|Wallpoet|Share+Tech+Mono|Chakra+Petch|Sniglet|Comfortaa|Chewy|Patrick+Hand|Amatic+SC|Kalam|Permanent+Marker|Rock+Salt|Bangers|Boogaloo|Luckiest+Guy|Gloria+Hallelujah|Shadows+Into+Light|Gochi+Hand|Indie+Flower|Henny+Penny|Short+Stack&display=swap" />
     <script src="<?=$assetService->getUrl('node_modules/jquery/dist/jquery.min.js')?>"></script>
+    <style>
+    /* Inline critical guard: never let a blank camera layer cover the start/admin entry. */
+    body:not(.pb-camera-layer-visible) .preview,
+    body:not(.pb-camera-layer-visible) #preview-container,
+    body:not(.pb-camera-layer-visible) #preview--video-container {
+        display: none !important;
+    }
+    </style>
+    <script>
+    (function () {
+        function syncCameraLayer() {
+            var active = document.querySelector('.stage--active');
+            var studioActive = !!(active && active.classList.contains('stage--studio'));
+            var loaderActive = !!(active && active.classList.contains('stage--loader'));
+            var captureLoader = document.querySelector('#pbCaptureLoader');
+            var processing = !!(loaderActive && captureLoader &&
+                getComputedStyle(captureLoader).display !== 'none' &&
+                !captureLoader.classList.contains('is-exiting'));
+            // Once actual image processing starts, never flash the camera layer
+            // again during the loader -> result transition. It is re-armed only
+            // when the user enters the studio for the next shot.
+            if (studioActive) {
+                window.__pbCameraLocked = false;
+            }
+            if (processing) {
+                window.__pbCameraLocked = true;
+            }
+            var cameraVisible = studioActive || (loaderActive && !processing && !window.__pbCameraLocked);
+            if (document.body) {
+                document.body.classList.toggle('pb-camera-layer-visible', cameraVisible);
+            }
+            var previews = document.querySelectorAll('.preview, #preview-container, #preview--video-container');
+            for (var i = 0; i < previews.length; i++) {
+                if (cameraVisible) {
+                    if (previews[i].style.display === 'none') {
+                        previews[i].style.removeProperty('display');
+                    }
+                } else if (previews[i].style.display !== 'none') {
+                    previews[i].style.setProperty('display', 'none', 'important');
+                }
+            }
+        }
+        function initCameraLayer() {
+            syncCameraLayer();
+            if (document.body && window.MutationObserver) {
+                var observer = new MutationObserver(syncCameraLayer);
+                var stages = document.querySelectorAll('.stage');
+                for (var s = 0; s < stages.length; s++) {
+                    observer.observe(stages[s], { attributes: true, attributeFilter: ['class'] });
+                }
+                var captureLoader = document.querySelector('#pbCaptureLoader');
+                if (captureLoader) {
+                    observer.observe(captureLoader, { attributes: true, attributeFilter: ['class', 'style'] });
+                }
+            }
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initCameraLayer);
+        } else {
+            initCameraLayer();
+        }
+    })();
+    </script>
 </head>

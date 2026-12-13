@@ -25,7 +25,11 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if getattr(sys, "frozen", False):
+    # One-file PyInstaller build: the executable sits in the project root.
+    ROOT_DIR = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXIT_FLAG = os.path.join(ROOT_DIR, "admin_exit.flag")
 
 php_process = None
@@ -76,6 +80,9 @@ def ai_python_executable():
 
 
 def find_php_executable():
+    bundled = os.path.join(ROOT_DIR, ".runtime", "php", "php.exe")
+    if os.path.isfile(bundled):
+        return bundled
     candidate = shutil.which("php")
     if candidate:
         return candidate
@@ -83,6 +90,20 @@ def find_php_executable():
     if os.path.exists(winget_path):
         return winget_path
     return "php"
+
+
+def find_python_executable():
+    candidates = [
+        os.path.join(ROOT_DIR, ".venv-ai", "Scripts", "python.exe"),
+        os.path.join(ROOT_DIR, ".venv-ai", "bin", "python"),
+        os.path.join(ROOT_DIR, ".runtime", "python", "python.exe"),
+    ]
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return candidate
+    if not getattr(sys, "frozen", False):
+        return sys.executable
+    return "python"
 
 
 def start_php_service():
@@ -99,13 +120,25 @@ def start_php_service():
 
     print("[Watchdog] Starting PHP Web Server on port 8000 (hidden background)...")
     php_exe = find_php_executable()
+    python_exe = find_python_executable()
+    gateway = os.path.join(ROOT_DIR, "bin", "php_gateway.py")
+    log_dir = os.path.join(ROOT_DIR, "var", "log")
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+        web_log = open(os.path.join(log_dir, "kiosk-web.log"), "ab", buffering=0)
+    except Exception:
+        web_log = subprocess.DEVNULL
+    env = os.environ.copy()
+    env["PHOTOBOOTH_WEB_PORT"] = "8000"
+    env["PHOTOBOOTH_AI_PORT"] = "8001"
     cmd = [
-        php_exe,
-        "-d", "memory_limit=512M",
-        "-d", "upload_max_filesize=64M",
-        "-d", "post_max_size=64M",
-        "-S", "127.0.0.1:8000",
-        "-t", ROOT_DIR
+        python_exe, "-u", gateway,
+        "--host", "0.0.0.0",
+        "--port", "8000",
+        "--workers", "4",
+        "--php", php_exe,
+        "--root", ROOT_DIR,
+        "--router", "scripts/local-router.php",
     ]
     flags = 0x08000000 if sys.platform == "win32" else 0 # CREATE_NO_WINDOW
     try:
@@ -113,11 +146,12 @@ def start_php_service():
             cmd,
             cwd=ROOT_DIR,
             creationflags=flags,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
+            env=env,
+            stdout=web_log,
+            stderr=web_log
         )
     except Exception as e:
-        print(f"[Watchdog] Failed to launch PHP: {e}")
+        print(f"[Watchdog] Failed to launch PHP gateway: {e}")
 
 
 def start_ai_service():

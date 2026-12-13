@@ -90,6 +90,7 @@ if ($config['ui']['selfie_mode']) {
 <script src="<?=$assetService->getUrl('resources/js/preview.js')?>"></script>
 <script src="<?=$assetService->getUrl('resources/js/faceBeautyTracker.js')?>"></script>
 <script src="<?=$assetService->getUrl('resources/js/virtualKeyboard.js')?>"></script>
+<script src="<?=$assetService->getUrl('resources/js/onscreen-keyboard.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/screensaver.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/beautyGl.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/editor-catalog.js')?>"></script>

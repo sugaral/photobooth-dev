@@ -7,16 +7,30 @@ use Photobooth\Enum\FolderEnum;
 class MailService
 {
     public string $databaseFile = '';
+    public bool $available = false;
+    public string $unavailableReason = '';
 
     public function __construct()
     {
         $config = ConfigurationService::getInstance()->getConfiguration();
         $databaseFile = FolderEnum::DATA->absolute() . DIRECTORY_SEPARATOR . $config['mail']['file'] . '.txt';
-
-        if (!$this->isValidDatabasePath($databaseFile)) {
-            throw new \Exception('Database or path is not writable: ' . $databaseFile);
-        }
         $this->databaseFile = $databaseFile;
+        $this->available = $this->isValidDatabasePath($databaseFile);
+        if (!$this->available) {
+            $this->unavailableReason = 'Database or path is not writable: ' . $databaseFile;
+        }
+    }
+
+    public function isAvailable(): bool
+    {
+        return $this->available;
+    }
+
+    private function assertAvailable(): void
+    {
+        if (!$this->available) {
+            throw new \RuntimeException($this->unavailableReason !== '' ? $this->unavailableReason : 'Mail database is not available');
+        }
     }
 
     private function isValidDatabasePath(string $path): bool
@@ -30,6 +44,7 @@ class MailService
 
     private function loadDatabase(): array
     {
+        $this->assertAvailable();
         if (is_file($this->databaseFile)) {
             $data = file_get_contents($this->databaseFile);
             if ($data === false) {
@@ -58,6 +73,7 @@ class MailService
 
     private function saveDatabase(array $addresses): void
     {
+        $this->assertAvailable();
         $data = json_encode($addresses);
         if (file_put_contents($this->databaseFile, $data) === false) {
             throw new \Exception('Failed to save the database ' . $this->databaseFile);
@@ -66,6 +82,7 @@ class MailService
 
     public function resetDatabase(): void
     {
+        $this->assertAvailable();
         if (is_file($this->databaseFile)) {
             if (!unlink($this->databaseFile)) {
                 throw new \Exception('Failed to reset the database ' . $this->databaseFile);

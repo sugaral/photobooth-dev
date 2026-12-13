@@ -30,8 +30,14 @@ def validate_face(image, faces, label='照片'):
     if not faces or len(faces) == 0:
         raise ValueError(f'{label}未检测到清晰正面人脸，请正对镜头重新拍摄')
     if len(faces) > 1:
-        # Pick dominant primary face by bbox area
-        faces = sorted(faces, key=lambda f: float(f['bbox'][2] * f['bbox'][3]), reverse=True)
+        # Pick the dominant primary face by true bbox area. bbox is
+        # [x1, y1, x2, y2], so x2*y2 would prefer a face near the bottom-right
+        # corner (a poster or a reflection) instead of the largest face.
+        faces = sorted(
+            faces,
+            key=lambda f: float(max(0.0, f['bbox'][2] - f['bbox'][0]) * max(0.0, f['bbox'][3] - f['bbox'][1])),
+            reverse=True,
+        )
     face = faces[0]
     x1, y1, x2, y2 = np.round(face['bbox']).astype(int)
     height, width = image.shape[:2]

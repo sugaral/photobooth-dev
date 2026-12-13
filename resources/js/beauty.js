@@ -12,6 +12,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   var origAnchorFile = '';
   var preferOrigSource = true;
   var isDrawerOpen = false;
+  var beautyDirty = false;
   var previewRequestId = 0;
   var previewRequest = null;
   var previewDebounceTimer = null;
@@ -73,6 +74,25 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     if (resultPage[0]) {
       resultPage[0].style.setProperty('--stage-background-image', 'url("' + url + '")');
     }
+  }
+  function applyLiveBeautyPreview(clear) {
+    var resultPage = document.querySelector('.stage[data-stage="result"]');
+    if (!resultPage) return;
+    if (clear) {
+      resultPage.style.removeProperty('--beauty-live-filter');
+      return;
+    }
+    var eye = parseFloat($('#sliderBeautyEye').val()) || 0;
+    var slim = parseFloat($('#sliderBeautySlim').val()) || 0;
+    var smooth = parseFloat($('#sliderBeautySmooth').val()) || 0;
+    var white = parseFloat($('#sliderBeautyWhite').val()) || 0;
+    var parts = [];
+    var baseFilter = (resultPage.style.getPropertyValue('--stage-result-filter') || '').trim();
+    if (baseFilter && baseFilter !== 'none') parts.push(baseFilter);
+    if (white > 0) parts.push('brightness(' + (1 + white * 0.0028).toFixed(3) + ')');
+    if (white > 0 || smooth > 0) parts.push('contrast(' + (1 + white * 0.0012 + smooth * 0.0015).toFixed(3) + ')');
+    if (smooth > 0) parts.push('blur(' + (smooth * 0.018).toFixed(2) + 'px)');
+    resultPage.style.setProperty('--beauty-live-filter', parts.length ? parts.join(' ') : 'none');
   }
   function resolveCurrentFile() {
     var resultPage = $('.stage[data-stage="result"]');
@@ -409,10 +429,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     }
     origAnchorFile = preferOrigSource ? resultPage.attr('data-original-img') || currentBaseFile : '';
     var activeSaved = window.photoEditState && window.photoEditState.beauty;
-    var initEye = preferOrigSource ? activeSaved ? activeSaved.eye : defaultBeautyConfig.default_eye || 15 : 0;
-    var initSlim = preferOrigSource ? activeSaved ? activeSaved.slim : defaultBeautyConfig.default_slim || 15 : 0;
-    var initSmooth = preferOrigSource ? activeSaved ? activeSaved.smooth : defaultBeautyConfig.default_smooth || 20 : 0;
-    var initWhite = preferOrigSource ? activeSaved ? activeSaved.white : defaultBeautyConfig.default_white || 15 : 0;
+    var initEye = preferOrigSource ? activeSaved && activeSaved.eye !== undefined ? activeSaved.eye : defaultBeautyConfig.default_eye || 15 : 0;
+    var initSlim = preferOrigSource ? activeSaved && activeSaved.slim !== undefined ? activeSaved.slim : defaultBeautyConfig.default_slim || 15 : 0;
+    var initSmooth = preferOrigSource ? activeSaved && activeSaved.smooth !== undefined ? activeSaved.smooth : defaultBeautyConfig.default_smooth || 20 : 0;
+    var initWhite = preferOrigSource ? activeSaved && activeSaved.white !== undefined ? activeSaved.white : defaultBeautyConfig.default_white || 15 : 0;
     $('#sliderBeautyEye').val(initEye);
     $('#lblBeautyEye').text(initEye + '%');
     $('#sliderBeautySlim').val(initSlim);
@@ -423,11 +443,14 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     $('#lblBeautyWhite').text(initWhite + '%');
 
     // Open the drawer with silky smooth sliding animation (no redundant re-apply on open)
+    beautyDirty = false;
+    applyLiveBeautyPreview();
     modal.show().css('display', 'flex').attr('aria-hidden', 'false').addClass('active sidenav--open');
     isDrawerOpen = true;
   }
   function closeBeautyDrawer() {
     console.log('[Beauty] closeBeautyDrawer invoked');
+    applyLiveBeautyPreview(true);
     var modal = $('#beautyModal');
     modal.removeClass('active sidenav--open').attr('aria-hidden', 'true');
     isDrawerOpen = false;
@@ -500,6 +523,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           var preloader = new Image();
           preloader.onload = function () {
             if (curRequestId !== previewRequestId || !isDrawerOpen || window.photoEditState && !window.photoEditState.isCurrent(editRevision)) return;
+            applyLiveBeautyPreview(true);
             setStageImage(currentPreviewUrl);
           };
           preloader.src = currentPreviewUrl;
@@ -519,6 +543,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     clearTimeout(previewDebounceTimer);
     previewRequestId++;
     isApplyingBake = true;
+    applyLiveBeautyPreview(true);
     var requestId = ++applyRequestId;
     var btnDone = $('#btnBeautyDone');
     if (doneButtonHtml === null) doneButtonHtml = btnDone.html();
@@ -579,6 +604,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             };
           }
           if (window.photoBooth) window.photoBooth.setBaseImage(res.file);
+          beautyDirty = false;
           closeBeautyDrawer();
           if (window.photoboothTools && window.photoboothTools.showNotification) {
             photoboothTools.showNotification('success', 'AI 美颜效果已保存！');
@@ -612,6 +638,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     });
   }
   function resetBeautyToDefault() {
+    beautyDirty = true;
     var eyeVal = preferOrigSource ? defaultBeautyConfig.default_eye || 15 : 0;
     var slimVal = preferOrigSource ? defaultBeautyConfig.default_slim || 15 : 0;
     var smoothVal = preferOrigSource ? defaultBeautyConfig.default_smooth || 20 : 0;
@@ -641,6 +668,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     preferOrigSource = true;
     currentPreviewUrl = '';
     isApplyingBake = false;
+    beautyDirty = false;
   };
   window.openBeautyDrawer = openBeautyDrawer;
   window.closeBeautyDrawer = closeBeautyDrawer;
@@ -669,24 +697,36 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     // 3. Close drawer button
     $(document).off('click.beautyClose', '#btnBeautyClose').on('click.beautyClose', '#btnBeautyClose', function (e) {
       e.preventDefault();
+      if (beautyDirty && !isApplyingBake) {
+        saveAndBakeBeauty();
+        return;
+      }
       closeBeautyDrawer();
     });
 
     // 4. Slider real-time drag handlers
     $('#sliderBeautyEye').on('input', function () {
       $('#lblBeautyEye').text($(this).val() + '%');
+      beautyDirty = true;
+      applyLiveBeautyPreview();
       triggerBeautyPreview();
     });
     $('#sliderBeautySlim').on('input', function () {
       $('#lblBeautySlim').text($(this).val() + '%');
+      beautyDirty = true;
+      applyLiveBeautyPreview();
       triggerBeautyPreview();
     });
     $('#sliderBeautySmooth').on('input', function () {
       $('#lblBeautySmooth').text($(this).val() + '%');
+      beautyDirty = true;
+      applyLiveBeautyPreview();
       triggerBeautyPreview();
     });
     $('#sliderBeautyWhite').on('input', function () {
       $('#lblBeautyWhite').text($(this).val() + '%');
+      beautyDirty = true;
+      applyLiveBeautyPreview();
       triggerBeautyPreview();
     });
 

@@ -24,7 +24,24 @@ $scriptExit = $LASTEXITCODE
 
 if ($scriptExit -eq 0 -and !$NoBrowser) {
     try {
-        Start-Process "http://127.0.0.1:8000/"
+        $browserCandidates = @(
+            (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
+            (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe')
+        )
+        $opened = $false
+        foreach ($browser in $browserCandidates) {
+            if ($browser -and (Test-Path -LiteralPath $browser)) {
+                $profile = Join-Path $devDir 'tmp\kiosk-profile'
+                Start-Process -FilePath $browser -ArgumentList '--kiosk', 'http://127.0.0.1:8000/', "--user-data-dir=$profile", '--no-first-run', '--disable-context-menu'
+                $opened = $true
+                break
+            }
+        }
+        if (!$opened) {
+            Start-Process "http://127.0.0.1:8000/"
+        }
     } catch {}
 }
 
@@ -35,3 +52,4 @@ if (!$NoPause -and [Environment]::UserInteractive -and ![Console]::IsInputRedire
 }
 
 exit $scriptExit
+

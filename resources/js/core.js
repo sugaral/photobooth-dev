@@ -1,6 +1,14 @@
 "use strict";
 
-function _typeof2(o) { "@babel/helpers - typeof"; return _typeof2 = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof2(o); }
+function _typeof2(o) {
+  "@babel/helpers - typeof";
+
+  return _typeof2 = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) {
+    return typeof o;
+  } : function (o) {
+    return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof2(o);
+}
 function _slicedToArray(r, e) {
   return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest();
 }
@@ -350,6 +358,7 @@ var photoBooth = function () {
   var editHistory = new editTools.History(25);
   var editSession = 0;
   var baseImageSize = null;
+  var baseImageWaiters = [];
   var autoPrintTimer = null;
   var activeGestureCancel = null;
   var saveSequence = 0;
@@ -368,6 +377,7 @@ var photoBooth = function () {
   };
   api.clearTimeOut = function () {
     clearTimeout(timeOut);
+    timeOut = undefined;
     photoboothTools.console.log('Timeout for auto reload cleared via clearTimeOut.');
   };
   api.resetTimeOut = function () {
@@ -804,7 +814,14 @@ var photoBooth = function () {
         }),
         dataType: 'json'
       }).done(function (res) {
-        if (res && res.success && config.rembg) config.rembg.engine = engine;
+        if (res && res.success && config.rembg) {
+          config.rembg.engine = engine;
+          window.dispatchEvent(new CustomEvent('photobooth:matting-engine-changed', {
+            detail: {
+              engine: engine
+            }
+          }));
+        }
       }).always(function () {
         selectEngine.prop('disabled', false);
       });
@@ -1023,9 +1040,11 @@ var photoBooth = function () {
       var vid = previewVideo.get(0);
       var canvas = videoSensor.get(0);
       var beautyCanvas = document.getElementById('preview--beauty-canvas');
-      // Always capture the pristine raw camera video frame so post-processing (Beauty, FaceSwap, Rembg)
-      // applies consistent, high-precision single-pass processing without double-baking or ghosting artifacts.
-      var sourceEl = vid && vid.videoWidth > 0 ? vid : beautyCanvas && beautyCanvas.width > 0 ? beautyCanvas : vid;
+      // Direct shoot captures the live beauty canvas so the saved photo matches the preview.
+      // AI swap/classic modes keep the pristine raw frame for their server-side pipeline.
+      var liveBeauty = window.photoboothMode === 'shoot' && beautyCanvas && beautyCanvas.width > 0 &&
+        getComputedStyle(beautyCanvas).display !== 'none' && parseFloat(getComputedStyle(beautyCanvas).opacity || '0') > 0;
+      var sourceEl = liveBeauty ? beautyCanvas : (vid && vid.videoWidth > 0 ? vid : beautyCanvas && beautyCanvas.width > 0 ? beautyCanvas : vid);
       window.__capturedFromBeautyCanvas = Boolean(sourceEl && sourceEl === beautyCanvas);
       var isPortraitUi = document.documentElement && document.documentElement.getAttribute('data-ui-orientation') === 'portrait';
       if (sourceEl && (sourceEl.videoWidth > 0 || sourceEl.width > 0)) {
@@ -1510,6 +1529,20 @@ var photoBooth = function () {
         window.__lastCaptureDataUrl = canvasData;
       } catch (canvasErr) {
         photoboothTools.console.log('Failed to export canvas dataURL:', canvasErr);
+        api.takingPic = false;
+        $('body').removeClass('is-capturing');
+        api.errorPic({
+          error: '相机画面导出失败，请重新拍摄'
+        });
+        return;
+      }
+      if (!canvasData || canvasData.length < 100) {
+        api.takingPic = false;
+        $('body').removeClass('is-capturing');
+        api.errorPic({
+          error: '相机画面为空，请重新拍摄'
+        });
+        return;
       }
       var data = {
         filter: 'plain',
@@ -1803,6 +1836,9 @@ var photoBooth = function () {
         previewVideo.hide();
         videoSensor.hide();
         previewFramePicture.hide();
+        // The loader stage is still active, which pins .preview to a fullscreen z-index:10 box.
+        // Hide it so the error message and the reload button below stay reachable.
+        $('.preview').hide();
         if (config.video.animation) {
           videoAnimation.hide();
         }
@@ -2156,7 +2192,7 @@ var photoBooth = function () {
                 classicTpl = !isShootDirectMode && window.selectedClassicTemplate && window.selectedClassicTemplate.id && window.selectedClassicTemplate.id !== 'none' ? window.selectedClassicTemplate.image || window.selectedClassicTemplate.path || '' : '';
                 var capturedAlreadyBeautified = !!window.__capturedFromBeautyCanvas;
                 window.__capturedFromBeautyCanvas = false;
-                beautyActive = activeCaptureMode !== 'ai_swap' && !capturedAlreadyBeautified && recipe.beauty && recipe.beauty.enabled !== false && recipe.beauty.auto_apply !== false;
+                beautyActive = !isShootDirectMode && activeCaptureMode !== 'ai_swap' && !capturedAlreadyBeautified && recipe.beauty && recipe.beauty.enabled !== false && recipe.beauty.auto_apply !== false;
                 bSmooth = beautyActive ? recipe.beauty && recipe.beauty.default_smooth !== undefined ? recipe.beauty.default_smooth : parseInt($('#studioSmoothSlider').val() || 20, 10) : 0;
                 bWhite = beautyActive ? recipe.beauty && recipe.beauty.default_white !== undefined ? recipe.beauty.default_white : parseInt($('#studioWhiteSlider').val() || 15, 10) : 0;
                 bRosy = beautyActive ? recipe.beauty && recipe.beauty.default_rosy !== undefined ? recipe.beauty.default_rosy : parseInt($('#studioRosySlider').val() || 20, 10) : 0;
@@ -2368,7 +2404,7 @@ var photoBooth = function () {
 
     // Text
     var text = document.createElement('p');
-    text.textContent = config.mail.send_all_later ? photoboothTools.getTranslation('insertMailToDB') : photoboothTools.getTranslation('insertMail');
+    text.textContent = config.mail.send_all_later ? '请输入邮箱地址，我们会将照片下载链接发送给您。' : '请输入邮箱地址，用于接收照片。';
     body.appendChild(text);
 
     // Form
@@ -2399,11 +2435,21 @@ var photoBooth = function () {
         if (data.success) {
           document.querySelector('#send-mail-recipient').value = '';
           message.classList.add('text-success');
+          var successMessage;
           if (data.saved) {
-            message.textContent = photoboothTools.getTranslation('mailSaved');
+            successMessage = photoboothTools.getTranslation('mailSaved');
           } else {
-            message.textContent = photoboothTools.getTranslation('mailSent');
+            successMessage = photoboothTools.getTranslation('mailSent');
           }
+          message.textContent = successMessage;
+          // Let the inline confirmation be visible briefly, then close the
+          // mail dialog and leave a persistent success toast on the result page.
+          setTimeout(function () {
+            if (window.photoboothTools) {
+              photoboothTools.modal.close();
+              photoboothTools.showNotification('success', successMessage);
+            }
+          }, 700);
         } else {
           message.classList.add('text-danger');
           message.textContent = data.error;
@@ -2430,17 +2476,23 @@ var photoBooth = function () {
     recipientInput.id = 'send-mail-recipient';
     recipientInput.type = 'text';
     recipientInput.name = 'recipient';
+    recipientInput.readOnly = true;
+    recipientInput.setAttribute('inputmode', 'none');
+    recipientInput.setAttribute('autocomplete', 'off');
+    recipientInput.setAttribute('autocorrect', 'off');
+    recipientInput.setAttribute('autocapitalize', 'off');
+    recipientInput.setAttribute('spellcheck', 'false');
+    recipientInput.setAttribute('data-pb-keyboard', 'email');
+    recipientInput.setAttribute('data-pb-title', '输入邮箱地址');
+    recipientInput.setAttribute('placeholder', '点击这里，用屏幕键盘输入邮箱');
     recipientInput.addEventListener('focusin', function (event) {
       // workaround for photoswipe blocking input
       event.stopImmediatePropagation();
     });
     form.appendChild(recipientInput);
-    if (config.mail.virtualKeyboard) {
-      virtualKeyboard.initialize(config.mail.keyboardLayout, '#send-mail-recipient', '#send-mail-form');
-    }
 
     // Submit
-    var submitLabel = config.mail.send_all_later ? photoboothTools.getTranslation('add') : photoboothTools.getTranslation('send');
+    var submitLabel = config.mail.send_all_later ? '保存邮箱' : '发送';
     var submitButton = photoboothTools.button.create(submitLabel, 'fa fa-check', 'primary', 'modal-');
     submitButton.id = 'send-mail-submit';
     submitButton.addEventListener('click', function (event) {
@@ -2542,6 +2594,9 @@ var photoBooth = function () {
     pendingComposite = null;
     deliveryActions = new Set();
     baseImageSize = null;
+    baseImageWaiters.splice(0).forEach(function (waiter) {
+      waiter.reject(editTools.error('CANCELLED', '照片已重置'));
+    });
     clearTimeout(autoPrintTimer);
     if (activeGestureCancel) activeGestureCancel();
     $(document).off('.stickerDrag');
@@ -2552,7 +2607,8 @@ var photoBooth = function () {
     window.lastClassicDecoratedFile = null;
     window.lastRenderedComposite = null;
     window.currentActiveFilter = 'plain';
-    resultPage.removeClass('is-comparing-raw');
+    delete window.__pendingCutoutFilter;
+    resultPage.removeClass('is-comparing-raw is-transparent-output');
     document.documentElement.style.setProperty('--stage-result-filter', 'none');
     if (resultPage[0]) resultPage[0].style.setProperty('--stage-result-filter', 'none');
     resultPage.css('--stage-result-filter', 'none');
@@ -2581,6 +2637,23 @@ var photoBooth = function () {
       api.initUndoStack();
     }
   };
+  api.waitForBaseImage = function () {
+    if (baseImageSize) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var waiter = {
+        resolve: resolve,
+        reject: reject
+      };
+      baseImageWaiters.push(waiter);
+      setTimeout(function () {
+        var index = baseImageWaiters.indexOf(waiter);
+        if (index !== -1) {
+          baseImageWaiters.splice(index, 1);
+          reject(editTools.error('NOT_READY', '合成照片加载超时，请重试'));
+        }
+      }, 15000);
+    });
+  };
   api.setBaseImage = function (newFilename, rawUrl) {
     api.invalidateComposite();
     baseImageSize = null;
@@ -2598,10 +2671,16 @@ var photoBooth = function () {
         width: image.naturalWidth,
         height: image.naturalHeight
       };
+      baseImageWaiters.splice(0).forEach(function (waiter) {
+        waiter.resolve();
+      });
       api.layoutEditLayers();
       api.initUndoStack();
     };
     image.onerror = function () {
+      baseImageWaiters.splice(0).forEach(function (waiter) {
+        waiter.reject(new Error('处理后的照片加载失败，请重新操作'));
+      });
       if (session === editSession && window.lastClassicBaseFile === newFilename) api.reportEditError(new Error('处理后的照片加载失败，请重新操作'));
     };
     image.src = environment.publicFolders.images + '/' + newFilename;
@@ -2613,7 +2692,15 @@ var photoBooth = function () {
     }
   };
   api.ensureCompositeSaved = function (callback) {
-    var promise = api.bakeComposite();
+    var ready = typeof window.ensureCutoutReady === 'function' ? window.ensureCutoutReady({
+      skipRelight: true
+    }) : Promise.resolve(true);
+    var promise = ready.then(function (cutoutReady) {
+      if (!cutoutReady) throw editTools.error('CANCELLED', '背景尚未合成成功，请重试');
+      return api.waitForBaseImage().then(function () {
+        return api.bakeComposite();
+      });
+    });
     if (typeof callback === 'function') promise.then(callback)["catch"](api.reportEditError);
     return promise;
   };
@@ -2640,12 +2727,14 @@ var photoBooth = function () {
           case 2:
             actions = deliveryActions;
             actions.add(kind);
-            epoch = compositeSaves.epoch;
             _context8.p = 3;
             _context8.n = 4;
             return api.ensureCompositeSaved();
           case 4:
             file = _context8.v;
+            // Cutout completion invalidates the old base image. Start the delivery
+            // epoch afterwards so our own merge is not mistaken for a user edit.
+            epoch = compositeSaves.epoch;
             check = function check() {
               if (epoch !== compositeSaves.epoch) throw editTools.error('CANCELLED', '照片已修改，请重新领取');
             };
@@ -2888,10 +2977,10 @@ var photoBooth = function () {
         $('#lblResultPaperDetail').text('300 DPI 富士高光冲印 · 600×1800px × 2条');
       } else if (currentLayout === 'burst' || window.burstLayout === '2x2') {
         $('#lblResultPaperTitle').text('2×2 经典四格方形相纸 (4" × 6")');
-        $('#lblResultPaperDetail').text('300 DPI 富士晶彩冲印 · 1800×1200px');
+        $('#lblResultPaperDetail').text('300 DPI 富士晶彩冲印 · 1200×1800px');
       } else {
         $('#lblResultPaperTitle').text('6寸标准相纸 (4" × 6")');
-        $('#lblResultPaperDetail').text('300 DPI 富士晶彩冲印 · 1800×1200px');
+        $('#lblResultPaperDetail').text('300 DPI 富士晶彩冲印 · 1200×1800px');
       }
       $('#classicPaperSpecBadge').show();
       $('#stickerCanvasOverlay').show();
@@ -3184,6 +3273,9 @@ var photoBooth = function () {
         }
         if (res && res.success && res.file) {
           api.renderPic(res.file);
+          if (res.quality && res.quality.warning && window.photoboothTools && window.photoboothTools.showNotification) {
+            window.photoboothTools.showNotification('warning', res.quality.warning);
+          }
         } else {
           var errMsg = res && res.error ? res.error : '上传图片失败，请重试';
           if (window.photoboothTools && window.photoboothTools.showNotification) {
@@ -3493,7 +3585,7 @@ var photoBooth = function () {
     $('body').addClass('mode--studio');
 
     // Start live camera in left viewport
-    $('#preview-container, #preview--video-container').show();
+    $('.preview, #preview-container, #preview--video-container').show();
     if (!options.workshop) {
       if (typeof photoboothPreview.resetRecoveryCounter === 'function') {
         photoboothPreview.resetRecoveryCounter();
@@ -4719,9 +4811,22 @@ var photoBooth = function () {
     editHistory.reset(api.captureEditState());
     api.updateHistoryButtons();
   };
+  function notifyFilterQueued() {
+    if (photoboothTools && typeof photoboothTools.showNotification === 'function') {
+      photoboothTools.showNotification('info', '滤镜已记住，背景合成完成后会自动应用');
+    }
+  }
   api.applyEditFilter = function (filter) {
     var restoring = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
     if (!Object.prototype.hasOwnProperty.call(filterCssMap, filter)) return;
+    if (typeof window.isCutoutCompositeProcessing === 'function' && window.isCutoutCompositeProcessing()) {
+      window.__pendingCutoutFilter = filter;
+      $('.classic-qfilter-chip').each(function () {
+        $(this).toggleClass('active', $(this).data('filter') === filter);
+      });
+      notifyFilterQueued();
+      return;
+    }
     window.currentActiveFilter = filter;
     window.photoEditState.filter = filter;
     resultPage.removeClass(allFilterClasses).css('--stage-result-filter', filterCssMap[filter]);
@@ -5564,11 +5669,11 @@ var photoBooth = function () {
     } else if (currentLayout === 'burst' || window.burstLayout === '2x2') {
       $('#printSpecName').text('2×2 经典四格方形相纸 (4" × 6")');
       $('#printSpecDimension').text('102mm × 152mm (300 DPI 工业干式冲印)');
-      $('#printSpecResolution').text('有效像素: 1800 × 1200 px');
+      $('#printSpecResolution').text('有效像素: 1200 × 1800 px');
     } else {
       $('#printSpecName').text('6寸标准相纸 (4" × 6")');
       $('#printSpecDimension').text('102mm × 152mm (300 DPI 工业干式冲印)');
-      $('#printSpecResolution').text('有效像素: 1800 × 1200 px');
+      $('#printSpecResolution').text('有效像素: 1200 × 1800 px');
     }
     $('#commercialPrintModal').fadeIn(200);
     if (window.creativeWorkshop && window.creativeWorkshop.resultLayout) {

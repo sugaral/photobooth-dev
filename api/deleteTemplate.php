@@ -12,6 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $rawInput = file_get_contents('php://input');
 $jsonData = json_decode($rawInput, true);
+$requestData = $_POST ?: (is_array($jsonData) ? $jsonData : []);
+checkCsrfOrFail($requestData);
 
 $targetFile = '';
 if (isset($_POST['file']) && !empty($_POST['file'])) {

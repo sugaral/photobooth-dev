@@ -14,14 +14,14 @@
             <div class="grain" aria-hidden="true"></div>
 
             <div class="top">
-                <div class="logo"><i></i>NEURAL FACE</div>
+                <div class="logo"><i></i>AI 人像引擎</div>
                 <div class="meta"><span class="ld-stage-no">01</span> / 05</div>
             </div>
 
             <div class="bottom">
                 <div class="pct"><span class="ld-num">0</span><em>%</em></div>
                 <div class="info">
-                    <div class="ld-stage">检测人脸 · FACE DETECT</div>
+                    <div class="ld-stage">检测人脸 · 人脸检测</div>
                     <div class="sub">AI 抠图 · 换脸引擎初始化</div>
                 </div>
             </div>

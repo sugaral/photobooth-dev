@@ -2,6 +2,8 @@
 
 namespace Photobooth\Service;
 
+use Photobooth\Utility\PathUtility;
+
 /** Immutable, session-bound capture masters. Never resolve a customer's source by "latest". */
 final class CaptureSourceService
 {
@@ -9,7 +11,7 @@ final class CaptureSourceService
 
     public function __construct(private ?string $directory = null)
     {
-        $this->directory ??= sys_get_temp_dir() . '/photobooth-raw-' . substr(hash('sha256', dirname(__DIR__, 2)), 0, 16);
+        $this->directory ??= PathUtility::getAbsolutePath('var/capture-sources');
         if (!is_dir($this->directory) && !mkdir($this->directory, 0700, true) && !is_dir($this->directory)) {
             throw new \RuntimeException('无法创建拍摄原片目录');
         }

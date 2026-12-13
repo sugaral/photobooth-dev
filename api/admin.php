@@ -33,6 +33,39 @@ $defaultConfig = $configurationService->getDefaultConfiguration();
 $data = ArrayUtility::replaceBooleanValues($_POST);
 $action = $data['type'] ?? null;
 
+// Admin inputs submit every scalar as a string. Cast values back to the types
+// declared by the effective defaults before the Symfony configuration tree
+// validates them (otherwise integer options such as rembg.cpu_threads fail).
+$coerceConfigTypes = static function (array $input, array $defaults) use (&$coerceConfigTypes): array {
+    $result = [];
+    foreach ($input as $key => $value) {
+        $default = $defaults[$key] ?? null;
+        if (is_array($value) && is_array($default)) {
+            $result[$key] = $coerceConfigTypes($value, $default);
+            continue;
+        }
+        if ($key === 'take_frame' && is_bool($value)) {
+            $result[$key] = $value ? 'always' : 'off';
+            continue;
+        }
+        if (is_int($default) && is_string($value) && preg_match('/^-?\d+$/', trim($value))) {
+            $result[$key] = (int) $value;
+            continue;
+        }
+        if (is_float($default) && is_string($value) && is_numeric(trim($value))) {
+            $result[$key] = (float) $value;
+            continue;
+        }
+        if (is_bool($default) && is_string($value)) {
+            $result[$key] = filter_var($value, FILTER_VALIDATE_BOOLEAN);
+            continue;
+        }
+        $result[$key] = $value;
+    }
+    return $result;
+};
+$data = $coerceConfigTypes($data, $defaultConfig);
+
 // Reset
 if ($action === 'reset') {
     // First step in resetting the photobooth is always resetting the logs
@@ -104,8 +137,14 @@ if ($action === 'reset') {
     // Remove mail database
     if ($resetOptions['remove_mail_db']) {
         $logger->info('Remove mail database.');
-        $mailService = MailService::getInstance();
-        $mailService->resetDatabase();
+        try {
+            $mailService = MailService::getInstance();
+            if ($mailService->isAvailable()) {
+                $mailService->resetDatabase();
+            }
+        } catch (\Throwable $mailError) {
+            $logger->warning('Could not reset mail database: ' . $mailError->getMessage());
+        }
     }
 
     // Remove personal config
@@ -122,6 +161,24 @@ if ($action === 'reset') {
     ]);
 } elseif ($action === 'config') {
     $logger->debug('Saving Photobooth configuration...');
+
+    // SMTP password is intentionally rendered empty in the admin form. Keep
+    // the existing secret when the operator leaves the field blank, and only
+    // persist it when "remember credentials" is enabled.
+    $currentConfig = $configurationService->getConfiguration();
+    if (isset($data['mail']) && is_array($data['mail'])) {
+        $rememberMailPassword = filter_var(
+            $data['mail']['remember_credentials'] ?? true,
+            FILTER_VALIDATE_BOOLEAN
+        );
+        $postedMailPassword = trim((string) ($data['mail']['password'] ?? ''));
+        if (!$rememberMailPassword) {
+            $data['mail']['password'] = '';
+        } elseif ($postedMailPassword === '') {
+            $data['mail']['password'] = (string) ($currentConfig['mail']['password'] ?? '');
+        }
+    }
+
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
 
     $rootPath = PathUtility::getRootPath();

@@ -13,6 +13,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+checkCsrfOrFail($_POST);
+
 $filename = isset($_POST['file']) ? basename($_POST['file']) : '';
 $template = isset($_POST['template']) ? trim($_POST['template']) : '';
 $action = isset($_POST['action']) ? trim($_POST['action']) : 'apply'; // 'preview' or 'apply'
@@ -20,25 +22,30 @@ $action = isset($_POST['action']) ? trim($_POST['action']) : 'apply'; // 'previe
 // SOTA AI matting engines:
 // 1. 'birefnet' (BiRefNet-Portrait): 专为人像发丝优化，【最适合半身照、自拍照、大头贴】
 // 2. 'rmbg2' (RMBG-2.0): 商业级通用高清稳定去底，【最适合全身照、站姿、多人合影、复杂服装】
-$allowedEngines = ['birefnet', 'rmbg2'];
+$allowedEngines = ['birefnet', 'rmbg2', 'rmbg14'];
 $engineAliases = [
     'birefnet-portrait' => 'birefnet',
     'birefnet_portrait' => 'birefnet',
     'rmbg-2.0' => 'rmbg2',
     'rmbg_2' => 'rmbg2',
     'bria-rmbg-2.0' => 'rmbg2',
+    'rmbg-1.4' => 'rmbg14',
+    'rmbg_14' => 'rmbg14',
+    'bria-rmbg' => 'rmbg14',
+    'bria_rmbg' => 'rmbg14',
+    'cpu_fast' => 'rmbg14',
     'rembg' => 'birefnet',
     'feynobg' => 'rmbg2',
 ];
 $configRembg = is_array($config['rembg'] ?? null) ? $config['rembg'] : [];
-$configEngine = (string)($configRembg['engine'] ?? 'birefnet');
+$configEngine = (string)($configRembg['engine'] ?? 'rmbg14');
 if (isset($engineAliases[$configEngine])) {
     $configEngine = $engineAliases[$configEngine];
 }
 $rawRequested = isset($_POST['engine']) ? strtolower(trim((string)$_POST['engine'])) : $configEngine;
 $requestedEngine = $engineAliases[$rawRequested] ?? $rawRequested;
 if (!in_array($requestedEngine, $allowedEngines, true)) {
-    $requestedEngine = in_array($configEngine, $allowedEngines, true) ? $configEngine : 'birefnet';
+    $requestedEngine = in_array($configEngine, $allowedEngines, true) ? $configEngine : 'rmbg14';
 }
 $autoFallback = filter_var(
     $_POST['auto_fallback'] ?? ($configRembg['auto_fallback'] ?? true),
@@ -85,14 +92,27 @@ if (!$tmpDir) {
 }
 
 $inputPath = $imagesDir . DIRECTORY_SEPARATOR . $filename;
-if (!file_exists($inputPath)) {
+if (!file_exists($inputPath) && file_exists($tmpDir . DIRECTORY_SEPARATOR . $filename)) {
     // Check in tmpDir if already processed once
-    if (file_exists($tmpDir . DIRECTORY_SEPARATOR . $filename)) {
-        $inputPath = $tmpDir . DIRECTORY_SEPARATOR . $filename;
-    } else {
-        echo json_encode(['error' => 'Original image not found: ' . $filename]);
-        exit;
+    $inputPath = $tmpDir . DIRECTORY_SEPARATOR . $filename;
+}
+if (!file_exists($inputPath)) {
+    // The frontend rebuilds the camera photo name from a composite and assumes a .jpg
+    // suffix, so fall back to the real extension of the original capture.
+    $stem = pathinfo($filename, PATHINFO_FILENAME);
+    foreach (['jpg', 'jpeg', 'png'] as $ext) {
+        foreach ([$imagesDir, $tmpDir] as $dir) {
+            $candidate = $dir . DIRECTORY_SEPARATOR . $stem . '.' . $ext;
+            if (file_exists($candidate)) {
+                $inputPath = $candidate;
+                break 2;
+            }
+        }
     }
+}
+if (!file_exists($inputPath)) {
+    echo json_encode(['error' => 'Original image not found: ' . $filename]);
+    exit;
 }
 
 // Resolve template path
@@ -149,6 +169,12 @@ if (!in_array($requestedRelightModel, $allowedRelightModels, true)) {
     $requestedRelightModel = $configRelightModel;
 }
 $relightEnabled = filter_var($_POST['relight'] ?? false, FILTER_VALIDATE_BOOLEAN);
+$requestedDofMode = strtolower(trim((string)($_POST['dof_mode'] ?? ($configRembg['dof_mode'] ?? 'natural'))));
+$dofMode = in_array($requestedDofMode, ['off', 'natural', 'strong'], true) ? $requestedDofMode : 'natural';
+$requestedDetailMode = strtolower(trim((string)($_POST['detail_mode'] ?? ($configRembg['detail_mode'] ?? 'auto'))));
+$detailMode = in_array($requestedDetailMode, ['off', 'soft', 'auto', 'crisp'], true) ? $requestedDetailMode : 'auto';
+$minOutputWidth = max(320, min(7680, (int)($_POST['min_output_width'] ?? ($configRembg['min_output_width'] ?? 1280))));
+$minOutputHeight = max(240, min(4320, (int)($_POST['min_output_height'] ?? ($configRembg['min_output_height'] ?? 720))));
 if ($template === '' || $template === 'transparent') {
     $relightEnabled = false;
 }
@@ -176,6 +202,10 @@ $postData = json_encode([
     'person_offset_y' => $personOffsetY,
     'relight' => $relightEnabled,
     'relight_model' => $requestedRelightModel,
+    'dof_mode' => $dofMode,
+    'detail_mode' => $detailMode,
+    'min_output_width' => $minOutputWidth,
+    'min_output_height' => $minOutputHeight,
 ], JSON_UNESCAPED_SLASHES);
 
 if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
@@ -318,8 +348,9 @@ if ($returnCode !== 0 && !$daemonListening) {
         $cmd .= ' --template ' . escapeshellarg($templatePath);
     }
     $cmd .= sprintf(
-        ' --scale %F --offset-x %F --offset-y %F --person-scale %F --person-offset-x %F --person-offset-y %F%s',
+        ' --scale %F --offset-x %F --offset-y %F --person-scale %F --person-offset-x %F --person-offset-y %F --dof-mode %s --detail-mode %s --min-output-width %d --min-output-height %d%s',
         $templateScale, $offsetX, $offsetY, $personScale, $personOffsetX, $personOffsetY,
+        escapeshellarg($dofMode), escapeshellarg($detailMode), $minOutputWidth, $minOutputHeight,
         $relightEnabled ? (' --relight --relight-model ' . escapeshellarg($requestedRelightModel)) : ''
     );
 
@@ -382,6 +413,7 @@ if ($returnCode === 0 && $resultJson && !empty($resultJson['success']) && is_fil
     $metadata = [
         'requested_engine' => $requestedEngine,
         'used_engine' => (string)($resultJson['used_engine'] ?? $resultJson['engine'] ?? $requestedEngine),
+        'engine_name' => (string)($resultJson['engine_name'] ?? ''),
         'fallback' => $fallbackUsed || !empty($resultJson['fallback']),
     ];
     if (!empty($resultJson['fallback_reason'])) {
@@ -393,6 +425,9 @@ if ($returnCode === 0 && $resultJson && !empty($resultJson['success']) && is_fil
     if (!empty($resultJson['relight']) && is_array($resultJson['relight'])) {
         $metadata['relight'] = $resultJson['relight'];
     }
+    if (!empty($resultJson['quality']) && is_array($resultJson['quality'])) {
+        $metadata['quality'] = $resultJson['quality'];
+    }
 
     echo json_encode([
         'success' => true,
@@ -401,6 +436,7 @@ if ($returnCode === 0 && $resultJson && !empty($resultJson['success']) && is_fil
         'url' => ($action === 'apply' ? 'data/images/' : 'data/tmp/') . $outFilename,
         'original' => $filename,
         'matting' => $metadata,
+        'quality' => $resultJson['quality'] ?? null,
         'relight' => $resultJson['relight'] ?? null,
     ], JSON_UNESCAPED_SLASHES);
 } else {

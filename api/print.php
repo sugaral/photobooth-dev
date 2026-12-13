@@ -10,7 +10,9 @@ use Photobooth\Processor\PrintProcessor;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\PrintManagerService;
 use Photobooth\Service\RemoteStorageService;
+use Photobooth\Utility\ImageTokenUtility;
 use Photobooth\Utility\PathUtility;
+use Photobooth\Utility\PublicUrlUtility;
 
 header('Content-Type: application/json');
 
@@ -59,8 +61,29 @@ try {
     if ($vars['fileName'] === '' || !preg_match('/^[A-Za-z0-9._-]+$/', $vars['fileName'])) {
         throw new \Exception('Invalid filename provided.');
     }
-    $vars['copies'] = max(1, (int) $_GET['copies']);
-    $vars['uniqueName'] = substr($vars['fileName'], 0, -4) . '-' . $vars['randomName'];
+    $vars['copies'] = max(1, (int) ($_GET['copies'] ?? 1));
+    $vars['copies'] = min($vars['copies'], max(1, (int) ($config['print']['max_multi'] ?? 1)));
+    $printer = trim((string) ($config['print']['printer'] ?? ''));
+    if (PHP_OS_FAMILY === 'Windows' && $printer === '') {
+        throw new \Exception('尚未配置打印机，请先在管理后台填写打印机名称。');
+    }
+    if ($printer !== '' && PHP_OS_FAMILY === 'Windows') {
+        $cacheKey = 'printer_exists_' . md5($printer);
+        $known = $_SESSION[$cacheKey] ?? null;
+        if (!is_bool($known) || (int) ($_SESSION[$cacheKey . '_at'] ?? 0) < time() - 60) {
+            $list = (string) @shell_exec('powershell -NoProfile -NonInteractive -Command "Get-Printer | Select-Object -ExpandProperty Name" 2>NUL');
+            $names = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $list) ?: []), static fn ($name) => $name !== ''));
+            // Empty output means the probe itself is unavailable; do not
+            // block a valid printer just because Get-Printer is missing.
+            $known = $names === [] ? null : in_array($printer, $names, true);
+            $_SESSION[$cacheKey] = $known;
+            $_SESSION[$cacheKey . '_at'] = time();
+        }
+        if ($known === false) {
+            throw new \Exception('打印机“' . $printer . '”未安装或当前离线。');
+        }
+    }
+    $vars['uniqueName'] = pathinfo($vars['fileName'], PATHINFO_FILENAME) . '-' . $vars['randomName'];
     $vars['sourceFile'] = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $vars['fileName'];
     $vars['printFile'] = FolderEnum::PRINT->absolute() . DIRECTORY_SEPARATOR . $vars['uniqueName'];
 
@@ -123,6 +146,16 @@ if (!file_exists($vars['printFile'])) {
         if (!$source) {
             throw new \Exception('Invalid image resource');
         }
+        // Flatten transparent PNG mattes onto white paper so a print never
+        // comes out with a black/checkerboard background.
+        if (strtolower(pathinfo($vars['sourceFile'], PATHINFO_EXTENSION)) === 'png') {
+            $flat = imagecreatetruecolor(imagesx($source), imagesy($source));
+            $white = imagecolorallocate($flat, 255, 255, 255);
+            imagefilledrectangle($flat, 0, 0, imagesx($source), imagesy($source), $white);
+            imagecopy($flat, $source, 0, 0, 0, 0, imagesx($source), imagesy($source));
+            imagedestroy($source);
+            $source = $flat;
+        }
         if (class_exists('Photobooth\Processor\PrintProcessor')) {
             $processor = new PrintProcessor($imageHandler, $logger, $printManager, $vars, $config);
         }
@@ -151,7 +184,7 @@ if (!file_exists($vars['printFile'])) {
         }
 
         if ($config['print']['qrcode']) {
-            $url = $config['qr']['url'];
+            $url = PublicUrlUtility::imageBaseUrl($config);
             if ($config['ftp']['enabled'] && $config['ftp']['useForQr']) {
                 $remoteStorageService = RemoteStorageService::getInstance();
                 $url = $remoteStorageService->getWebpageUri();
@@ -161,6 +194,10 @@ if (!file_exists($vars['printFile'])) {
             }
             if ($config['qr']['append_filename']) {
                 $url .= $vars['fileName'];
+                $token = ImageTokenUtility::token($vars['fileName']);
+                if ($token !== '') {
+                    $url .= (str_contains($url, '?') ? '&' : '?') . 't=' . $token;
+                }
             }
             $imageHandler->qrUrl = PathUtility::getPublicPath($url, true);
             $imageHandler->qrSize = $config['print']['qrSize'];
@@ -235,17 +272,24 @@ if (!file_exists($vars['printFile'])) {
 // print image
 $status = 'ok';
 
-if ($config['print']['max_multi'] > 1) {
-    $cmd = sprintf(
-        $config['commands']['print'],
-        (int) $vars['copies'],
-        escapeshellarg($vars['printFile'])
-    );
+$commandTemplate = (string) ($config['commands']['print'] ?? '');
+if (trim($commandTemplate) === '') {
+    echo json_encode(['status' => 'error', 'error' => '打印命令未配置。']);
+    exit();
+}
+$commandTemplate = str_replace('%printer%', escapeshellarg($printer), $commandTemplate);
+$placeholderCount = substr_count($commandTemplate, '%s');
+if ($placeholderCount >= 2) {
+    // Command supports a copies argument (e.g. lp -n %s). Only then should
+    // multiple copies reach the printer and the print counter.
+    $cmd = sprintf($commandTemplate, (int) $vars['copies'], escapeshellarg($vars['printFile']));
 } else {
-    $cmd = sprintf(
-        $config['commands']['print'],
-        escapeshellarg($vars['printFile'])
-    );
+    $cmd = sprintf($commandTemplate, escapeshellarg($vars['printFile']));
+    $vars['copies'] = 1;
+}
+if (!str_contains($cmd, escapeshellarg($vars['printFile']))) {
+    echo json_encode(['status' => 'error', 'error' => '打印命令模板缺少文件占位符 %s。']);
+    exit();
 }
 $logger->info($cmd);
 $cmd .= ' 2>&1'; //Redirect stderr to stdout, otherwise error messages get lost.

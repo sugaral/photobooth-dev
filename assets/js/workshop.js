@@ -109,7 +109,7 @@
             directShoot.innerHTML = running
                 ? '<i class="fa fa-spinner fa-spin"></i> 正在拍摄…'
                 : cameraReady
-                    ? '<i class="fa fa-camera"></i> 开始拍摄'
+                    ? '<i class="fa fa-sliders"></i> 进入拍摄界面'
                     : '<i class="fa fa-spinner fa-spin"></i> 正在准备摄像头…';
         }
         // Freeze settings throughout a series; retry retains the selected look.
@@ -421,7 +421,10 @@
                 const response = await post('capture.php', { style: 'photo' });
                 check(id);
                 if (!response.capture_token || !response.file) throw new Error('未取得本次照片，请重试。');
-                return { token: response.capture_token, url: `${environment.publicFolders.tmp}/${encodeURIComponent(response.file)}` };
+                // The temp URL is not always readable from the browser (and can be
+        // deleted during processing). Use the exact captured canvas for the
+        // live per-shot thumbnail; the token still drives final composition.
+        return { token: response.capture_token, url: canvasImg };
             } finally {
                 pauseFaceTracker(false);
             }
@@ -615,7 +618,7 @@
     if (directShoot) directShoot.addEventListener('click', () => {
         if (!cameraReady || running) return;
         notice.close();
-        run();
+        el('studioSmoothSlider').focus();
     });
     el('workshopStart').addEventListener('click', () => { notice.close(); el('studioSmoothSlider').focus(); });
     el('workshopChangeLayout').addEventListener('click', back);

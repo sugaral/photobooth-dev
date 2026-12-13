@@ -217,6 +217,9 @@ $outFilename = 'collage_' . date('Ymd_His') . '_' . substr(md5(uniqid()), 0, 6) 
 $outPath = $imagesDir . DIRECTORY_SEPARATOR . $outFilename;
 $outThumb = $thumbsDir . DIRECTORY_SEPARATOR . $outFilename;
 
+// imagejpeg() does not write a density; without imageresolution() the print
+// driver treats 1200x1800 as 12.5x18.75 inches instead of 4x6 at 300 DPI.
+imageresolution($canvas, 300, 300);
 imagejpeg($canvas, $outPath, 98);
 imagedestroy($canvas);
 

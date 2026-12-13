@@ -323,16 +323,23 @@ function _arrayLikeToArray(r, a) {
     var target = drawerTargets[this.id];
     if (!target) return;
     var isCustomBg = this.id === 'btnClassicCustomBg';
+    var drawerButton = this;
     if (isCustomBg) {
       e.stopImmediatePropagation();
     }
     var visible = $(target).is(':visible');
 
-    // Only close cutout stage if switching away while not using custom bg drawer; keep cutout edits non-destructive and skip slow relight
-    if (!isCustomBg && typeof window.completeRembgAndApplyToStage === 'function' && ($('#stageCutoutViewport').is(':visible') || $('#stagePersonTransformBox').is(':visible'))) {
-      window.completeRembgAndApplyToStage({
-        skipRelight: true
+    // Finish the current cutout before opening another editor, but do not start slow relighting.
+    if (!isCustomBg && typeof window.ensureCutoutReady === 'function' && !drawerButton.__cutoutReadyChecked) {
+      drawerButton.__cutoutReadyChecked = true;
+      window.ensureCutoutReady({ skipRelight: true }).then(function (ready) {
+        if (ready) {
+          $(drawerButton).trigger('click');
+        } else {
+          drawerButton.__cutoutReadyChecked = false;
+        }
       });
+      return;
     }
     closeDrawers();
     if (!visible) {
@@ -354,13 +361,8 @@ function _arrayLikeToArray(r, a) {
       if (typeof window.rembgLayoutSync === 'function') window.rembgLayoutSync();
     }
   });
-  $(document).on('click', '.primary-delivery-btn, #btnCommercialPrintPreview, .qrbtn, .mailbtn', function () {
-    if (typeof window.completeRembgAndApplyToStage === 'function' && ($('#stageCutoutViewport').is(':visible') || $('#stagePersonTransformBox').is(':visible'))) {
-      window.completeRembgAndApplyToStage({
-        skipRelight: true
-      });
-    }
-  });
+  // Delivery is finalized once inside photoBooth.ensureCompositeSaved(); a second
+  // fire-and-forget composite here races the print/QR/mail handlers.
   var pens = [{
     name: '圆珠笔',
     width: 7.5,

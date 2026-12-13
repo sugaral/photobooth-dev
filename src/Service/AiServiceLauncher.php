@@ -14,8 +14,13 @@ class AiServiceLauncher
         $this->root = realpath($root ?? dirname(__DIR__, 2)) ?: throw new \RuntimeException('AI 项目目录不存在');
     }
 
-    public function ensureReady(float $timeout = 15.0): array
+    public function ensureReady(?float $timeout = null): array
     {
+        if ($timeout === null) {
+            $configuration = ConfigurationService::getInstance()->getConfiguration();
+            $mode = strtolower(trim((string) ($configuration['rembg']['gpu_mode'] ?? 'auto')));
+            $timeout = in_array($mode, ['cpu'], true) ? 120.0 : 60.0;
+        }
         $deadline = microtime(true) + $timeout;
         if ($status = $this->ready()) {
             return $status;
@@ -67,7 +72,15 @@ class AiServiceLauncher
                 throw new \RuntimeException('AI 服务仍使用旧 Python 环境，请重启 AI 服务');
             }
         }
-        return ($status['status'] ?? '') === 'ok' ? $status : null;
+        if (($status['status'] ?? '') !== 'ok') {
+            return null;
+        }
+        // /ready is deliberately lock-free; wait until the background warmup
+        // has actually loaded the model so the first customer does not pay it.
+        if (array_key_exists('warm', $status) && $status['warm'] !== true) {
+            return null;
+        }
+        return $status;
     }
 
     private function normalize(string $path): string

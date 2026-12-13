@@ -40,7 +40,7 @@ $composed_style = '
 	width:' . $prev_w . '%;
 	aspect-ratio:' . $prev_ratio;
 
-echo '<div class="preview">';
+echo '<div class="preview" style="display:none;">';
 echo '<div id="preview-container" style="aspect-ratio: ' . $comp . '">';
 echo '<div id="preview--video-container" style="position:relative;width:100%;height:100%;">';
 echo '<video id="preview--video" style="' . $composed_style . '" class="' . $previewFlipClass . ' ' . $previewStyleClass . '" autoplay playsinline muted></video>';

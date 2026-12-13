@@ -14,8 +14,8 @@ enum MailSecurityTypeEnum: string implements LabelInterface
     public function label(): string
     {
         return match($this) {
-            self::SSL => 'SSL - Secure Sockets Layer',
-            self::TLS => 'TLS - Transport Layer Security',
+            self::SSL => 'SSL - 安全套接层',
+            self::TLS => 'TLS - 传输层安全',
         };
     }
 }
