@@ -42,7 +42,10 @@ $exitCode = proc_close($process);
 $output = trim($stdout . "\n" . $stderr);
 $output = mb_substr($output, max(0, mb_strlen($output) - 4000), null, 'UTF-8');
 
-$statusFile = PathUtility::getAbsolutePath('var/run/update-status.json');
+// The detached PowerShell process can finish a fraction after its exit code.
+usleep(350000);
+clearstatcache(true);
+$statusFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'run' . DIRECTORY_SEPARATOR . 'update-status.json';
 $state = [];
 if (is_file($statusFile)) {
     $state = json_decode((string) file_get_contents($statusFile), true) ?: [];
