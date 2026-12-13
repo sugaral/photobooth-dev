@@ -52,11 +52,10 @@ try {
     }
 
     Write-UpdateLog "开始检查 GitHub 分支 origin/$Branch"
-    $fetchRefSpec = "${Branch}:refs/remotes/origin/${Branch}"
-    $fetch = Invoke-NativeCapture "git" @("fetch", "origin", $fetchRefSpec, "--prune")
+    $fetch = Invoke-NativeCapture "git" @("fetch", "origin", $Branch, "--prune")
     if ($fetch.ExitCode -ne 0) { throw $fetch.Output }
 
-    $remoteCommit = (& git rev-parse "origin/$Branch" 2>$null).Trim()
+    $remoteCommit = (& git rev-parse FETCH_HEAD 2>$null).Trim()
     $localCommit = (& git rev-parse HEAD 2>$null).Trim()
     if (-not $remoteCommit) { throw "无法读取远端分支 origin/$Branch。" }
 
@@ -67,7 +66,7 @@ try {
     }
 
     Write-UpdateLog "发现新版本：$localCommit -> $remoteCommit"
-    $merge = Invoke-NativeCapture "git" @("merge", "--ff-only", "origin/$Branch")
+    $merge = Invoke-NativeCapture "git" @("merge", "--ff-only", "FETCH_HEAD")
     if ($merge.ExitCode -ne 0) {
         throw ("无法快进更新，请先提交或清理本地修改：`n" + $merge.Output)
     }
