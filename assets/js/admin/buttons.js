@@ -237,7 +237,7 @@ $(function () {
                 photoboothTools.console.log('data', data);
                 if (!data.updateAvailable) {
                     $('#current_version_text').text(photoboothTools.getTranslation('using_latest_version'));
-                } else if (/^\d+\.\d+\.\d+$/u.test(data.availableVersion)) {
+                } else if (/^v?\d+(?:\.\d+){0,2}$/u.test(data.availableVersion)) {
                     $('#current_version_text').text(photoboothTools.getTranslation('current_version'));
                     $('#current_version').text(data.currentVersion);
                     $('#available_version_text').text(photoboothTools.getTranslation('available_version'));

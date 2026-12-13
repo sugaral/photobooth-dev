@@ -71,8 +71,8 @@ class ApplicationService
 
     public function getLatestRelease(): string
     {
-        $gh = 'PhotoboothProject';
-        $url = 'https://api.github.com/repos/' . $gh . '/photobooth/releases/latest';
+        $gh = 'sugaral';
+        $url = 'https://api.github.com/repos/' . $gh . '/photobooth-dev/releases/latest';
         $options = [
             'http' => [
                 'method' => 'GET',
