@@ -34,6 +34,7 @@ $assetService = AssetService::getInstance();
     <?php if (is_file(PathUtility::getAbsolutePath('private/admin-tech.css'))): ?>
     <link rel="stylesheet" href="<?=$assetService->getUrl('private/admin-tech.css')?>" />
     <?php endif; ?>
+    <link rel="stylesheet" href="<?=$assetService->getUrl('resources/css/admin-update.css')?>" />
 
     <!-- js -->
     <script type="text/javascript" src="<?=$assetService->getUrl('node_modules/jquery/dist/jquery.min.js')?>"></script>

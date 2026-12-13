@@ -61,6 +61,16 @@ if (($state['status'] ?? '') === 'latest') {
     $success = true;
     $message = '当前已经是最新版本。';
 }
+if (!$success) {
+    $rawMessage = strtolower($message);
+    if (strpos($rawMessage, 'tls') !== false || strpos($rawMessage, 'connect') !== false || strpos($rawMessage, 'github') !== false) {
+        $message = '更新失败：无法连接 GitHub，请检查网络或代理后重试。';
+    } elseif (strpos($rawMessage, '本地修改') !== false || strpos($rawMessage, 'ff-only') !== false || strpos($rawMessage, 'dirty') !== false) {
+        $message = '更新失败：本地有未提交修改，请先提交或清理后再更新。';
+    } else {
+        $message = '更新失败，请查看 var/log/update.log 获取详情。';
+    }
+}
 
 $logger->info('Auto update result', ['success' => $success, 'exit' => $exitCode, 'branch' => $branch, 'state' => $state]);
 

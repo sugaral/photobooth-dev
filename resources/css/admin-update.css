@@ -1,0 +1,28 @@
+/* Auto-update result toast */
+.adminToast {
+    z-index: 9999 !important;
+    color: #0b2342 !important;
+}
+.adminToast.isActive {
+    display: flex !important;
+}
+.adminToast.isSuccess {
+    background: #0f766e !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+.adminToast.isError {
+    background: #b91c1c !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+.adminToast.isSuccess .headline,
+.adminToast.isSuccess .adminToast-icon,
+.adminToast.isError .headline,
+.adminToast.isError .adminToast-icon {
+    color: #ffffff !important;
+}
+.adminToast .headline {
+    line-height: 1.45;
+    word-break: break-word;
+}

@@ -53,7 +53,7 @@ try {
     }
 
     Write-UpdateLog "开始检查 GitHub 分支 origin/$Branch"
-    $fetch = Invoke-NativeCapture "git" @("fetch", "origin", $Branch, "--prune")
+    $fetch = Invoke-NativeCapture "git" @("-c", "http.version=HTTP/1.1", "fetch", "origin", $Branch, "--prune")
     if ($fetch.ExitCode -ne 0) { throw $fetch.Output }
 
     $remoteCommit = (& git rev-parse FETCH_HEAD 2>$null).Trim()

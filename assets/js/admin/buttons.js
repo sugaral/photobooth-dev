@@ -287,10 +287,16 @@ $(function () {
       timeout: 300000,
       success: function success(data) {
         $('.pageLoader').removeClass('isActive');
-        var message = data && data.message ? data.message : photoboothTools.getTranslation(data && data.success ? 'auto_update_success' : 'auto_update_failed');
-        $('.adminToast').removeClass('isError').addClass('isActive isSuccess');
+        var ok = !!(data && data.success);
+        var message = ok
+          ? (data.message || photoboothTools.getTranslation('auto_update_success'))
+          : (data && data.message ? data.message : photoboothTools.getTranslation('auto_update_failed'));
+        if (!ok && (message.indexOf('git.exe') !== -1 || message.indexOf('fatal:') !== -1 || message.indexOf('TLS') !== -1 || message.length > 240)) {
+          message = photoboothTools.getTranslation('auto_update_failed') + '，请检查网络或查看 var/log/update.log。';
+        }
+        $('.adminToast').removeClass('isSuccess isError').addClass(ok ? 'isActive isSuccess' : 'isActive isError');
         $('.adminToast').find('.headline').text(message);
-        if (data && data.success && data.status !== 'latest') {
+        if (ok && data.status !== 'latest') {
           setTimeout(function () { window.location.reload(); }, 1500);
         }
       },
