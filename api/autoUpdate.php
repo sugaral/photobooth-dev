@@ -48,7 +48,11 @@ clearstatcache(true);
 $statusFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'run' . DIRECTORY_SEPARATOR . 'update-status.json';
 $state = [];
 if (is_file($statusFile)) {
-    $state = json_decode((string) file_get_contents($statusFile), true) ?: [];
+    $rawState = (string) file_get_contents($statusFile);
+    if (strncmp($rawState, "\xEF\xBB\xBF", 3) === 0) {
+        $rawState = substr($rawState, 3);
+    }
+    $state = json_decode($rawState, true) ?: [];
 }
 
 $success = $exitCode === 0 && ($state['status'] ?? '') !== 'error';

@@ -37,7 +37,8 @@ function Save-Status([string]$Status, [string]$Message, [string]$Commit = "") {
         commit = $Commit
         updated_at = (Get-Date).ToString("o")
     }
-    $data | ConvertTo-Json | Set-Content -Path $statusPath -Encoding UTF8
+    $json = $data | ConvertTo-Json
+    [System.IO.File]::WriteAllText($statusPath, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
 $configPath = Join-Path $root "config\my.config.inc.php"
