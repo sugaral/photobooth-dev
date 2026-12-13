@@ -17,6 +17,18 @@ function Write-UpdateLog([string]$Message) {
     Write-Output $line
 }
 
+function Invoke-NativeCapture([string]$FilePath, [string[]]$Arguments) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = & $FilePath @Arguments 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    return [pscustomobject]@{ ExitCode = $code; Output = ($output | Out-String).Trim() }
+}
+
 function Save-Status([string]$Status, [string]$Message, [string]$Commit = "") {
     $data = [ordered]@{
         status = $Status
@@ -40,8 +52,9 @@ try {
     }
 
     Write-UpdateLog "开始检查 GitHub 分支 origin/$Branch"
-    $fetchOutput = & git fetch origin $Branch --prune 2>&1
-    if ($LASTEXITCODE -ne 0) { throw (($fetchOutput | Out-String).Trim()) }
+    $fetchRefSpec = "${Branch}:refs/remotes/origin/${Branch}"
+    $fetch = Invoke-NativeCapture "git" @("fetch", "origin", $fetchRefSpec, "--prune")
+    if ($fetch.ExitCode -ne 0) { throw $fetch.Output }
 
     $remoteCommit = (& git rev-parse "origin/$Branch" 2>$null).Trim()
     $localCommit = (& git rev-parse HEAD 2>$null).Trim()
@@ -54,9 +67,9 @@ try {
     }
 
     Write-UpdateLog "发现新版本：$localCommit -> $remoteCommit"
-    $mergeOutput = & git merge --ff-only "origin/$Branch" 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        throw ("无法快进更新，请先提交或清理本地修改：`n" + (($mergeOutput | Out-String).Trim()))
+    $merge = Invoke-NativeCapture "git" @("merge", "--ff-only", "origin/$Branch")
+    if ($merge.ExitCode -ne 0) {
+        throw ("无法快进更新，请先提交或清理本地修改：`n" + $merge.Output)
     }
     $newCommit = (& git rev-parse HEAD 2>$null).Trim()
 
@@ -64,8 +77,8 @@ try {
     $composer = Get-Command composer -ErrorAction SilentlyContinue
     if ($composer) {
         Write-UpdateLog "执行 Composer 依赖更新"
-        $composerOutput = & $composer.Source install --no-dev --no-interaction --prefer-dist 2>&1
-        if ($LASTEXITCODE -ne 0) { throw (($composerOutput | Out-String).Trim()) }
+        $composerResult = Invoke-NativeCapture $composer.Source @("install", "--no-dev", "--no-interaction", "--prefer-dist")
+        if ($composerResult.ExitCode -ne 0) { throw $composerResult.Output }
     } else {
         Write-UpdateLog "未发现 Composer，跳过 PHP 依赖安装"
     }

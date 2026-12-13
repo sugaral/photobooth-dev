@@ -31,3 +31,4 @@ Thumbs.db
 desktop.ini
 config/my.config.inc.php
 *.bak
+admin_exit.flag
