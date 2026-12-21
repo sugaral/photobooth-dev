@@ -10,7 +10,7 @@ import time
 import urllib.request
 import ssl
 
-MODELS_DIR = os.path.expanduser(r"~/.insightface/models")
+MODELS_DIR = os.environ.get("PHOTOBOOTH_FACE_MODELS_DIR", os.path.expanduser(r"~/.insightface/models"))
 os.makedirs(MODELS_DIR, exist_ok=True)
 
 BASE_URL = "https://hf-mirror.com/facefusion/models-3.0.0/resolve/main/"

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Small local reverse proxy for the PHP built-in server.
 
-Windows PHP's built-in server is single-process: one slow AI request blocks
+PHP's built-in server is single-process: one slow AI request blocks
 every other request (including the camera UI and the 25 ms face tracker). This
 gateway starts N PHP workers and forwards each HTTP request to a free worker,
 so a long inference only occupies one worker while the kiosk UI stays alive.
 
 It is intentionally dependency-free (stdlib only), listens on loopback, and is
-owned by local-services.ps1 / photobooth_kiosk.py.
+owned by local-services.sh / local-services.ps1.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Branch = "261214"
+    [string]$Branch = "261221"
 )
 
 $ErrorActionPreference = "Stop"
@@ -77,7 +77,7 @@ try {
     $composer = Get-Command composer -ErrorAction SilentlyContinue
     if ($composer) {
         Write-UpdateLog "执行 Composer 依赖更新"
-        $composerResult = Invoke-NativeCapture $composer.Source @("install", "--no-dev", "--no-interaction", "--prefer-dist")
+        $composerResult = Invoke-NativeCapture $composer.Source @("install", "--no-dev", "--no-interaction", "--prefer-dist", "--no-scripts")
         if ($composerResult.ExitCode -ne 0) { throw $composerResult.Output }
     } else {
         Write-UpdateLog "未发现 Composer，跳过 PHP 依赖安装"

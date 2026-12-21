@@ -1,6 +1,6 @@
 {
   "name": "photobooth",
-  "version": "261214",
+  "version": "4.99.0",
   "description": "A Photobooth webinterface for Linux and Windows",
   "author": "sugaral",
   "engines": {

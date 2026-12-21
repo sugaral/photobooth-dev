@@ -4,28 +4,30 @@ import sys
 import time
 import urllib.request
 
+FACE_ROOT = os.environ.get("PHOTOBOOTH_FACE_MODELS_DIR", os.path.expanduser(r"~/.insightface/models"))
+
 FACE_MODELS = {
     "det_10g": {
         "url": "https://hf-mirror.com/public-data/insightface/resolve/main/models/buffalo_l/det_10g.onnx",
-        "dir": os.path.expanduser(r"~/.insightface/models/buffalo_l"),
+        "dir": os.path.join(FACE_ROOT, "buffalo_l"),
         "filename": "det_10g.onnx",
         "expected_size": 16923827,
     },
     "w600k_r50": {
         "url": "https://hf-mirror.com/public-data/insightface/resolve/main/models/buffalo_l/w600k_r50.onnx",
-        "dir": os.path.expanduser(r"~/.insightface/models/buffalo_l"),
+        "dir": os.path.join(FACE_ROOT, "buffalo_l"),
         "filename": "w600k_r50.onnx",
         "expected_size": 174383860,
     },
     "2d106det": {
         "url": "https://hf-mirror.com/public-data/insightface/resolve/main/models/buffalo_l/2d106det.onnx",
-        "dir": os.path.expanduser(r"~/.insightface/models/buffalo_l"),
+        "dir": os.path.join(FACE_ROOT, "buffalo_l"),
         "filename": "2d106det.onnx",
         "expected_size": 5030888,
     },
     "inswapper_128": {
         "url": "https://hf-mirror.com/countfloyd/deepfake/resolve/main/inswapper_128.onnx",
-        "dir": os.path.expanduser(r"~/.insightface/models"),
+        "dir": FACE_ROOT,
         "filename": "inswapper_128.onnx",
         "expected_size": 554253681,
     }

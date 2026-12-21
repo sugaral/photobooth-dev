@@ -27,6 +27,15 @@ class ApplicationService
 
     protected function calculatePhotoboothVersion(): string
     {
+        // Project release version (independent from the npm package metadata).
+        $versionFile = PathUtility::getRootPath() . DIRECTORY_SEPARATOR . 'VERSION';
+        if (is_file($versionFile)) {
+            $releaseVersion = trim((string) file_get_contents($versionFile));
+            if ($releaseVersion !== '') {
+                return $releaseVersion;
+            }
+        }
+
         $packageJsonPath = PathUtility::getRootPath() . DIRECTORY_SEPARATOR . 'package.json';
         if (!is_file($packageJsonPath)) {
             throw new \Exception('Package file not found.');

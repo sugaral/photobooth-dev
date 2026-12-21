@@ -9,18 +9,22 @@ header('Content-Type: application/json; charset=utf-8');
 checkCsrfOrFail($_POST);
 
 $logger = LoggerService::getInstance()->getLogger('main');
-$branch = '261214';
+$branch = '261221';
 $script = PathUtility::getAbsolutePath('scripts/auto-update.ps1');
+$linuxScript = PathUtility::getAbsolutePath('scripts/auto-update.sh');
+$isWindows = stripos(PHP_OS_FAMILY, 'Windows') !== false;
 
-if (!is_file($script)) {
+if (($isWindows && !is_file($script)) || (!$isWindows && !is_file($linuxScript))) {
     echo json_encode(['success' => false, 'message' => '更新脚本不存在。'], JSON_UNESCAPED_UNICODE);
     exit();
 }
 
-$isWindows = stripos(PHP_OS_FAMILY, 'Windows') !== false;
-$command = $isWindows
-    ? 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' . escapeshellarg($script) . ' -Branch ' . escapeshellarg($branch)
-    : 'pwsh -NoProfile -NonInteractive -File ' . escapeshellarg($script) . ' -Branch ' . escapeshellarg($branch);
+if ($isWindows) {
+    $command = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File '
+        . escapeshellarg($script) . ' -Branch ' . escapeshellarg($branch);
+} else {
+    $command = 'bash ' . escapeshellarg($linuxScript) . ' ' . escapeshellarg($branch);
+}
 
 $descriptorSpec = [
     0 => ['pipe', 'r'],
