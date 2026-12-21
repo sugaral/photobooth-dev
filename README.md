@@ -18,6 +18,65 @@
 
 ---
 
+## 🐧 Linux 启动、停止与自动更新
+
+新机器一键部署：
+
+```bash
+sudo bash deploy.sh
+# 或指定目录
+sudo bash deploy.sh --dir /opt/photobooth
+```
+
+部署脚本会自动安装系统依赖、克隆项目、安装 Composer/npm/Python 依赖、下载 AI 模型并启动服务。
+
+已有项目启动：
+
+```bash
+chmod +x start.sh stop.sh restart.sh scripts/*.sh
+./start.sh
+```
+
+- `./start.sh`：启动 PHP Web 网关和 AI 引擎，默认打开 Chromium 全屏界面
+- `./start.sh --no-browser`：只启动服务，不打开浏览器
+- `./stop.sh`：停止 Web 与 AI 服务
+- `./restart.sh`：重启服务
+- `./scripts/local-services.sh status`：查看服务状态
+- `./scripts/auto-update.sh 261221`：命令行拉取并更新
+
+Linux 依赖：
+
+```bash
+php8.4+  python3.10+  git  curl
+.venv-ai/bin/python  # AI 依赖虚拟环境
+```
+
+后台“检查并更新”按钮在 Linux 上会自动调用：
+
+```text
+scripts/auto-update.sh
+```
+
+详细说明见 [docs/LINUX.md](docs/LINUX.md)。
+
+
+## 🚀 2026-12-21 更新记录（Branch: `261221`）
+
+### Linux 部署与运维
+- 新增一键部署脚本 `deploy.sh`，支持自动识别发行版并安装系统依赖、克隆仓库、安装 Composer/npm/Python 依赖、下载 AI 模型与启动服务。
+- 新增 Linux 启停与运维脚本：`start.sh`、`stop.sh`、`restart.sh`、`scripts/ensure-prerequisites.sh`、`scripts/local-services.sh`。
+- 新增 Linux 部署与运维文档：[docs/LINUX.md](docs/LINUX.md)。
+
+### 跨平台自动更新
+- `api/autoUpdate.php` 自动识别操作系统，Linux 下调用 `scripts/auto-update.sh`，Windows 下调用 `scripts/auto-update.ps1`，默认跟踪分支更新至 `261221`。
+- `scripts/auto-update.ps1` 与 `scripts/auto-update.sh` 为 `composer install` 增加 `--no-scripts` 参数，避免自动更新时触发非预期脚本。
+
+### 版本管理与模型目录解耦
+- 新增根目录 `VERSION`（当前 `261221`），`src/Service/ApplicationService.php` 优先读取发布版本，`package.json` / `package-lock.json` 恢复标准语义化版本 `4.99.0`。
+- `bin/download_face_models.py` 与 `bin/download_sota_models.py` 支持通过 `PHOTOBOOTH_FACE_MODELS_DIR` 环境变量自定义模型目录。
+- `bin/php_gateway.py` 适配 Linux/Windows 通用多 worker 本地 PHP 网关。
+
+
 ## 🚀 2026-12-14 更新记录（Branch: `261214`）
 
 ### 管理后台
