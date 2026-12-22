@@ -76,6 +76,23 @@ scripts/auto-update.sh
 - `bin/download_face_models.py` 与 `bin/download_sota_models.py` 支持通过 `PHOTOBOOTH_FACE_MODELS_DIR` 环境变量自定义模型目录。
 - `bin/php_gateway.py` 适配 Linux/Windows 通用多 worker 本地 PHP 网关。
 
+### 纯 GPU / 纯 CPU 推理模式与多核满载调度
+- 后台设置（`AI 魔法绿幕`）新增并列的 **纯 GPU 模式（`gpu`）** 与 **纯 CPU 模式（`cpu`）**（纯 GPU 模式严格禁用静默回退 CPU）；自动探测逻辑核心数并提供 `20% / 40% / 60% / 80% / 100%` CPU 占用挡位。
+- `bin/matting_core.py`、`bin/rembg_service.py`、`bin/faceswap_core.py` 与 `bin/cuda_init.py` 启用 Windows `ABOVE_NORMAL` 进程优先级、禁用 EcoQoS 节能限频、开启 ONNX Runtime `ORT_PARALLEL` 并行调度与多线程 OpenCV SIMD 缩放，并优先适配 DirectML / CUDA 运行时。
+
+### 五层光学边缘自然融合与双模式人像抠图
+- 重构人像抠图与合层管线：柔边 Alpha 线性映射、发丝/衣肩分区去溢色（`matte-v5`）、全亮度双向边缘渗色与双尺度光晕包边、接缝光学微弥散与轮廓防锐化保护；同步在前端 `assets/js/rembg.js` 增加实时环境光包边与背景景深预览。
+- 支持快速/精细双模式人像抠图，新增 6 套 2K 半身实景模板（`resources/catalog/portrait-scenes.php`）、4 款开窗纸质相框（`api/paperFrame.php`）及校验脚本 `scripts/verify-showcase-matting.py`、`docs/展机使用与验证.md`。
+
+### 全局深蓝暗色主题统一与界面优化
+- 新增 `resources/css/dark-theme.css`、`resources/css/showcase.css` 与暗色管理后台样式 `private/admin-tech.css`，全面统一首页、拍摄台、结果编辑工作台、创意工坊、扫码取照页、屏幕键盘、加载与抠图/重打光 HUD 及管理员登录/后台页面色调。
+- 修复首页右侧功能入口缺失，支持首页三入口卡片自适应网格排版。
+
+### 管理后台与展机交互修复
+- 将摄像头管理集成至后台设置菜单（`assets/js/admin/cameraManager.js`）；新增眼镜检测开关（`picture[glasses_check]`）与打印总开关（`print[enabled]`）。
+- 修复后台关闭美颜、打印等功能后前端及接口仍可调用的权限生效问题。
+- 修复邮件发送 `Image not found in database` 与后台测试收件人异常覆写问题，优化屏幕键盘输入可见性与遮罩体验；改进 `scripts/local-services.ps1` 本地服务探活逻辑。
+
 
 ## 🚀 2026-12-14 更新记录（Branch: `261214`）
 
