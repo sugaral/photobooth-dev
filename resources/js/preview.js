@@ -376,6 +376,9 @@ var photoboothPreview = function () {
         // Progressive Constraint Negotiation Ladder (强制锁定目标摄像头，绝不静默回退至默认设备)
         var tryLevel1 = function tryLevel1() {
           var videoConstraints = {
+            frameRate: {
+              ideal: 60
+            },
             width: {
               ideal: videoWidthDefault
             },
@@ -699,11 +702,18 @@ var photoboothPreview = function () {
     var videoEl = $('#preview--video, #preview--beauty-canvas, #previewframe--picture, #settingCameraMiniVideo');
     if (isFlipped) {
       videoEl.addClass('flip-horizontal');
-      localStorage.setItem('photobooth_camera_flip', 'true');
     } else {
       videoEl.removeClass('flip-horizontal');
-      localStorage.setItem('photobooth_camera_flip', 'false');
     }
+  };
+  api.applyConfiguredFlip = function () {
+    try {
+      localStorage.removeItem('photobooth_camera_flip');
+    } catch (e) {}
+    var flipMode = typeof config !== 'undefined' && config && config.preview && config.preview.flip || 'off';
+    var videoEl = $('#preview--video, #preview--beauty-canvas, #previewframe--picture, #settingCameraMiniVideo');
+    videoEl.toggleClass('flip-horizontal', flipMode === 'flip-horizontal' || flipMode === 'flip-both');
+    videoEl.toggleClass('flip-vertical', flipMode === 'flip-vertical' || flipMode === 'flip-both');
   };
   api.setElements = function () {
     video = $('#preview--video');
@@ -713,12 +723,7 @@ var photoboothPreview = function () {
   };
   api.init = function () {
     api.setElements();
-    var storedFlip = localStorage.getItem('photobooth_camera_flip');
-    if (storedFlip === 'true' || storedFlip === null && config.preview && config.preview.flip === 'flip-horizontal') {
-      $('#preview--video, #preview--beauty-canvas, #previewframe--picture, #settingCameraMiniVideo').addClass('flip-horizontal');
-    } else if (storedFlip === 'false' || storedFlip === null && config.preview && config.preview.flip !== 'flip-horizontal') {
-      $('#preview--video, #preview--beauty-canvas, #previewframe--picture, #settingCameraMiniVideo').removeClass('flip-horizontal');
-    }
+    api.applyConfiguredFlip();
   };
   return api;
 }();

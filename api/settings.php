@@ -4,6 +4,13 @@ use Photobooth\Environment;
 
 require_once __DIR__ . '/../lib/boot.php';
 
+if (empty($config['print']['enabled'])) {
+    foreach (['auto', 'from_result', 'from_gallery', 'from_chromakeying'] as $setting) {
+        $config['print'][$setting] = false;
+    }
+    $config['print']['key'] = 0;
+}
+
 use Photobooth\Utility\PathUtility;
 
 header('Content-Type: application/javascript');

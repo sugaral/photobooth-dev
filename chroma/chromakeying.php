@@ -47,7 +47,7 @@ include PathUtility::getAbsolutePath('template/components/main.head.php');
                 <?php include PathUtility::getAbsolutePath('template/components/chroma.background.selector.php'); ?>
                 <div class="buttonbar buttonbar--bottom">
                     <?= ComponentUtility::renderButton('save', $config['icons']['save'], 'save-chroma-btn'); ?>
-                    <?= ($config['print']['from_chromakeying']) ? ComponentUtility::renderButton('print', $config['icons']['print'], 'print-btn') : '' ?>
+                    <?= (($config['print']['enabled'] && $config['print']['from_chromakeying'])) ? ComponentUtility::renderButton('print', $config['icons']['print'], 'print-btn') : '' ?>
                     <?= ComponentUtility::renderButton('close', $config['icons']['close'], 'close-btn'); ?>
                 </div>
             </div>

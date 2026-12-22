@@ -91,7 +91,7 @@ try:
     from matting_core import (
         MattingEngineManager,
         process_with_manager,
-        DEFAULT_ENGINE,
+        DEFAULT_ENGINE, configured_engine,
         get_persisted_threads,
         get_persisted_cpu_usage_percent,
         get_persisted_gpu_mode,
@@ -101,12 +101,13 @@ try:
         percent_to_threads,
         threads_to_usage_percent,
         apply_runtime_cpu_threads,
+        optimize_windows_cpu_scheduling,
     )
 except ImportError:
     from bin.matting_core import (
         MattingEngineManager,
         process_with_manager,
-        DEFAULT_ENGINE,
+        DEFAULT_ENGINE, configured_engine,
         get_persisted_threads,
         get_persisted_cpu_usage_percent,
         get_persisted_gpu_mode,
@@ -116,6 +117,7 @@ except ImportError:
         percent_to_threads,
         threads_to_usage_percent,
         apply_runtime_cpu_threads,
+        optimize_windows_cpu_scheduling,
     )
 
 try:
@@ -134,11 +136,12 @@ except ImportError:
 HOST = "127.0.0.1"
 PORT = SERVICE_PORT
 MANAGER = MattingEngineManager(
-    default_engine=DEFAULT_ENGINE,
+    default_engine=configured_engine(),
     prefer_cpu=None,
     threads=get_persisted_threads(),
 )
 apply_runtime_cpu_threads(MANAGER.threads)
+optimize_windows_cpu_scheduling()
 MANAGER_LOCK = threading.Lock()
 WARM = False
 WARMUP_ERROR = ""
@@ -183,6 +186,8 @@ class RembgHandler(BaseHTTPRequestHandler):
                 "device_mode": MANAGER.device_mode,
                 "warm": bool(WARM),
                 "warmup_error": WARMUP_ERROR,
+                "engine": MANAGER.default_engine,
+                "model_ready": WARM and not WARMUP_ERROR and MANAGER.engines[MANAGER.default_engine].session is not None,
             })
         elif self.path == "/health":
             with MANAGER_LOCK:
@@ -225,10 +230,13 @@ class RembgHandler(BaseHTTPRequestHandler):
                 new_threads = MANAGER.threads
                 # Match lock order GPU_LOCK -> FACESWAP_LOCK -> MANAGER_LOCK everywhere.
                 with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
+                    next_engine = str(data.get("engine", MANAGER.default_engine))
+                    engine_changed = next_engine in MANAGER.engines and next_engine != MANAGER.default_engine
+                    if engine_changed:
+                        MANAGER.default_engine = next_engine
                     if "device" in data or "prefer_cpu" in data or "gpu_mode" in data:
                         dev = str(data.get("device") or data.get("gpu_mode") or "").lower().strip()
-                        if dev == "gpu": dev = "auto"
-                        mode = dev if dev in ("auto", "cpu", "cuda", "directml") else ("cpu" if data.get("prefer_cpu") else "auto")
+                        mode = dev if dev in ("auto", "gpu", "cpu", "cuda", "directml") else ("cpu" if data.get("prefer_cpu") else "auto")
                         validate_device_mode(mode)
                         MANAGER.set_device(prefer_cpu=(mode == "cpu"), device_mode=mode)
                         # Recreate face swap sessions after a device change so
@@ -282,7 +290,7 @@ class RembgHandler(BaseHTTPRequestHandler):
                         reset_cpu_sessions(new_threads)
                     except Exception:
                         pass
-                if not relight_changed_only:
+                if not relight_changed_only and (engine_changed or threads_changed or MANAGER.engines[MANAGER.default_engine].session is None):
                     def _bg_warmup():
                         with GPU_LOCK, FACESWAP_LOCK, MANAGER_LOCK:
                             if FACESWAP_ENGINE is not None:
@@ -498,7 +506,7 @@ class RembgHandler(BaseHTTPRequestHandler):
                         [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398],
                         [70, 63, 105, 66, 107, 55, 65, 52, 53, 46],
                         [336, 296, 334, 293, 300, 276, 283, 282, 295, 285],
-                        [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95],
+                        [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185],
                     ]
 
                     def eye_box(outer_a, outer_b, upper, lower, iris):
@@ -596,7 +604,7 @@ class RembgHandler(BaseHTTPRequestHandler):
                         data.get("input"),
                         data.get("output"),
                         data.get("template"),
-                        data.get("engine", DEFAULT_ENGINE),
+                        data.get("engine", MANAGER.default_engine),
                         bool(data.get("auto_fallback", True)),
                         template_scale=float(data.get("template_scale", 1.0)),
                         offset_x=float(data.get("offset_x", 0.0)),
@@ -608,10 +616,10 @@ class RembgHandler(BaseHTTPRequestHandler):
                         relight=req_relight,
                         relight_model=req_relight_model,
                         on_cutout_ready=cutout_cb,
-                        dof_mode=str(data.get("dof_mode", "natural")),
+                        dof_mode=str(data.get("dof_mode", "off")),
                         detail_mode=str(data.get("detail_mode", "auto")),
-                        min_output_width=int(data.get("min_output_width", 1280)),
-                        min_output_height=int(data.get("min_output_height", 720)),
+                        min_output_width=int(data.get("min_output_width", 2560)),
+                        min_output_height=int(data.get("min_output_height", 1440)),
                     )
             dur = round((time.time() - t0) * 1000, 1)
             relight_info = result.get("relight") or {}
@@ -650,7 +658,8 @@ def run():
                 return
             try:
                 t_w = time.perf_counter()
-                MANAGER.warmup()
+                if not MANAGER.warmup(MANAGER.default_engine):
+                    raise RuntimeError(f"Cannot warm {MANAGER.default_engine}")
                 resolved = MANAGER.resolve_engine_name(MANAGER.default_engine)
                 mode_tag = "CPU" if MANAGER.device_mode == "cpu" else "GPU"
                 print(f"[MattingService] Warmup complete in {(time.perf_counter() - t_w)*1000:.0f}ms ({mode_tag}, engine={resolved}).")

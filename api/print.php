@@ -16,6 +16,12 @@ use Photobooth\Utility\PublicUrlUtility;
 
 header('Content-Type: application/json');
 
+if (empty($config['print']['enabled'])) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => '本机已关闭打印功能'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
 $session         = $_SESSION;

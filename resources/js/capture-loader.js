@@ -301,10 +301,12 @@
     this.el.classList.add('is-prompting');
     this.el.style.display = 'block';
     var promptEl = this.el.querySelector('#pbLoaderPrompt');
+    var iconEl = this.el.querySelector('.pb-loader-prompt-icon i');
     var titleEl = this.el.querySelector('#pbLoaderPromptTitle');
     var subEl = this.el.querySelector('#pbLoaderPromptSub');
     var retryBtn = this.el.querySelector('#pbLoaderRetryBtn');
     var homeBtn = this.el.querySelector('#pbLoaderHomeBtn');
+    if (iconEl) iconEl.className = 'fa ' + (opts.icon || 'fa-glasses');
     if (titleEl) titleEl.textContent = opts.title || '请取下眼镜，重新开始拍摄';
     if (subEl) subEl.textContent = opts.sub || '为保证拍照与 AI 换脸效果，请先摘下眼镜再重新拍摄';
     if (this.elStage) this.elStage.textContent = opts.stageLabel || '请取下眼镜 · REMOVE GLASSES';
@@ -426,7 +428,7 @@
         sp.y = H + 4;
         sp.x = Math.random() * W;
       }
-      ctx.fillStyle = 'rgba(90,110,230,' + (.16 + .16 * Math.sin(t * 2 + sp.ph)) + ')';
+      ctx.fillStyle = 'rgba(109,249,220,' + (.2 + .18 * Math.sin(t * 2 + sp.ph)) + ')';
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, sp.r, 0, 7);
       ctx.fill();
@@ -455,7 +457,7 @@
         var br = g * 0.19 * bvis;
         var bang = Math.atan2(bd.y - cy, bd.x - cx);
         var bpush = (1 - bgFade) * (24 + bd.rn * 45);
-        ctx.fillStyle = 'rgba(130,145,190,' + 0.28 * bvis + ')';
+        ctx.fillStyle = 'rgba(148,197,255,' + 0.28 * bvis + ')';
         ctx.beginPath();
         ctx.arc(bd.x + Math.cos(bang) * bpush, bd.y + Math.sin(bang) * bpush, br, 0, 6.2832);
         ctx.fill();
@@ -494,13 +496,13 @@
       var justLocked = rawProg > 0.15 && rawProg < 0.92;
       var nearScan = scanP > 0 && scanP < 1 && Math.abs(py - scanY) < 24;
       var alpha = clamp(0.18 + 0.82 * kArrive, 0.18, 1.0) * clamp(o.s * 1.4, 0.35, 1.0);
-      var sat = justLocked ? 78 : 8 + 64 * Math.max(matteP, kArrive * 0.7);
-      var hue = 224 - 72 * m + d.ux * 10 - (justLocked ? 14 : 0);
-      var lig = justLocked ? 48 : 20 + 10 * (1 - o.s) + (1 - kArrive) * 28;
+      var sat = justLocked ? 82 : 28 + 56 * Math.max(matteP, kArrive * 0.7);
+      var hue = 202 - 36 * m + d.ux * 10 - (justLocked ? 12 : 0);
+      var lig = justLocked ? 74 : 58 + 20 * o.s + (1 - kArrive) * 14;
       if (nearScan) {
-        sat = 90;
-        lig = 50;
-        hue = 192;
+        sat = 95;
+        lig = 78;
+        hue = 172;
         r *= 1.24;
       }
       ctx.fillStyle = 'hsla(' + hue + ',' + sat + '%,' + lig + '%,' + alpha + ')';
@@ -550,7 +552,7 @@
       ctx.rotate(t * .5);
       ctx.setLineDash([3, 11]);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(16,19,42,' + .3 * matteP + ')';
+      ctx.strokeStyle = 'rgba(166,206,238,' + .36 * matteP + ')';
       ctx.beginPath();
       ctx.arc(0, 0, S * 1.15, 0, Math.PI * 2);
       ctx.stroke();
@@ -566,7 +568,7 @@
         bx = cx,
         by = cy + .35 * S,
         cl = 22;
-      ctx.strokeStyle = 'rgba(16,19,42,' + .8 * matteP + ')';
+      ctx.strokeStyle = 'rgba(109,249,220,' + .85 * matteP + ')';
       ctx.lineWidth = 2;
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
         var X = bx + c[0] * bw * 1.3,

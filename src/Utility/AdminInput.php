@@ -66,6 +66,66 @@ class AdminInput
         ';
     }
 
+    public static function renderCameraManager(array $setting, string $label): string
+    {
+        $configFile = PathUtility::getAbsolutePath('data/config/camera.json');
+        $savedId = '';
+        $savedLabel = '';
+        if (is_file($configFile)) {
+            $decoded = json_decode((string) @file_get_contents($configFile), true);
+            if (is_array($decoded)) {
+                $savedId = trim((string) ($decoded['id'] ?? ''));
+                $savedLabel = trim((string) ($decoded['label'] ?? ''));
+            }
+        }
+        $savedDisplay = $savedLabel !== ''
+            ? $savedLabel
+            : ($savedId !== '' ? $savedId : '自动选择（系统默认）');
+
+        return '
+            <div id="adminCameraManager" class="flex flex-col gap-3 h-full">
+                ' . self::renderHeadline($label) . '
+                <div class="flex flex-wrap items-center gap-2 text-xs text-gray-600 bg-gray-50 border border-solid border-gray-200 rounded-lg px-3 py-2">
+                    <i class="fa fa-video text-brand-1"></i>
+                    <span>当前默认摄像头：</span>
+                    <span id="adminCameraSavedLabel" class="font-semibold text-gray-900 break-all" data-saved-id="' . htmlspecialchars($savedId, ENT_QUOTES, 'UTF-8') . '" data-saved-label="' . htmlspecialchars($savedLabel, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($savedDisplay, ENT_QUOTES, 'UTF-8') . '</span>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <label for="adminCameraSelect" class="text-xs font-medium text-gray-700">选择视频输入设备</label>
+                    <select id="adminCameraSelect" data-ignore-dirty="true" class="w-full h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-3 bg-white text-sm">
+                        <option value="">正在检测可用摄像头...</option>
+                    </select>
+                </div>
+                <div id="adminCameraHint" class="text-xs text-gray-600 flex items-center gap-1.5">
+                    <i class="fa fa-info-circle text-gray-400"></i>
+                    <span>正在读取系统摄像头设备列表...</span>
+                </div>
+                <div class="flex flex-wrap gap-2 mt-1">
+                    <button type="button" id="adminCameraRefreshBtn" class="px-3 h-9 rounded-lg border border-solid border-gray-300 bg-white text-gray-700 text-xs font-semibold hover:border-brand-1 hover:text-brand-1 transition flex items-center gap-1.5">
+                        <i class="fa fa-rotate"></i>
+                        <span>刷新设备</span>
+                    </button>
+                    <button type="button" id="adminCameraPreviewBtn" class="px-3 h-9 rounded-lg border border-solid border-brand-1 bg-white text-brand-1 text-xs font-semibold hover:bg-brand-1 hover:text-white transition flex items-center gap-1.5">
+                        <i class="fa fa-play"></i>
+                        <span>开启预览测试</span>
+                    </button>
+                    <button type="button" id="adminCameraSaveBtn" class="px-3 h-9 rounded-lg bg-brand-1 text-white text-xs font-semibold hover:opacity-90 transition flex items-center gap-1.5">
+                        <i class="fa fa-check"></i>
+                        <span>设为默认摄像头</span>
+                    </button>
+                    <button type="button" id="adminCameraResetBtn" class="px-3 h-9 rounded-lg border border-solid border-gray-300 bg-gray-50 text-gray-600 text-xs font-semibold hover:bg-gray-100 transition flex items-center gap-1.5">
+                        <i class="fa fa-undo"></i>
+                        <span>恢复自动选择</span>
+                    </button>
+                </div>
+                <div id="adminCameraPreviewWrap" class="hidden relative w-full rounded-lg overflow-hidden bg-gray-900 mt-1" style="min-height: 180px;">
+                    <video id="adminCameraPreviewVideo" autoplay playsinline muted class="w-full block" style="max-height: 260px; object-fit: contain; background: #111827;"></video>
+                    <div id="adminCameraResolutionBadge" class="absolute bottom-2 right-2 px-2 py-1 rounded bg-black/70 text-white text-[11px] font-mono"></div>
+                </div>
+            </div>
+        ';
+    }
+
     public static function renderCta(string $label, string $btnId = '', ?array $config = null): string
     {
         $languageService = LanguageService::getInstance();

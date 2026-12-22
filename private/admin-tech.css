@@ -1,0 +1,272 @@
+﻿:root {
+  color-scheme: dark;
+}
+
+/* Unified deep-navy admin theme matching the kiosk home screen */
+html, body {
+  background-color: #071422 !important;
+  background-image:
+    radial-gradient(ellipse at 80% 0%, #1d3653 0%, transparent 57%),
+    linear-gradient(145deg, #071422 0%, #0b1b32 55%, #091422 100%) !important;
+  color: #edf8ff !important;
+}
+
+.bg-brand-1 {
+  background-color: #071422 !important;
+  background-image:
+    radial-gradient(ellipse at 80% 0%, #1d3653 0%, transparent 57%),
+    linear-gradient(145deg, #071422 0%, #0b1b32 55%, #091422 100%) !important;
+  color: #edf8ff !important;
+}
+
+.bg-content-1 {
+  background-color: #081628 !important;
+}
+
+.adminSettingCard,
+.bg-white,
+.bg-gray-50,
+.bg-gray-100,
+.bg-slate-50,
+.bg-slate-100 {
+  background-color: rgba(13, 30, 54, 0.94) !important;
+}
+
+.adminSettingCard {
+  border: 1px solid rgba(166, 206, 238, 0.16) !important;
+}
+
+.text-black,
+.text-gray-900,
+.text-gray-800,
+.text-gray-700,
+.text-slate-900,
+.text-slate-800,
+.text-slate-700 {
+  color: #edf8ff !important;
+}
+
+.text-gray-600,
+.text-gray-500,
+.text-gray-400,
+.text-slate-600,
+.text-slate-500,
+.text-slate-400 {
+  color: #9db7d4 !important;
+}
+
+.text-brand-1 {
+  color: #6df9dc !important;
+}
+
+.border-brand-1 {
+  border-color: rgba(109, 249, 220, 0.42) !important;
+}
+
+.border-gray-200,
+.border-gray-300,
+.border-slate-200,
+.border-slate-300 {
+  border-color: rgba(166, 206, 238, 0.22) !important;
+}
+
+/* Inputs / selects / textareas */
+input,
+select,
+textarea {
+  background-color: #071422 !important;
+  color: #edf8ff !important;
+  border: 1px solid rgba(166, 206, 238, 0.26) !important;
+  border-radius: 8px !important;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none !important;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #7191b2 !important;
+}
+
+select option {
+  background-color: #0b1b32 !important;
+  color: #edf8ff !important;
+}
+
+/* Toggle switches: keep off state subtle and checked state vibrant blue */
+.adminCheckbox input.peer + div {
+  background-color: #1c3352 !important;
+  border-color: rgba(166, 206, 238, 0.26) !important;
+}
+
+.adminCheckbox input.peer:checked + div {
+  background-color: #2563eb !important;
+  border-color: #60a5fa !important;
+}
+
+.adminCheckbox .adminCheckbox-true,
+.adminCheckbox .adminCheckbox-false {
+  color: #edf8ff !important;
+}
+
+/* Buttons */
+button.bg-brand-1,
+a.bg-brand-1,
+#save-admin-btn,
+#mail-test-btn,
+#adminCameraSaveBtn {
+  background: linear-gradient(135deg, #2563eb, #38bdf8) !important;
+  background-image: linear-gradient(135deg, #2563eb, #38bdf8) !important;
+  border: 1px solid rgba(147, 197, 253, 0.65) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28) !important;
+}
+
+button.bg-brand-1:hover,
+a.bg-brand-1:hover,
+#save-admin-btn:hover,
+#mail-test-btn:hover,
+#adminCameraSaveBtn:hover {
+  background: linear-gradient(135deg, #1d4ed8, #0ea5e9) !important;
+  border-color: #93c5fd !important;
+}
+
+#save-admin-btn.isDirty,
+button.isDirty {
+  background: #f59e0b !important;
+  background-image: none !important;
+  border-color: #fbbf24 !important;
+  color: #071422 !important;
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.34) !important;
+}
+
+#adminCameraRefreshBtn,
+#adminCameraPreviewBtn,
+#adminCameraResetBtn,
+button.bg-gray-200,
+.bg-gray-200 button {
+  background: #142a48 !important;
+  color: #edf8ff !important;
+  border: 1px solid rgba(166, 206, 238, 0.26) !important;
+  box-shadow: none !important;
+}
+
+#adminCameraRefreshBtn:hover,
+#adminCameraPreviewBtn:hover,
+#adminCameraResetBtn:hover,
+button.bg-gray-200:hover,
+.bg-gray-200 button:hover {
+  background: #1c3a63 !important;
+  border-color: rgba(109, 249, 220, 0.5) !important;
+}
+
+/* Toggle-button groups inside settings */
+.toggle-checkbox:not(:checked) + span,
+.toggle-checkbox:not(:checked) + button,
+.toggle-checkbox:not(:checked) + label {
+  background-color: #142a48 !important;
+  color: #edf8ff !important;
+  border-color: rgba(166, 206, 238, 0.26) !important;
+}
+
+.toggle-checkbox:checked + span,
+.toggle-checkbox:checked + button,
+.toggle-checkbox:checked + label {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border-color: #60a5fa !important;
+}
+
+/* Shadows */
+.shadow,
+.shadow-sm,
+.shadow-md,
+.shadow-lg,
+.shadow-xl {
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44) !important;
+}
+
+/* Sidebar */
+.adminNavi {
+  color: #edf8ff !important;
+}
+
+.adminNavi .text-white,
+.adminNavi h1,
+.adminNavi h6,
+.adminNavi .navItem,
+.adminNavi .navItem .naviLabel {
+  color: #edf8ff !important;
+}
+
+.adminNavi .text-white\/60,
+.adminNavi .text-white\/70 {
+  color: #a7c2de !important;
+}
+
+.adminNavi .text-white\/70:hover,
+.adminNavi .text-white\/60:hover {
+  color: #edf8ff !important;
+}
+
+.adminNavi .border-white\/20 {
+  border-color: rgba(166, 206, 238, 0.16) !important;
+}
+
+.adminNavi .navItem:hover {
+  background: rgba(56, 189, 248, 0.12) !important;
+  color: #edf8ff !important;
+}
+
+.adminNavi .navItem.isActive {
+  background: rgba(47, 123, 255, 0.24) !important;
+  color: #6df9dc !important;
+  border-left: 3px solid #6df9dc !important;
+}
+
+.adminNavi .navItem.isActive .naviLabel,
+.adminNavi .navItem.isActive i,
+.adminNavi .navItem.isActive span {
+  color: #6df9dc !important;
+}
+
+/* Range sliders */
+input[type="range"] {
+  accent-color: #38bdf8;
+}
+
+/* Admin update toast */
+.adminToast {
+  z-index: 9999 !important;
+  background: rgba(14, 32, 56, 0.96) !important;
+  color: #edf8ff !important;
+  border: 1px solid rgba(166, 206, 238, 0.24) !important;
+}
+.adminToast.isActive {
+  display: flex !important;
+}
+.adminToast.isSuccess {
+  background: #0f766e !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+.adminToast.isError {
+  background: #b91c1c !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+.adminToast.isSuccess .headline,
+.adminToast.isSuccess .adminToast-icon,
+.adminToast.isError .headline,
+.adminToast.isError .adminToast-icon {
+  color: #ffffff !important;
+}
+.adminToast .headline {
+  line-height: 1.45;
+  word-break: break-word;
+}

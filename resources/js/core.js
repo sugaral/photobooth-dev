@@ -342,9 +342,22 @@ var photoBooth = function () {
     urlSafe = function urlSafe(src) {
       return src ? encodeURI(src) : '';
     };
+  function resolveConfiguredDefaultFilter() {
+    var fCfg = typeof config !== 'undefined' && config && config.filters ? config.filters : {};
+    if (fCfg.enabled === false) {
+      return 'plain';
+    }
+    var rawDef = fCfg.defaults;
+    var val = rawDef && _typeof(rawDef) === 'object' && rawDef.value ? rawDef.value : rawDef || 'plain';
+    var disabled = Array.isArray(fCfg.disabled) ? fCfg.disabled.map(String) : [];
+    if (disabled.indexOf(String(val)) !== -1) {
+      return 'plain';
+    }
+    return val;
+  }
   var timeOut,
     chromaFile = '',
-    imgFilter = config.filters.defaults,
+    imgFilter = resolveConfiguredDefaultFilter(),
     command,
     startTime,
     endTime,
@@ -1042,9 +1055,11 @@ var photoBooth = function () {
       var beautyCanvas = document.getElementById('preview--beauty-canvas');
       // Direct shoot captures the live beauty canvas so the saved photo matches the preview.
       // AI swap/classic modes keep the pristine raw frame for their server-side pipeline.
-      var liveBeauty = window.photoboothMode === 'shoot' && beautyCanvas && beautyCanvas.width > 0 &&
-        getComputedStyle(beautyCanvas).display !== 'none' && parseFloat(getComputedStyle(beautyCanvas).opacity || '0') > 0;
-      var sourceEl = liveBeauty ? beautyCanvas : (vid && vid.videoWidth > 0 ? vid : beautyCanvas && beautyCanvas.width > 0 ? beautyCanvas : vid);
+      var liveBeauty = window.photoboothMode === 'shoot' && beautyCanvas && beautyCanvas.width > 0 && getComputedStyle(beautyCanvas).display !== 'none' && parseFloat(getComputedStyle(beautyCanvas).opacity || '0') > 0;
+      if (liveBeauty && window.beautyGl && window.beautyGl.prepareCapture) {
+        liveBeauty = window.beautyGl.prepareCapture(vid);
+      }
+      var sourceEl = liveBeauty ? beautyCanvas : vid && vid.videoWidth > 0 ? vid : beautyCanvas && beautyCanvas.width > 0 ? beautyCanvas : vid;
       window.__capturedFromBeautyCanvas = Boolean(sourceEl && sourceEl === beautyCanvas);
       var isPortraitUi = document.documentElement && document.documentElement.getAttribute('data-ui-orientation') === 'portrait';
       if (sourceEl && (sourceEl.videoWidth > 0 || sourceEl.width > 0)) {
@@ -1364,18 +1379,19 @@ var photoBooth = function () {
             savedMode = window.photoboothMode || 'classic';
             var isShootDirect = savedMode === 'shoot';
             var isAiSwapCapture = savedMode === 'ai_swap';
+            var disableCaptureBeauty = isAiSwapCapture || !isRuntimeBeautyEnabled();
             var liveB = window.liveBeautyParams || liveBeautyParams || {};
-            var curSmooth = isAiSwapCapture ? 0 : $('#studioSmoothSlider').length ? parseInt($('#studioSmoothSlider').val(), 10) : liveB.smooth !== undefined ? liveB.smooth : config.beauty ? config.beauty.default_smooth : 20;
-            var curWhite = isAiSwapCapture ? 0 : $('#studioWhiteSlider').length ? parseInt($('#studioWhiteSlider').val(), 10) : liveB.white !== undefined ? liveB.white : config.beauty ? config.beauty.default_white : 15;
-            var curRosy = isAiSwapCapture ? 0 : $('#studioRosySlider').length ? parseInt($('#studioRosySlider').val(), 10) : liveB.rosy !== undefined ? liveB.rosy : config.beauty ? config.beauty.default_rosy : 20;
-            var curClarity = isAiSwapCapture ? 0 : $('#studioClaritySlider').length ? parseInt($('#studioClaritySlider').val(), 10) : liveB.clarity !== undefined ? liveB.clarity : config.beauty ? config.beauty.default_clarity : 15;
-            var curEye = isAiSwapCapture ? 0 : $('#studioEyeSlider').length ? parseInt($('#studioEyeSlider').val(), 10) : liveB.eye !== undefined ? liveB.eye : config.beauty ? config.beauty.default_eye : 15;
-            var curSlim = isAiSwapCapture ? 0 : $('#studioSlimSlider').length ? parseInt($('#studioSlimSlider').val(), 10) : liveB.slim !== undefined ? liveB.slim : config.beauty ? config.beauty.default_slim : 15;
+            var curSmooth = disableCaptureBeauty ? 0 : $('#studioSmoothSlider').length ? parseInt($('#studioSmoothSlider').val(), 10) : liveB.smooth !== undefined ? liveB.smooth : config.beauty ? config.beauty.default_smooth : 20;
+            var curWhite = disableCaptureBeauty ? 0 : $('#studioWhiteSlider').length ? parseInt($('#studioWhiteSlider').val(), 10) : liveB.white !== undefined ? liveB.white : config.beauty ? config.beauty.default_white : 15;
+            var curRosy = disableCaptureBeauty ? 0 : $('#studioRosySlider').length ? parseInt($('#studioRosySlider').val(), 10) : liveB.rosy !== undefined ? liveB.rosy : config.beauty ? config.beauty.default_rosy : 20;
+            var curClarity = disableCaptureBeauty ? 0 : $('#studioClaritySlider').length ? parseInt($('#studioClaritySlider').val(), 10) : liveB.clarity !== undefined ? liveB.clarity : config.beauty ? config.beauty.default_clarity : 15;
+            var curEye = disableCaptureBeauty ? 0 : $('#studioEyeSlider').length ? parseInt($('#studioEyeSlider').val(), 10) : liveB.eye !== undefined ? liveB.eye : config.beauty ? config.beauty.default_eye : 15;
+            var curSlim = disableCaptureBeauty ? 0 : $('#studioSlimSlider').length ? parseInt($('#studioSlimSlider').val(), 10) : liveB.slim !== undefined ? liveB.slim : config.beauty ? config.beauty.default_slim : 15;
             captureRecipe = {
               filter: (_typeof(imgFilter) === 'object' ? imgFilter.value : imgFilter) || 'plain',
               beauty: _objectSpread(_objectSpread({}, config.beauty), {}, {
-                enabled: !isAiSwapCapture && config.beauty && config.beauty.enabled !== false,
-                auto_apply: !isAiSwapCapture && config.beauty && config.beauty.auto_apply !== false,
+                enabled: !disableCaptureBeauty && config.beauty && config.beauty.enabled !== false,
+                auto_apply: !disableCaptureBeauty && config.beauty && config.beauty.auto_apply !== false,
                 default_smooth: curSmooth,
                 default_white: curWhite,
                 default_rosy: curRosy,
@@ -1414,9 +1430,9 @@ var photoBooth = function () {
             api.photoStyle = photoStyle;
             photoboothTools.console.log('PhotoStyle: ' + api.photoStyle);
 
-            // Priority: Explicit Studio countdown select > localStorage > config
-            studioSelectVal = $('#studioCountdownSelect').val();
-            storedCountdown = localStorage.getItem('photobooth_custom_countdown');
+            // Priority: Visible Studio countdown select > current session choice > admin config
+            studioSelectVal = $('#studioCountdownSelect').is(':visible') ? $('#studioCountdownSelect').val() : '';
+            storedCountdown = window.sessionStudioCountdown || 0;
             customSec = parseInt(studioSelectVal || storedCountdown, 10);
             if (!(customSec && customSec >= 1 && customSec <= 10)) {
               _context.n = 4;
@@ -1775,7 +1791,7 @@ var photoBooth = function () {
                 totalTime = endTime - startTime;
                 photoboothTools.console.log('Took ' + data.style, result);
                 photoboothTools.console.logDev('Taking video took ' + totalTime + 'ms');
-                imgFilter = config.filters.defaults;
+                imgFilter = resolveConfiguredDefaultFilter();
                 defVideoFilter = _typeof(imgFilter) === 'object' && imgFilter !== null && imgFilter.value ? imgFilter.value : imgFilter;
                 $('#filternav .filter-card, #filternav .sidenav-list-item, .filter-card, .sidenav-list-item').removeClass('filter-card--active sidenav-list-item--active focused');
                 $("#filternav .filter-card[data-filter=\"".concat(defVideoFilter, "\"], #filternav .sidenav-list-item[data-filter=\"").concat(defVideoFilter, "\"]")).addClass('filter-card--active sidenav-list-item--active');
@@ -2030,9 +2046,11 @@ var photoBooth = function () {
             }
             return _context7.a(2);
           case 7:
-            // Stage 3.4: Dual Mode Post-Processing Pipeline (Glasses check FIRST on loading page)
+            // Stage 3.4: Dual Mode Post-Processing Pipeline (Glasses check FIRST on loading page when enabled)
             activeCaptureMode = window.sessionPhotoboothMode || window.photoboothMode || 'classic';
-            var showCapturePrompt = function showCapturePrompt(promptTitle, promptSub) {
+            var glassesCheckEnabled = !(config && config.picture && config.picture.glasses_check === false) && !(window.config && window.config.picture && window.config.picture.glasses_check === false);
+            var showCapturePrompt = function showCapturePrompt(promptTitle, promptSub, isGlassesPrompt) {
+              var useGlassesTheme = !!isGlassesPrompt;
               clearInterval(tickerTimer);
               clearInterval(classicTimer);
               api.takingPic = false;
@@ -2042,9 +2060,10 @@ var photoBooth = function () {
               setFiltersEnabled(true);
               if (window.PhotoboothCaptureLoader) {
                 window.PhotoboothCaptureLoader.showPrompt({
-                  title: promptTitle || '请取下眼镜，重新开始拍摄',
-                  sub: promptSub || '检测到您佩戴了眼镜，请先摘下眼镜，再点击下方按钮重新拍摄',
-                  stageLabel: '请取下眼镜 · REMOVE GLASSES',
+                  title: promptTitle || (useGlassesTheme ? '请取下眼镜，重新开始拍摄' : '拍摄画面未符合要求，请重新拍摄'),
+                  sub: promptSub || (useGlassesTheme ? '检测到您佩戴了眼镜，请先摘下眼镜，再点击下方按钮重新拍摄' : '请正对镜头保持稳定，点击下方按钮重新开始拍摄'),
+                  stageLabel: useGlassesTheme ? '请取下眼镜 · REMOVE GLASSES' : '重新拍摄提醒 · RETAKE PHOTO',
+                  icon: useGlassesTheme ? 'fa-glasses' : 'fa-camera-rotate',
                   retryText: '重新开始拍摄',
                   onRetry: function onRetry() {
                     api.enterStudio(activeCaptureMode);
@@ -2060,7 +2079,7 @@ var photoBooth = function () {
                 api.enterStudio(activeCaptureMode);
               }
             };
-            if (window.PhotoboothCaptureLoader) {
+            if (glassesCheckEnabled && window.PhotoboothCaptureLoader) {
               var earlyLd = window.PhotoboothCaptureLoader.getInstance();
               if (!earlyLd || !earlyLd.running) {
                 window.PhotoboothCaptureLoader.start({
@@ -2170,20 +2189,20 @@ var photoBooth = function () {
                     }
                   } else {
                     var errMsg = swapData && swapData.error ? swapData.error : '拍摄画面未符合要求，请重新拍摄';
-                    if (/眼|镜|遮挡/.test(errMsg)) {
-                      showCapturePrompt('请取下眼镜，重新开始拍摄', '为保证五官识别清晰，请摘下眼镜后重新拍摄');
+                    if (glassesCheckEnabled && /眼镜/.test(errMsg)) {
+                      showCapturePrompt('请取下眼镜，重新开始拍摄', '为保证五官识别清晰，请摘下眼镜后重新拍摄', true);
                     } else {
-                      showCapturePrompt(errMsg, '请正对镜头保持稳定，点击下方按钮重新开始拍摄');
+                      showCapturePrompt(errMsg, '请正对镜头保持稳定，点击下方按钮重新开始拍摄', false);
                     }
                   }
                 }).fail(function (jqXHR) {
                   if (processSession !== editSession) return;
                   var serverError = jqXHR && jqXHR.responseJSON && jqXHR.responseJSON.error;
                   var errMsg = serverError || 'AI 换脸处理超时或网络异常，请重试';
-                  if (/眼|镜|遮挡/.test(errMsg)) {
-                    showCapturePrompt('请取下眼镜，重新开始拍摄', '为保证五官识别清晰，请摘下眼镜后重新拍摄');
+                  if (glassesCheckEnabled && /眼镜/.test(errMsg)) {
+                    showCapturePrompt('请取下眼镜，重新开始拍摄', '为保证五官识别清晰，请摘下眼镜后重新拍摄', true);
                   } else {
-                    showCapturePrompt(errMsg, '请正对镜头保持稳定，点击下方按钮重新开始拍摄');
+                    showCapturePrompt(errMsg, '请正对镜头保持稳定，点击下方按钮重新开始拍摄', false);
                   }
                 });
               } else {
@@ -2297,20 +2316,24 @@ var photoBooth = function () {
                 });
               }
             };
-            photoboothTools.ajaxWithCsrf({
-              method: 'POST',
-              url: environment.publicFolders.api + '/glassesCheck.php',
-              data: {
-                file: result.file
-              }
-            }).always(function (glassesRes, textStatus) {
-              if (processSession !== editSession) return;
-              if (textStatus === 'success' && glassesRes && glassesRes.has_glasses) {
-                showCapturePrompt('请取下眼镜，重新开始拍摄', '检测到您佩戴了眼镜，请先摘下眼镜，再点击下方按钮重新开始拍摄');
-                return;
-              }
+            if (glassesCheckEnabled) {
+              photoboothTools.ajaxWithCsrf({
+                method: 'POST',
+                url: environment.publicFolders.api + '/glassesCheck.php',
+                data: {
+                  file: result.file
+                }
+              }).always(function (glassesRes, textStatus) {
+                if (processSession !== editSession) return;
+                if (textStatus === 'success' && glassesRes && glassesRes.has_glasses) {
+                  showCapturePrompt('请取下眼镜，重新开始拍摄', '检测到您佩戴了眼镜，请先摘下眼镜，再点击下方按钮重新开始拍摄', true);
+                  return;
+                }
+                runPostGlassesPipeline();
+              });
+            } else {
               runPostGlassesPipeline();
-            });
+            }
             return _context7.a(2);
           case 10:
             return _context7.a(2);
@@ -2471,20 +2494,27 @@ var photoBooth = function () {
     form.appendChild(imageInput);
 
     // Recipient
+    var useMailVirtualKb = Boolean(config && config.mail && config.mail.virtualKeyboard);
     var recipientInput = document.createElement('input');
     recipientInput.classList.add('form-input');
     recipientInput.id = 'send-mail-recipient';
-    recipientInput.type = 'text';
     recipientInput.name = 'recipient';
-    recipientInput.readOnly = true;
-    recipientInput.setAttribute('inputmode', 'none');
     recipientInput.setAttribute('autocomplete', 'off');
     recipientInput.setAttribute('autocorrect', 'off');
     recipientInput.setAttribute('autocapitalize', 'off');
     recipientInput.setAttribute('spellcheck', 'false');
-    recipientInput.setAttribute('data-pb-keyboard', 'email');
-    recipientInput.setAttribute('data-pb-title', '输入邮箱地址');
-    recipientInput.setAttribute('placeholder', '点击这里，用屏幕键盘输入邮箱');
+    if (useMailVirtualKb) {
+      recipientInput.type = 'text';
+      recipientInput.readOnly = true;
+      recipientInput.setAttribute('inputmode', 'none');
+      recipientInput.setAttribute('data-pb-keyboard', 'email');
+      recipientInput.setAttribute('data-pb-title', '输入邮箱地址');
+      recipientInput.setAttribute('placeholder', '点击这里，用屏幕键盘输入邮箱');
+    } else {
+      recipientInput.type = 'email';
+      recipientInput.readOnly = false;
+      recipientInput.setAttribute('placeholder', '请输入邮箱地址');
+    }
     recipientInput.addEventListener('focusin', function (event) {
       // workaround for photoswipe blocking input
       event.stopImmediatePropagation();
@@ -2962,12 +2992,16 @@ var photoBooth = function () {
       $('#resultSidebar .sidebar-section--edit').show();
       $('#resultSidebar .classic-result-action').not('#btnClassicCustomBg, .rembgbtn, [data-command="rembgbtn"], #btnUndoRembgMerge, .rembg-undo-btn').show();
 
-      // 自定义背景按钮只在【拍摄】板块出现，美颜大头贴、AI魔法变身照、创意工坊彻底隐藏
-      $('#resultSidebar .rembgbtn, #btnClassicCustomBg, [data-command="rembgbtn"]').toggle(isShootMode);
+      // 自定义背景按钮只在【拍摄】板块且后台开启 AI 抠图时出现
+      var isRembgAllowed = isShootMode && !(config.rembg && config.rembg.enabled === false || window.config && window.config.rembg && window.config.rembg.enabled === false);
+      $('#resultSidebar .rembgbtn, #btnClassicCustomBg, [data-command="rembgbtn"], #mattingQuality').toggle(isRembgAllowed);
       $('#btnUndoRembgMerge').hide();
-      $('#stagePersonResizerBar #btnResizerChangeBg').toggle(isShootMode);
-      if (!isShootMode) {
+      $('#stagePersonResizerBar #btnResizerChangeBg').toggle(isRembgAllowed);
+      if (!isRembgAllowed) {
         $('#rembgModal').removeClass('active sidenav--open').hide();
+      }
+      if (config.filters && config.filters.enabled === false || window.config && window.config.filters && window.config.filters.enabled === false) {
+        $('#btnClassicToggleFilters').hide();
       }
       $('#resultSidebar .beautybtn').toggle(currentActiveMode !== 'ai_swap' && !isWorkshop);
       $('#aiResultControlBar').toggle(currentActiveMode === 'ai_swap');
@@ -3716,6 +3750,13 @@ var photoBooth = function () {
       $('#studioCurrentTplName').text('实景原色');
       $('#studioCurrentTplThumb').removeAttr('src').hide();
     }
+    if (mode !== 'ai_swap' && (config.rembg && config.rembg.enabled === false || window.config && window.config.rembg && window.config.rembg.enabled === false)) {
+      $('#tabBtnTemplates').hide();
+      window.studioClassicTemplate = 'none';
+    }
+    if (typeof photoboothPreview !== 'undefined' && photoboothPreview && typeof photoboothPreview.applyConfiguredFlip === 'function') {
+      photoboothPreview.applyConfiguredFlip();
+    }
 
     // AI 换脸模式自动禁用美颜并停止实时人脸美颜追踪，其他模式保持不变
     if (mode === 'ai_swap') {
@@ -3724,25 +3765,21 @@ var photoBooth = function () {
       api.startFacePoseAlignmentLoop();
     }
 
-    // Restore custom countdown preference
-    var savedCntdwn = localStorage.getItem('photobooth_custom_countdown');
-    if (savedCntdwn) {
-      var parsedVal = parseInt(savedCntdwn, 10);
-      if (parsedVal >= 1 && parsedVal <= 10) {
-        $('#studioCountdownSelect').val(parsedVal);
-        config.picture = config.picture || {};
-        config.picture.cntdwn_time = parsedVal;
-      }
-    }
+    // Always honor admin-configured countdown on entering Studio (clear stale localStorage)
+    try {
+      localStorage.removeItem('photobooth_custom_countdown');
+    } catch (e) {}
+    window.sessionStudioCountdown = null;
+    var cfgCntdwn = Math.max(1, Math.min(10, parseInt(config.picture && config.picture.cntdwn_time, 10) || 3));
+    $('#studioCountdownSelect').val(cfgCntdwn);
 
     // Start pose inspiration carousel
     api.startStudioPoseCarousel();
 
-    // Synchronize beauty controls with runtime configuration if available
-    if (typeof window.syncBeautyToRuntime === 'function' && window.defaultBeautyConfig) {
-      window.syncBeautyToRuntime(window.defaultBeautyConfig);
-    } else if (typeof window.syncBeautyToRuntime === 'function' && window.config && window.config.beauty) {
-      window.syncBeautyToRuntime(window.config.beauty);
+    // Synchronize beauty controls with runtime configuration if available (server config wins over fallback defaults)
+    var studioBeautyCfg = window.config && window.config.beauty || typeof config !== 'undefined' && config && config.beauty || window.defaultBeautyConfig;
+    if (typeof window.syncBeautyToRuntime === 'function' && studioBeautyCfg) {
+      window.syncBeautyToRuntime(studioBeautyCfg);
     } else {
       // Apply selected filter and real-time beauty to live preview
       api.applyStudioBeautyPreview();
@@ -3767,6 +3804,7 @@ var photoBooth = function () {
     $('#preview--video').css('filter', '').css('transform', '');
     window.photoboothMode = 'classic';
     window.sessionPhotoboothMode = null;
+    window.sessionStudioCountdown = null;
     if (!usesBackgroundPreview) {
       photoboothPreview.stopPreview();
     }
@@ -3912,44 +3950,12 @@ var photoBooth = function () {
     if (window.beautyGl && typeof window.beautyGl.isReady === 'function' && !window.beautyGl.isReady()) {
       beautyGlInitialized = false;
     }
-    // Initialize WebGL engine on the preview beauty canvas
+    // Initialize the CPU preview. Capture requests a full-resolution render.
     if (!beautyGlInitialized && window.beautyGl) {
       beautyGlInitialized = window.beautyGl.init(canvas);
     }
     if (beautyGlInitialized && window.beautyGl) {
-      var primaryFace = trackedFaces && trackedFaces.length > 0 ? trackedFaces[0] : null;
-      var renderFace = window.faceBeautyTracker && typeof window.faceBeautyTracker.getRenderFace === 'function' ? window.faceBeautyTracker.getRenderFace(video) || primaryFace : primaryFace;
-      if (renderFace === primaryFace && primaryFace && primaryFace.bounds && primaryFace.bounds.center && primaryFace._vx !== undefined && primaryFace._time) {
-        var elapsed = (Date.now() - primaryFace._time) / 1000.0;
-        if (elapsed > 0 && elapsed < 0.16) {
-          var shiftX = primaryFace._vx * elapsed * 0.72;
-          var shiftY = primaryFace._vy * elapsed * 0.72;
-          renderFace = {
-            bounds: {
-              center: [primaryFace.bounds.center[0] + shiftX, primaryFace.bounds.center[1] + shiftY],
-              size: primaryFace.bounds.size
-            },
-            eyes: primaryFace.eyes && primaryFace.eyes.left && primaryFace.eyes.right ? {
-              left: {
-                center: [primaryFace.eyes.left.center[0] + shiftX, primaryFace.eyes.left.center[1] + shiftY],
-                width: primaryFace.eyes.left.width,
-                height: primaryFace.eyes.left.height
-              },
-              right: {
-                center: [primaryFace.eyes.right.center[0] + shiftX, primaryFace.eyes.right.center[1] + shiftY],
-                width: primaryFace.eyes.right.width,
-                height: primaryFace.eyes.right.height
-              }
-            } : primaryFace.eyes,
-            jaw: primaryFace.jaw ? {
-              left: [primaryFace.jaw.left[0] + shiftX, primaryFace.jaw.left[1] + shiftY],
-              right: [primaryFace.jaw.right[0] + shiftX, primaryFace.jaw.right[1] + shiftY],
-              chin: [primaryFace.jaw.chin[0] + shiftX, primaryFace.jaw.chin[1] + shiftY]
-            } : primaryFace.jaw
-          };
-        }
-      }
-      var rendered = window.beautyGl.render(video, p, renderFace);
+      var rendered = window.beautyGl.render(video, p);
       if (rendered === true) {
         var nextFilter = p.baseFilter || 'none';
         if (_lastBeautyCanvasFilter !== nextFilter) {
@@ -3999,7 +4005,7 @@ var photoBooth = function () {
     var p = liveBeautyParams || {};
     var active = p.smooth > 0 || p.white > 0 || p.rosy > 0 || p.eye > 0 || p.slim > 0 || p.clarity > 0;
     if (active) {
-      var trackingText = trackedFaces.length ? '人脸追踪中' : '实时美颜生效中';
+      var trackingText = trackedFaces.length ? trackedFaces.length > 1 ? '双人跟踪' : '人脸跟踪' : '等待人脸';
       var nextText = "".concat(trackingText, " · 磨皮").concat(p.smooth || 0, "% 美白").concat(p.white || 0, "% 大眼").concat(p.eye || 0, "% 瘦脸").concat(p.slim || 0, "%");
       if (_lastStudioPillText !== nextText) {
         beautyPillText.text(nextText);
@@ -4130,8 +4136,35 @@ var photoBooth = function () {
     }
     _updateStudioBeautyPillStatus();
   };
+  function isRuntimeBeautyEnabled() {
+    if (window.config && window.config.beauty && window.config.beauty.enabled === false) {
+      return false;
+    }
+    if (typeof config !== 'undefined' && config && config.beauty && config.beauty.enabled === false) {
+      return false;
+    }
+    return true;
+  }
   api.startFacePoseAlignmentLoop = function () {
     $('#aiPoseGuide').hide();
+    if (!isRuntimeBeautyEnabled()) {
+      if (liveBeautyRaf !== null) {
+        window.cancelAnimationFrame(liveBeautyRaf);
+        liveBeautyRaf = null;
+      }
+      if (window.faceBeautyTracker && typeof window.faceBeautyTracker.stop === 'function') {
+        window.faceBeautyTracker.stop();
+      }
+      var hiddenCanvas = document.getElementById('preview--beauty-canvas');
+      if (hiddenCanvas) {
+        hiddenCanvas.style.opacity = '0';
+        hiddenCanvas.style.display = 'none';
+        _lastBeautyCanvasOpacity = '0';
+        _lastBeautyCanvasDisplay = 'none';
+      }
+      api.applyStudioBeautyPreview();
+      return;
+    }
     if (liveBeautyRaf === null) liveBeautyRaf = window.requestAnimationFrame(_renderLiveBeautyFrame);
     if (window.faceBeautyTracker && typeof window.faceBeautyTracker.start === 'function') {
       window.faceBeautyTracker.start(function (state) {
@@ -4166,6 +4199,9 @@ var photoBooth = function () {
   // Beauty Presets Click
   $(document).on('click', '.wb-preset-pill', function (e) {
     e.preventDefault();
+    if ($(this).is(':disabled') || !isRuntimeBeautyEnabled()) {
+      return;
+    }
     $('.wb-preset-pill').removeClass('active');
     $(this).addClass('active');
     var preset = $(this).data('preset');
@@ -4203,6 +4239,9 @@ var photoBooth = function () {
 
   // Studio Beauty Sliders Live Input
   $(document).on('input', '#studioSmoothSlider', function () {
+    if ($(this).is(':disabled') || !isRuntimeBeautyEnabled()) {
+      return;
+    }
     var val = $(this).val();
     $('#valStudioSmooth').text(val + '%');
     config.beauty = config.beauty || {};
@@ -4210,6 +4249,9 @@ var photoBooth = function () {
     api.applyStudioBeautyPreview();
   });
   $(document).on('input', '#studioWhiteSlider', function () {
+    if ($(this).is(':disabled') || !isRuntimeBeautyEnabled()) {
+      return;
+    }
     var val = $(this).val();
     $('#valStudioWhite').text(val + '%');
     config.beauty = config.beauty || {};
@@ -4217,6 +4259,9 @@ var photoBooth = function () {
     api.applyStudioBeautyPreview();
   });
   $(document).on('input', '#studioRosySlider', function () {
+    if ($(this).is(':disabled') || !isRuntimeBeautyEnabled()) {
+      return;
+    }
     var val = $(this).val();
     $('#valStudioRosy').text(val + '%');
     config.beauty = config.beauty || {};
@@ -4224,6 +4269,9 @@ var photoBooth = function () {
     api.applyStudioBeautyPreview();
   });
   $(document).on('input', '#studioClaritySlider', function () {
+    if ($(this).is(':disabled') || !isRuntimeBeautyEnabled()) {
+      return;
+    }
     var val = $(this).val();
     $('#valStudioClarity').text(val + '%');
     config.beauty = config.beauty || {};
@@ -4231,6 +4279,9 @@ var photoBooth = function () {
     api.applyStudioBeautyPreview();
   });
   $(document).on('input', '#studioEyeSlider', function () {
+    if ($(this).is(':disabled') || !isRuntimeBeautyEnabled()) {
+      return;
+    }
     var val = $(this).val();
     $('#valStudioEye').text(val + '%');
     config.beauty = config.beauty || {};
@@ -4238,6 +4289,9 @@ var photoBooth = function () {
     api.applyStudioBeautyPreview();
   });
   $(document).on('input', '#studioSlimSlider', function () {
+    if ($(this).is(':disabled') || !isRuntimeBeautyEnabled()) {
+      return;
+    }
     var val = $(this).val();
     $('#valStudioSlim').text(val + '%');
     config.beauty = config.beauty || {};
@@ -4246,10 +4300,12 @@ var photoBooth = function () {
   });
   $(document).on('click', '#btnResetStudioBeauty', function (e) {
     e.preventDefault();
-    if (typeof window.syncBeautyToRuntime === 'function' && window.defaultBeautyConfig) {
-      window.syncBeautyToRuntime(window.defaultBeautyConfig);
-    } else if (typeof window.syncBeautyToRuntime === 'function' && window.config && window.config.beauty) {
-      window.syncBeautyToRuntime(window.config.beauty);
+    if ($(this).is(':disabled') || !isRuntimeBeautyEnabled()) {
+      return;
+    }
+    var resetBeautyCfg = window.config && window.config.beauty || typeof config !== 'undefined' && config && config.beauty || window.defaultBeautyConfig;
+    if (typeof window.syncBeautyToRuntime === 'function' && resetBeautyCfg) {
+      window.syncBeautyToRuntime(resetBeautyCfg);
     } else {
       $('.wb-preset-pill').removeClass('active');
       $('.wb-preset-pill[data-preset="natural"]').addClass('active');
@@ -4273,13 +4329,11 @@ var photoBooth = function () {
     api.applyStudioBeautyPreview();
   });
 
-  // Stage 3.6: Custom Countdown Dropdown Handler
+  // Stage 3.6: Custom Countdown Dropdown Handler (session-only; never overrides admin config)
   $(document).on('change', '#studioCountdownSelect', function () {
     var val = parseInt($(this).val(), 10) || 3;
-    config.picture = config.picture || {};
-    config.picture.cntdwn_time = val;
-    localStorage.setItem('photobooth_custom_countdown', val);
-    photoboothTools.console.logDev('Studio Custom Countdown set to: ' + val + 's');
+    window.sessionStudioCountdown = val;
+    photoboothTools.console.logDev('Studio Session Countdown set to: ' + val + 's');
   });
 
   // Stage 3.5: Studio AI Template Unified Single-Row Filtering (精简单排分类，区分男女专区与风格)
@@ -4642,12 +4696,10 @@ var photoBooth = function () {
       return;
     }
 
-    // Synchronize selected countdown time
-    var customSec = parseInt($('#studioCountdownSelect').val() || localStorage.getItem('photobooth_custom_countdown') || 3, 10);
+    // Synchronize selected countdown time for this session only (do not persist over admin config)
+    var customSec = parseInt($('#studioCountdownSelect').val() || window.sessionStudioCountdown || config.picture && config.picture.cntdwn_time || 3, 10);
     if (customSec >= 1 && customSec <= 10) {
-      config.picture = config.picture || {};
-      config.picture.cntdwn_time = customSec;
-      localStorage.setItem('photobooth_custom_countdown', customSec);
+      window.sessionStudioCountdown = customSec;
     }
     api.stopStudioPoseCarousel();
     if (window.photoboothMode === 'classic' && (window.studioClassicLayout === 'burst' || window.studioClassicLayout === 'life4cuts')) {
@@ -4681,7 +4733,7 @@ var photoBooth = function () {
     var restoring = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
     if (id && !baseImageSize) throw new Error('照片正在加载，请稍候');
     var overlay = $('#classicFrameOverlay');
-    if (id) overlay.attr('src', window.PhotoboothCatalog.svgUrl(window.PhotoboothCatalog.frameSvg(id, baseImageSize.width, baseImageSize.height)));
+    if (id) overlay.attr('src', window.PhotoboothCatalog.frameUrl(id, baseImageSize.width, baseImageSize.height));
     api.frameId = id || null;
     overlay.toggle(!!id).css('visibility', '');
     resultPage.toggleClass('has-classic-frame', !!id);
@@ -4882,6 +4934,7 @@ var photoBooth = function () {
     frame.style.setProperty('bottom', 'auto', 'important');
     if (api.frameId && window.PhotoboothCatalog && typeof window.PhotoboothCatalog.frameGeometry === 'function') {
       var geom = window.PhotoboothCatalog.frameGeometry(api.frameId, baseImageSize.width, baseImageSize.height);
+      resultPage.toggleClass('paper-window', !!geom.paper);
       var scaleX = photo.width / baseImageSize.width;
       var scaleY = photo.height / baseImageSize.height;
       var innerLeft = photo.left - stage.left + geom.innerX * scaleX;
@@ -4894,7 +4947,7 @@ var photoBooth = function () {
       resultPage[0].style.setProperty('--stage-frame-inner-height', innerH + 'px');
       resultPage.addClass('has-classic-frame');
     } else {
-      resultPage.removeClass('has-classic-frame');
+      resultPage.removeClass('has-classic-frame paper-window');
       if (resultPage[0]) {
         resultPage[0].style.removeProperty('--stage-frame-inner-left');
         resultPage[0].style.removeProperty('--stage-frame-inner-top');
@@ -5178,7 +5231,7 @@ var photoBooth = function () {
     return {
       baseUrl: environment.publicFolders.images + '/' + state.base,
       filterCss: filterCssMap[state.filter] || 'none',
-      frameUrl: state.frame ? window.PhotoboothCatalog.svgUrl(window.PhotoboothCatalog.frameSvg(state.frame, baseImageSize.width, baseImageSize.height)) : null,
+      frameUrl: state.frame ? window.PhotoboothCatalog.frameUrl(state.frame, baseImageSize.width, baseImageSize.height) : null,
       frame: state.frame,
       previewHeight: photo.height,
       layers: state.stickers
@@ -5703,11 +5756,9 @@ var photoBooth = function () {
   $(document).on('click', '#btnModalTriggerPrint', function (e) {
     e.preventDefault();
     $('#commercialPrintModal').fadeOut(100);
-    var printBtn = $('.printbtn').first();
+    var printBtn = $('[data-command="printbtn"]').first();
     if (printBtn.length) {
       printBtn.trigger('click');
-    } else {
-      alert('正在启动打印队列...');
     }
   });
   return api;

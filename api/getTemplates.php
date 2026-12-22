@@ -6,6 +6,16 @@ header('Content-Type: application/json');
 
 $templates = [];
 
+$portraits = require __DIR__ . '/../resources/catalog/portrait-scenes.php';
+foreach ($portraits as $file => $name) {
+    $templates[] = [
+        'id' => $file, 'name' => $name,
+        'thumbnail' => 'resources/img/half-thumbs/' . $file,
+        'path' => 'resources/img/templates/' . $file,
+        'type' => 'builtin', 'portrait' => true
+    ];
+}
+
 // Built-in special templates
 $templates[] = [
     'id' => 'transparent',
@@ -45,7 +55,7 @@ if ($builtinDir && is_dir($builtinDir)) {
     ];
 
     foreach ($files as $file) {
-        if ($file === '.' || $file === '..' || $file === 'transparent.png' || $file === 'icon_natural.png') {
+        if (isset($portraits[$file]) || $file === 'white.jpg' || $file === '.' || $file === '..' || $file === 'transparent.png' || $file === 'icon_natural.png') {
             continue;
         }
         $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));

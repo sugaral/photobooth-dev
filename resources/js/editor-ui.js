@@ -231,23 +231,33 @@ function _arrayLikeToArray(r, a) {
     if (typeof window.rembgLayoutSync === 'function') window.rembgLayoutSync();
   };
   api.closeEditorDrawers = closeDrawers;
+  var filtersEnabled = !(typeof config !== 'undefined' && config && config.filters && config.filters.enabled === false || window.config && window.config.filters && window.config.filters.enabled === false);
+  var disabledFilters = typeof config !== 'undefined' && config && config.filters && Array.isArray(config.filters.disabled) ? config.filters.disabled.map(String) : [];
+  var activeCatalogFilters = !filtersEnabled ? catalog.filters.filter(function (f) {
+    return f.id === 'plain';
+  }) : catalog.filters.filter(function (f) {
+    return f.id === 'plain' || disabledFilters.indexOf(String(f.id)) === -1;
+  });
   var filterButtons = function filterButtons(className) {
-    return catalog.filters.map(function (f) {
+    return activeCatalogFilters.map(function (f) {
       return "<button type=\"button\" class=\"".concat(className, "\" data-filter=\"").concat(f.id, "\" data-category=\"").concat(f.category || '', "\" aria-label=\"").concat(f.name, "\"><img src=\"").concat(catalog.sample, "\" alt=\"\" style=\"filter:").concat(f.css, "\" loading=\"lazy\"><span>").concat(f.name, "</span></button>");
     }).join('');
   };
   var filterCategories = [];
-  catalog.filters.forEach(function (f) {
+  activeCatalogFilters.forEach(function (f) {
     if (f.category && f.category !== '基础' && filterCategories.indexOf(f.category) === -1) {
       filterCategories.push(f.category);
     }
   });
   var renderFilterCategoryBar = function renderFilterCategoryBar(targetSelector) {
-    return '<div class="editor-filter-cats" data-filter-target="' + targetSelector + '">' + '<button type="button" class="editor-filter-cat-btn active" data-cat="all">全部 (' + (catalog.filters.length - 1) + ')</button>' + '</div>';
+    return '<div class="editor-filter-cats" data-filter-target="' + targetSelector + '">' + '<button type="button" class="editor-filter-cat-btn active" data-cat="all">全部 (' + Math.max(0, activeCatalogFilters.length - 1) + ')</button>' + '</div>';
   };
-  var filterTotalCount = Math.max(0, catalog.filters.length - 1);
+  var filterTotalCount = Math.max(0, activeCatalogFilters.length - 1);
   $('#classicFilterQuickBar').addClass('editor-drawer').html('<div class="editor-drawer-heading"><h2><i class="fa fa-sliders"></i> 滤镜 · ' + filterTotalCount + ' 款</h2><button type="button" id="btnClassicFilterClose" aria-label="关闭滤镜">×</button></div>' + renderFilterCategoryBar('#classicFilterQuickBar .editor-filter-grid') + '<div class="editor-filter-grid">' + filterButtons('classic-qfilter-chip') + '</div>');
   $('#studioFiltersGallery').before(renderFilterCategoryBar('#studioFiltersGallery')).html(filterButtons('wb-filter-item'));
+  if (!filtersEnabled) {
+    $('#classicFilterQuickBar, #btnClassicToggleFilters, .wb-section--filters').hide();
+  }
   $(document).on('click', '.editor-filter-cat-btn', function (e) {
     e.preventDefault();
     var $btn = $(this);
@@ -267,7 +277,7 @@ function _arrayLikeToArray(r, a) {
   // The legacy navigation uses the same catalog and fixed preview too.
   $('#filternav .filternav-scrollable-list').first().html(filterButtons('filter-card'));
   $('body').append('<aside class="editor-drawer" id="frameDrawer" style="display:none" aria-label="选择边框"><div class="editor-drawer-heading"><h2><i class="fa fa-border-all"></i> 边框 · ' + catalog.frames.length + ' 款</h2><button type="button" data-close-editor aria-label="关闭边框">×</button></div><div class="editor-frame-grid"><button type="button" data-frame=""><div class="frame-none-box"><i class="fa fa-ban"></i></div><span>无边框</span></button>' + catalog.frames.map(function (f) {
-    return "<button type=\"button\" data-frame=\"".concat(f.id, "\"><img src=\"").concat(catalog.svgUrl(catalog.frameSvg(f.id, 240, 180, true)), "\" alt=\"\"><span>").concat(f.name, "</span></button>");
+    return "<button type=\"button\" data-frame=\"".concat(f.id, "\"><img src=\"").concat(catalog.frameUrl(f.id, 240, 180, true), "\" alt=\"\"><span>").concat(f.name, "</span></button>");
   }).join('') + '</div></aside>');
   var stickers = window.PhotoboothStickers;
   var categories = _toConsumableArray(new Set(stickers.map(function (s) {
@@ -332,7 +342,9 @@ function _arrayLikeToArray(r, a) {
     // Finish the current cutout before opening another editor, but do not start slow relighting.
     if (!isCustomBg && typeof window.ensureCutoutReady === 'function' && !drawerButton.__cutoutReadyChecked) {
       drawerButton.__cutoutReadyChecked = true;
-      window.ensureCutoutReady({ skipRelight: true }).then(function (ready) {
+      window.ensureCutoutReady({
+        skipRelight: true
+      }).then(function (ready) {
         if (ready) {
           $(drawerButton).trigger('click');
         } else {

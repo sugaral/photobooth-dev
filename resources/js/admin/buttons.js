@@ -1,17 +1,21 @@
 "use strict";
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
+function _defineProperty2(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
 function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
 function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 /* eslint n/no-unsupported-features/node-builtins: "off" */
 /* globals photoboothTools shellCommand csrf */
 $(function () {
   // Highlight save button on form changes
+  var getConfigForm = function getConfigForm() {
+    return document.getElementById('admin-config-form') || document.querySelector('form');
+  };
+  var $configForm = $(getConfigForm());
   var $saveButton = $('#save-admin-btn');
-  var initialSerialized = $('form').serialize();
-  $(document).on('change input', 'form :input', function () {
-    var currentSerialized = $('form').serialize();
+  var initialSerialized = $configForm.serialize();
+  $(document).on('change input', '#admin-config-form :input', function () {
+    var currentSerialized = $configForm.serialize();
     if (currentSerialized !== initialSerialized) {
       $saveButton.addClass('isDirty');
     } else {
@@ -28,7 +32,7 @@ $(function () {
       // show loader
       $('.pageLoader').addClass('isActive');
       $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
-      var data = new FormData(button.closest('form')[0] || document.querySelector('form'));
+      var data = new FormData($(this).closest('form')[0] || getConfigForm());
       data.append('type', 'reset');
       if (typeof csrf !== 'undefined') {
         data.append(csrf.key, csrf.token);
@@ -58,7 +62,7 @@ $(function () {
     // show loader
     $('.pageLoader').addClass('isActive');
     $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
-    var data = new FormData($(this).closest('form')[0] || document.querySelector('form'));
+    var data = new FormData(getConfigForm());
     data.append('type', 'config');
     if (typeof csrf !== 'undefined') {
       data.append(csrf.key, csrf.token);
@@ -84,7 +88,7 @@ $(function () {
     var button = $(this);
     var original = button.html();
     button.prop('disabled', true).html('正在测试...');
-    var data = new FormData(document.querySelector('form'));
+    var data = new FormData(getConfigForm());
     if (typeof csrf !== 'undefined') {
       data.append(csrf.key, csrf.token);
     }
@@ -131,7 +135,7 @@ $(function () {
       url: '../api/testFtpConnection.php',
       dataType: 'json',
       data: function () {
-        var formData = $('form').serializeArray();
+        var formData = $configForm.serializeArray();
         if (typeof csrf !== 'undefined') {
           formData.push({
             name: csrf.key,
@@ -184,7 +188,7 @@ $(function () {
     $('.pageLoader').find('label').html(photoboothTools.getTranslation('busy'));
     $.ajax({
       url: '../api/rebuildImageDB.php',
-      data: _defineProperty({}, csrf.key, csrf.token),
+      data: _defineProperty2({}, csrf.key, csrf.token),
       // eslint-disable-next-line no-unused-vars
       success: function success(resp) {
         $('.pageLoader').removeClass('isActive');
@@ -207,7 +211,7 @@ $(function () {
     $.ajax({
       url: '../api/checkVersion.php',
       method: 'GET',
-      data: _defineProperty({}, csrf.key, csrf.token),
+      data: _defineProperty2({}, csrf.key, csrf.token),
       success: function success(data) {
         $('#checkVersion').empty();
         photoboothTools.console.log('data', data);
@@ -258,16 +262,16 @@ $(function () {
       success: function success(data) {
         $('.pageLoader').removeClass('isActive');
         var ok = !!(data && data.success);
-        var message = ok
-          ? (data.message || photoboothTools.getTranslation('auto_update_success'))
-          : (data && data.message ? data.message : photoboothTools.getTranslation('auto_update_failed'));
+        var message = ok ? data.message || photoboothTools.getTranslation('auto_update_success') : data && data.message ? data.message : photoboothTools.getTranslation('auto_update_failed');
         if (!ok && (message.indexOf('git.exe') !== -1 || message.indexOf('fatal:') !== -1 || message.indexOf('TLS') !== -1 || message.length > 240)) {
           message = photoboothTools.getTranslation('auto_update_failed') + '，请检查网络或查看 var/log/update.log。';
         }
         $('.adminToast').removeClass('isSuccess isError').addClass(ok ? 'isActive isSuccess' : 'isActive isError');
         $('.adminToast').find('.headline').text(message);
         if (ok && data.status !== 'latest') {
-          setTimeout(function () { window.location.reload(); }, 1500);
+          setTimeout(function () {
+            window.location.reload();
+          }, 1500);
         }
       },
       error: function error(jqXHR) {
@@ -288,7 +292,7 @@ $(function () {
     $.ajax({
       method: 'GET',
       url: '../api/printDB.php',
-      data: _defineProperty({
+      data: _defineProperty2({
         action: 'unlockPrint'
       }, csrf.key, csrf.token),
       success: function success(data) {

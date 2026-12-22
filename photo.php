@@ -113,92 +113,56 @@ if (!$valid) {
     .error-box .code { font-size: 40px; font-weight: 900; color: #FF6B6B; }
     .error-box p { margin-top: 10px; font-size: 14px; color: #555; }
 
-    /* Cyber-tech phone download page */
+    /* Unified deep-navy dark phone download page */
+    :root { color-scheme: dark; }
     body {
         background:
-            radial-gradient(circle at 18% 8%, rgba(47, 123, 255, 0.16), transparent 36%),
-            radial-gradient(circle at 84% 28%, rgba(52, 135, 255, 0.14), transparent 36%),
-            linear-gradient(160deg, #02070c, #071722 55%, #02080e);
-        color: #e9feff;
+            radial-gradient(ellipse at 80% 0%, #1d3653 0%, transparent 57%),
+            linear-gradient(145deg, #071422, #0b1b32 55%, #091422);
+        color: #edf8ff;
     }
     .brand-title {
-        color: #e9feff;
-        background: rgba(47, 123, 255, 0.08);
-        border: 1px solid rgba(47, 123, 255, 0.55);
-        box-shadow: 0 0 26px rgba(47, 123, 255, 0.18);
+        color: #061927;
+        background: #6df9dc;
+        border: none;
+        border-radius: 999px;
+        box-shadow: 0 8px 24px rgba(109, 249, 220, 0.22);
         transform: none;
     }
-    .brand-sub { color: #9fd8df; }
+    .brand-sub { color: #a7c2de; }
     .card {
-        background: rgba(4, 22, 32, 0.94);
-        border: 1px solid rgba(47, 123, 255, 0.34);
-        box-shadow: 0 0 32px rgba(47, 123, 255, 0.12), 0 20px 46px rgba(0, 0, 0, 0.55);
+        background: rgba(14, 32, 56, 0.95);
+        border: 1px solid rgba(166, 206, 238, 0.24);
+        border-radius: 18px;
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58);
     }
     .card img, .card video {
-        border: 1px solid rgba(47, 123, 255, 0.28);
-        background: #061b25;
+        border: 1px solid rgba(166, 206, 238, 0.2);
+        border-radius: 12px;
+        background: #081628;
     }
     .btn-download {
         color: #ffffff;
-        background: linear-gradient(135deg, #2f7bff, #3b82f6);
-        border: 1px solid #9cc7ff;
-        box-shadow: 0 0 28px rgba(47, 123, 255, 0.28);
+        background: linear-gradient(135deg, #2563eb, #38bdf8);
+        border: 1px solid rgba(147, 197, 253, 0.65);
+        border-radius: 14px;
+        box-shadow: 0 12px 28px rgba(37, 99, 235, 0.34);
     }
+    .btn-download:active { transform: translateY(1px); box-shadow: 0 6px 16px rgba(37, 99, 235, 0.26); }
     .tip {
-        color: #a5d9df;
-        background: rgba(4, 22, 32, 0.86);
-        border: 1px dashed rgba(47, 123, 255, 0.3);
+        color: #a7c2de;
+        background: rgba(14, 32, 56, 0.88);
+        border: 1px dashed rgba(166, 206, 238, 0.28);
+        border-radius: 12px;
     }
     .error-box {
-        background: rgba(4, 22, 32, 0.94);
-        border: 1px solid rgba(47, 123, 255, 0.3);
-        box-shadow: 0 0 32px rgba(47, 123, 255, 0.12);
+        background: rgba(14, 32, 56, 0.95);
+        border: 1px solid rgba(166, 206, 238, 0.24);
+        border-radius: 18px;
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58);
     }
-    .error-box .code { color: #2f7bff; text-shadow: 0 0 18px rgba(47, 123, 255, 0.4); }
-    .error-box p { color: #a5d9df; }
-
-    /* Light blue-white phone page */
-    body {
-        background:
-            radial-gradient(circle at 18% 8%, rgba(59, 130, 246, 0.12), transparent 36%),
-            radial-gradient(circle at 84% 28%, rgba(147, 197, 253, 0.22), transparent 36%),
-            linear-gradient(160deg, #ffffff, #eaf3ff 55%, #f7fbff);
-        color: #0b2342;
-    }
-    .brand-title {
-        color: #0b2342;
-        background: #ffffff;
-        border: 1px solid #2f7bff;
-        box-shadow: 0 8px 22px rgba(37, 99, 235, 0.12);
-    }
-    .brand-sub { color: #4a6b85; }
-    .card {
-        background: #ffffff;
-        border: 1px solid rgba(37, 99, 235, 0.2);
-        box-shadow: 0 14px 34px rgba(37, 99, 235, 0.12);
-    }
-    .card img, .card video {
-        border: 1px solid rgba(37, 99, 235, 0.18);
-        background: #eff6ff;
-    }
-    .btn-download {
-        color: #ffffff;
-        background: linear-gradient(135deg, #2f7bff, #60a5fa);
-        border: 1px solid #93c5fd;
-        box-shadow: 0 8px 22px rgba(37, 99, 235, 0.22);
-    }
-    .tip {
-        color: #4a6b85;
-        background: #ffffff;
-        border: 1px dashed rgba(37, 99, 235, 0.3);
-    }
-    .error-box {
-        background: #ffffff;
-        border: 1px solid rgba(37, 99, 235, 0.2);
-        box-shadow: 0 14px 34px rgba(37, 99, 235, 0.12);
-    }
-    .error-box .code { color: #2f7bff; text-shadow: none; }
-    .error-box p { color: #4a6b85; }
+    .error-box .code { color: #6df9dc; text-shadow: none; }
+    .error-box p { color: #a7c2de; }
 </style>
 </head>
 <body>

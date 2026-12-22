@@ -36,8 +36,9 @@ foreach ($configsetup as $section => $fields) {
         }
 
         $i18ntag = $section . ':' . $key;
+        $cardSpanClass = $setting['type'] === 'camera_manager' ? 'md:col-span-2 lg:col-span-2 xl:col-span-2 ' : '';
         echo '<!-- ' . strtoupper($setting['type']) . ' ' . strtoupper($setting['name']) . ' -->';
-        echo '<div class="adminSettingCard relative flex flex-col rounded-xl p-3 shadow-xl bg-white ' . $hidden . '" id="' . $i18ntag . '">';
+        echo '<div class="adminSettingCard relative flex flex-col rounded-xl p-3 shadow-xl bg-white ' . $cardSpanClass . $hidden . '" id="' . $i18ntag . '">';
 
         $isThemeField = ($setting['data-theme-field'] ?? '') === 'true' || ($setting['data-theme-field'] ?? false) === true;
         AdminInput::setThemeFieldFlag($isThemeField);
@@ -92,6 +93,9 @@ foreach ($configsetup as $section => $fields) {
                 break;
             case 'theme':
                 echo AdminInput::renderTheme($setting, 'theme_title');
+                break;
+            case 'camera_manager':
+                echo AdminInput::renderCameraManager($setting, $i18ntag);
                 break;
         }
 

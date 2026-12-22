@@ -32,8 +32,8 @@
     title: '发丝轮廓光与边缘融合',
     sub: 'Rim Lighting & Edge Harmonization'
   }, {
-    title: '4K 无损光影重建输出',
-    sub: '4K Neural Relight Render'
+    title: '融合光影与人像细节',
+    sub: 'Neural Relight Render'
   }];
   function normalizeEngine(engine) {
     var key = String(engine || '').toLowerCase().trim();
@@ -137,9 +137,9 @@
   function drawTransparentChecker(ctx, width, height) {
     var cell = Math.max(8, Math.round(Math.max(width, height) / 40));
     ctx.save();
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#0d1e36';
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#d8dee7';
+    ctx.fillStyle = '#162d4d';
     for (var y = 0; y < height; y += cell) {
       for (var x = 0; x < width; x += cell) {
         if ((x / cell + y / cell) % 2 === 0) ctx.fillRect(x, y, cell, cell);
@@ -195,13 +195,13 @@
     var threads = parseInt(cfg.cpu_threads, 10) || 8;
     var cpuPct = parseInt(cfg.cpu_usage_percent, 10) || 0;
     var isCpu = gpuMode === 'cpu' || gpuMode === 'auto' && liveDevice === 'cpu';
-    var tag = 'GPU 4K COMPOSITE';
+    var tag = 'GPU PORTRAIT';
     if (isCpu) {
-      tag = cpuPct > 0 ? 'CPU ' + cpuPct + '% (' + threads + 'T) · 4K COMPOSITE' : 'CPU ' + threads + 'T · 4K COMPOSITE';
+      tag = cpuPct > 0 ? 'CPU ' + cpuPct + '% (' + threads + 'T) · PORTRAIT' : 'CPU ' + threads + 'T · PORTRAIT';
     } else if (gpuMode === 'cuda' || liveDevice === 'cuda') {
-      tag = 'CUDA GPU · 4K COMPOSITE';
+      tag = 'CUDA GPU · PORTRAIT';
     } else if (gpuMode === 'directml' || liveDevice === 'directml') {
-      tag = 'DirectML GPU · 4K COMPOSITE';
+      tag = 'DirectML GPU · PORTRAIT';
     }
     return {
       isCpu: isCpu,
@@ -371,9 +371,17 @@
       });
     }
     var t0 = performance.now();
+    var lastHudPaint = -100;
+    var interval = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 250 : 1000 / 24;
     var _drawHud = function drawHud(now) {
+      // Leave CPU time for the segmentation model while the visitor chooses a scene.
+      if (now - lastHudPaint < interval) {
+        mattingHudRaf = requestAnimationFrame(_drawHud);
+        return;
+      }
+      lastHudPaint = now;
       var rect = canvas.getBoundingClientRect();
-      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      var dpr = Math.min(1.25, window.devicePixelRatio || 1);
       var cw = Math.max(320, Math.round(rect.width * dpr));
       var ch = Math.max(240, Math.round(rect.height * dpr));
       if (canvas.width !== cw || canvas.height !== ch) {
@@ -395,15 +403,15 @@
         // Flowing Energy Ribbons, Volumetric Cones & Rich Particles
         // ========================================================
         var bgGrad = ctx.createRadialGradient(cx, cy * 0.92, scale * 0.08, cx, cy, Math.max(w, h) * 0.80);
-        bgGrad.addColorStop(0, '#ffffff');
-        bgGrad.addColorStop(0.58, '#f8fbff');
-        bgGrad.addColorStop(1, '#eef4fb');
+        bgGrad.addColorStop(0, '#0d2038');
+        bgGrad.addColorStop(0.58, '#091729');
+        bgGrad.addColorStop(1, '#071422');
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, w, h);
 
-        // Smooth scrolling studio perspective grid (refined light slate)
+        // Smooth scrolling studio perspective grid (refined dark slate)
         ctx.save();
-        ctx.strokeStyle = 'rgba(37, 99, 235, 0.065)';
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.09)';
         ctx.lineWidth = 1;
         var _gridStep = 30;
         var _gxOff = t * 18 % _gridStep;
@@ -524,7 +532,7 @@
           drewLive = true;
         }
         if (!drewLive) {
-          ctx.fillStyle = '#f1f5f9';
+          ctx.fillStyle = '#0e2038';
           ctx.fillRect(boxX, boxY, boxW, boxH);
         }
 
@@ -847,6 +855,7 @@
       startMattingHudAnim(mergedHudOpts);
     } else {
       stopMattingHudAnim();
+      loader.removeClass('with-scene-choice').find('.scene-choices').remove();
       $('#stageMattingCancelWrap').hide();
       stageResult.removeClass('stage-matting-locked');
       $('body').removeClass('stage-matting-locked');
@@ -945,7 +954,11 @@
   var selectedEngine = normalizeEngine(configuredMattingEngine);
   window.addEventListener('photobooth:matting-engine-changed', function (event) {
     var nextEngine = normalizeEngine(event && event.detail ? event.detail.engine : selectedEngine);
-    selectedEngine = nextEngine;
+    configuredMattingEngine = selectedEngine = nextEngine;
+    $('#mattingQuality input').each(function () {
+      if (this.value !== 'rmbg14' && nextEngine !== 'rmbg14') this.value = nextEngine;
+      this.defaultChecked = this.checked = this.value === nextEngine;
+    });
     $('.rembg-engine-btn').removeClass('active');
     $('.rembg-engine-btn[data-engine="' + nextEngine + '"]').addClass('active');
   });
@@ -963,7 +976,7 @@
   var personOffsetY = 0;
   var isPersonActive = false;
   var personRecompositeTimer = null;
-  var currentDofMode = 'natural';
+  var currentDofMode = 'off';
   var currentDetailMode = 'auto';
   function notifyRembg(type, message) {
     if (window.photoboothTools && window.photoboothTools.showNotification) {
@@ -978,7 +991,7 @@
     var dofSelect = $('#rembgDofMode');
     var detailSelect = $('#rembgDetailMode');
     var rembgConfig = window.config && window.config.rembg ? window.config.rembg : {};
-    currentDofMode = ['off', 'natural', 'strong'].indexOf(rembgConfig.dof_mode) !== -1 ? rembgConfig.dof_mode : 'natural';
+    currentDofMode = ['off', 'natural', 'strong'].indexOf(rembgConfig.dof_mode) !== -1 ? rembgConfig.dof_mode : 'off';
     currentDetailMode = ['off', 'soft', 'auto', 'crisp'].indexOf(rembgConfig.detail_mode) !== -1 ? rembgConfig.detail_mode : 'auto';
     dofSelect.val(currentDofMode);
     detailSelect.val(currentDetailMode);
@@ -1073,8 +1086,6 @@
       if (cachedTintedPersonCanvas && cachedTintedKey === key) {
         return cachedTintedPersonCanvas;
       }
-      // Full resolution on purpose: the canvas is drawn at the frame's on-screen size, so any
-      // downscale here shows up as a visibly soft person layer.
       var bw = pEl.naturalWidth;
       var bh = pEl.naturalHeight;
       if (!cachedTintedPersonCanvas) {
@@ -1086,7 +1097,7 @@
       if (!tctx) return pEl;
       tctx.clearRect(0, 0, bw, bh);
       tctx.drawImage(pEl, 0, 0, bw, bh);
-      // Soft ambient light-wrap & color-temperature unification directly onto interactive bitmap
+      // Soft ambient color-temperature unification + inward-feathered rim edge wrap
       if (!personTintWorkCanvas) {
         personTintWorkCanvas = document.createElement('canvas');
       }
@@ -1094,11 +1105,38 @@
       personTintWorkCanvas.height = bh;
       var wctx = personTintWorkCanvas.getContext('2d');
       if (wctx) {
+        var r = activeBgMeanRgb.r, g = activeBgMeanRgb.g, b = activeBgMeanRgb.b;
+        var bgLum = 0.299 * r + 0.587 * g + 0.114 * b;
+        var wrapPx = Math.max(4, Math.round(Math.min(bw, bh) * 0.006));
         wctx.clearRect(0, 0, bw, bh);
         wctx.drawImage(pEl, 0, 0, bw, bh);
+        // Subtle overall ambient tint
         wctx.globalCompositeOperation = 'source-atop';
-        wctx.fillStyle = "rgba(".concat(activeBgMeanRgb.r, ", ").concat(activeBgMeanRgb.g, ", ").concat(activeBgMeanRgb.b, ", 0.16)");
+        wctx.fillStyle = "rgba(".concat(r, ", ").concat(g, ", ").concat(b, ", 0.07)");
         wctx.fillRect(0, 0, bw, bh);
+        // Inner edge ambient wrap (uses inverted eroded silhouette shadow blur simulated via rim mask)
+        var rimMask = document.createElement('canvas');
+        rimMask.width = Math.max(64, Math.round(bw / 2));
+        rimMask.height = Math.max(64, Math.round(bh / 2));
+        var rctx = rimMask.getContext('2d');
+        if (rctx) {
+          var rw = rimMask.width, rh = rimMask.height;
+          var rx = Math.max(2, Math.round(wrapPx / 2));
+          rctx.clearRect(0, 0, rw, rh);
+          rctx.fillStyle = "rgb(".concat(r, ", ").concat(g, ", ").concat(b, ")");
+          rctx.fillRect(0, 0, rw, rh);
+          rctx.globalCompositeOperation = 'destination-out';
+          rctx.filter = "blur(".concat(rx, "px)");
+          rctx.drawImage(pEl, 0, 0, rw, rh);
+          rctx.filter = 'none';
+          rctx.globalCompositeOperation = 'source-over';
+          wctx.save();
+          // Keep transparent pixels clear even on bright backgrounds.
+          wctx.globalCompositeOperation = 'source-atop';
+          wctx.globalAlpha = bgLum > 140 ? 0.17 : 0.12;
+          wctx.drawImage(rimMask, 0, 0, bw, bh);
+          wctx.restore();
+        }
         wctx.globalCompositeOperation = 'source-over';
         tctx.clearRect(0, 0, bw, bh);
         tctx.drawImage(personTintWorkCanvas, 0, 0, bw, bh);
@@ -1110,6 +1148,7 @@
        the person's own alpha, depth-weighted to the lower body, blurred at 1/4 scale.
        Built once per cutout image so dragging stays cheap. */
     function getPersonShadowCanvas(pEl) {
+      if (/_half\.jpg(?:$|\?)/i.test(currentTemplate)) return null;
       if (!pEl || !pEl.complete || !pEl.naturalWidth || !pEl.naturalHeight) return null;
       var key = pEl.src || '';
       if (cachedPersonShadowCanvas && cachedPersonShadowKey === key) return cachedPersonShadowCanvas;
@@ -1139,7 +1178,7 @@
           }
         }
       }
-      if (top < 0) return null;
+      if (top < 0 || bottom >= sh - 2) return null;
       var span = Math.max(1, bottom - top);
       for (var row = 0; row < sh; row++) {
         var weight = Math.pow(Math.max(0, Math.min(1, ((row - top) / span - 0.44) / 0.56)), 1.35);
@@ -1259,12 +1298,25 @@
 
       // Draw in canvas space, then stretch the canvas into the frame exactly like
       // composite-renderer.js stretches the exported photo into the frame window.
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.setTransform(dpr * vpW / layout.canvasW, 0, 0, dpr * vpH / layout.canvasH, 0, 0);
       ctx.clearRect(0, 0, layout.canvasW, layout.canvasH);
       if (isTransparentMode) {
         drawTransparentChecker(ctx, layout.canvasW, layout.canvasH);
       } else if (layout.background) {
-        ctx.drawImage(activeBgImg, layout.background.x, layout.background.y, layout.background.w, layout.background.h);
+        // Canvas filters use physical pixels. Do not bake preview blur into the source.
+        var shortEdge = Math.min(targetW, targetH);
+        var blurPx = currentDofMode === 'strong' ? shortEdge * 0.006 : currentDofMode === 'natural' ? shortEdge * 0.00065 : 0;
+        if (blurPx > 0) {
+          ctx.save();
+          ctx.filter = "blur(".concat(blurPx, "px)");
+          var bPad = blurPx * 2;
+          ctx.drawImage(activeBgImg, layout.background.x - bPad, layout.background.y - bPad, layout.background.w + bPad * 2, layout.background.h + bPad * 2);
+          ctx.restore();
+        } else {
+          ctx.drawImage(activeBgImg, layout.background.x, layout.background.y, layout.background.w, layout.background.h);
+        }
       }
       if (personReady && isPersonActive) {
         if (layout.background) {
@@ -1655,6 +1707,7 @@
       personScale = 1.0;
       personOffsetX = 0;
       personOffsetY = 0;
+      autoAnchor = true;
       updatePersonTransformView();
       schedulePersonRecomposite();
     });
@@ -1762,10 +1815,45 @@
       });
     }
     var activeMattingOptions = {};
+    // Let visitors pick the background during the one expensive CPU pass.
+    // No selection triggers a second segmentation or changes the original.
+    function chooseWhileExtracting(id) {
+      $.getJSON('api/getTemplates.php').done(function (res) {
+        if (id !== cutoutRequestId || cutoutState !== 'extracting' || !res.success) return;
+        var scenes = res.templates.filter(function (tpl) { return tpl.portrait; });
+        if (!scenes.length) return;
+        var panel = $('<div class="scene-choices">').text('正在提取人像，可以先选背景');
+        var row = $('<div>').appendTo(panel);
+        scenes.forEach(function (tpl) {
+          $('<button type="button">').attr('aria-pressed', tpl.path === currentTemplate ? 'true' : 'false')
+            .text(tpl.name).prepend($('<img alt="">').attr('src', tpl.thumbnail)).appendTo(row)
+            .on('click', function () {
+              if (id !== cutoutRequestId || cutoutState !== 'extracting') return;
+              currentTemplate = tpl.path;
+              selectedNameEl.text(tpl.name).show();
+              row.children().attr('aria-pressed','false');
+              $(this).attr('aria-pressed','true');
+              var preload = new Image();
+              preload.src = tpl.path;
+            });
+        });
+        $('#stageMattingLoader').addClass('with-scene-choice').append(panel);
+      });
+    }
     function startMattingAndFlow(options) {
       finalizeRequestId++;
       isProcessingTemplate = false;
       activeMattingOptions = options || {};
+      var chosen = document.querySelector('#mattingQuality input:checked');
+      if (chosen && !activeMattingOptions.autoBackground && !$('.stage--result').hasClass('cutout-mode-active')) {
+        var mode = normalizeEngine(chosen.value);
+        if (mode !== selectedEngine) {
+          selectedEngine = mode;
+          isCutoutExtracted = false;
+          cutoutPngUrl = '';
+          latestCompositeFile = '';
+        }
+      }
       var resultPage = $('.stage[data-stage="result"]');
       var prevOriginal = baseOriginalName;
       if (!resultPage.attr('data-camera-img')) {
@@ -1889,6 +1977,7 @@
       personTransformBox.hide();
       personResizerBar.hide();
       if (!prevOriginal || isNewPhoto) {
+        autoAnchor = true;
         personScale = 1.0;
         personOffsetX = 0;
         personOffsetY = 0;
@@ -1908,6 +1997,7 @@
       cutoutState = 'extracting';
       setMattingLoadingState(true, selectedEngine);
       var requestId = ++cutoutRequestId;
+      if (!activeMattingOptions.autoBackground) chooseWhileExtracting(requestId);
       var slowWarnTimer = setTimeout(function () {
         if (cutoutState === 'extracting') {
           notifyRembg('info', 'AI 正在深度推理人像发丝与边缘，首次加载模型请稍候...');
@@ -2008,7 +2098,7 @@
             window.photoBooth.layoutEditLayers();
           }
           layoutCutoutCanvasFrame();
-        }, 160);
+        }, 0);
       });
     }
 
@@ -2331,11 +2421,8 @@
         }
       }
 
-      // 快速流畅 60FPS 动画时间分配（总计 900ms，轻快响应）
-      var duration1 = 380; // 阶段1: 激光流光轻快穿梭分割线 (~23帧)
-      var duration2 = 320; // 阶段2: 原背景自然淡出，人像跃迁就绪 (~19帧)
-      var duration3 = 200; // 阶段3: 背景平滑淡入呈现 (~12帧)
-      var totalDuration = duration1 + duration2 + duration3; // 总计 900ms 极速响应
+      var duration1 = 125, duration2 = 90, duration3 = 70;
+      var totalDuration = duration1 + duration2 + duration3;
 
       var resultImg = $('.stage--result .stage-image, #result--img');
       var cutoutBg = $('#stageCutoutBg');
@@ -2659,12 +2746,33 @@
       var vpH = getCutoutFrameSize().h;
       return vpH > 0 ? personOffsetY / vpH : 0;
     }
+    // Keep a cropped torso at the lower edge when scaling, until a visitor
+    // deliberately moves it. A full-length portrait remains free-standing.
+    var autoAnchor = true;
+    var alphaProbeUrl = '', touchesBottom = false;
+    function anchorTorso() {
+      var image = personImg[0];
+      if (!autoAnchor || !image || !image.complete || !image.naturalWidth) return;
+      if (image.src !== alphaProbeUrl) {
+        var strip = document.createElement('canvas');
+        strip.width = 128; strip.height = 1;
+        var c = strip.getContext('2d');
+        c.drawImage(image, 0, image.naturalHeight-1, image.naturalWidth, 1, 0, 0, 128, 1);
+        var px = c.getImageData(0, 0, 128, 1).data;
+        var count = 0;
+        for (var i=3; i<px.length; i+=4) if (px[i]>96) count++;
+        touchesBottom = count >= 4;
+        alphaProbeUrl = image.src;
+      }
+      if (touchesBottom) personOffsetY = Math.max(0, 1 - personScale) * getCutoutFrameSize().h / 2;
+    }
     function setPersonScale(val) {
       personScale = Math.max(0.25, Math.min(3.5, parseFloat(val.toFixed(2))));
       updatePersonTransformView();
       schedulePersonRecomposite();
     }
     function updatePersonTransformView() {
+      anchorTorso();
       var resolved = resolveCurrentLayout();
       var box = canvasRectToDisplay(resolved.layout.person, resolved.size, resolved.layout);
       personTransformBox.css({
@@ -2781,6 +2889,7 @@
         if (isDraggingMove) {
           var dx = e.clientX - dragStartX;
           var dy = e.clientY - dragStartY;
+          if (Math.abs(dy) > 2) autoAnchor = false;
           personOffsetX = initOffsetX + dx;
           personOffsetY = initOffsetY + dy;
           updatePersonTransformView();
@@ -2920,6 +3029,7 @@
         prevMattedComposite: resultPage.attr('data-matted-composite') || '',
         prevFilter: window.currentActiveFilter || 'plain',
         template: currentTemplate || '',
+        autoAnchor: autoAnchor,
         isCustomTemplateActive: isCustomTemplateActive,
         customScale: customScale,
         customOffsetX: customOffsetX,
@@ -2994,8 +3104,8 @@
           person_offset_y: snapPersonOffsetY,
           dof_mode: currentDofMode,
           detail_mode: currentDetailMode,
-          min_output_width: rembgConfig.min_output_width || 1280,
-          min_output_height: rembgConfig.min_output_height || 720
+          min_output_width: rembgConfig.min_output_width || 2560,
+          min_output_height: rembgConfig.min_output_height || 1440
         },
         dataType: 'json',
         timeout: shouldRelight ? 270000 : 90000
@@ -3084,7 +3194,8 @@
     });
     syncRelightCheckboxPolicy();
     dofSelect.off('change.rembgQuality').on('change.rembgQuality', function () {
-      currentDofMode = ['off', 'natural', 'strong'].indexOf(this.value) !== -1 ? this.value : 'natural';
+      currentDofMode = ['off', 'natural', 'strong'].indexOf(this.value) !== -1 ? this.value : 'off';
+      renderUnifiedCutoutCanvas();
       notifyRembg('info', '背景景深已设置，将在「完成并应用」时生效');
     });
     detailSelect.off('change.rembgQuality').on('change.rembgQuality', function () {
@@ -3116,10 +3227,11 @@
       customScale = snap.customScale || 1.0;
       customOffsetX = snap.customOffsetX || 0;
       customOffsetY = snap.customOffsetY || 0;
+      autoAnchor = snap.autoAnchor !== false;
       personScale = snap.personScale || 1.0;
       personOffsetX = snap.personOffsetX || 0;
       personOffsetY = snap.personOffsetY || 0;
-      currentDofMode = snap.dofMode || 'natural';
+      currentDofMode = snap.dofMode || 'off';
       currentDetailMode = snap.detailMode || 'auto';
       dofSelect.val(currentDofMode);
       detailSelect.val(currentDetailMode);
@@ -3252,6 +3364,9 @@
 
     /* Comprehensive cleanup and state reset when user takes a new picture */
     function cleanupRembg() {
+      // Restore the operator's selected quality for the next visitor.
+      $('#mattingQuality input').each(function () { this.checked = this.defaultChecked; });
+      selectedEngine = normalizeEngine(configuredMattingEngine);
       finalizeRequestId++;
       if (resolveActiveFinalize) resolveActiveFinalize(false);
       activeFinalizePromise = null;

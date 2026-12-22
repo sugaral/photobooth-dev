@@ -2,11 +2,13 @@
 /* globals photoboothTools shellCommand csrf */
 $(function () {
     // Highlight save button on form changes
+    const getConfigForm = () => document.getElementById('admin-config-form') || document.querySelector('form');
+    const $configForm = $(getConfigForm());
     const $saveButton = $('#save-admin-btn');
-    const initialSerialized = $('form').serialize();
+    const initialSerialized = $configForm.serialize();
 
-    $(document).on('change input', 'form :input', function () {
-        const currentSerialized = $('form').serialize();
+    $(document).on('change input', '#admin-config-form :input', function () {
+        const currentSerialized = $configForm.serialize();
 
         if (currentSerialized !== initialSerialized) {
             $saveButton.addClass('isDirty');
@@ -26,7 +28,7 @@ $(function () {
             $('.pageLoader').addClass('isActive');
             $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
 
-            const data = new FormData($(this).closest('form')[0] || document.querySelector('form'));
+            const data = new FormData($(this).closest('form')[0] || getConfigForm());
             data.append('type', 'reset');
             if (typeof csrf !== 'undefined') {
                 data.append(csrf.key, csrf.token);
@@ -60,7 +62,7 @@ $(function () {
         $('.pageLoader').addClass('isActive');
         $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
 
-        const data = new FormData(document.querySelector('form'));
+        const data = new FormData(getConfigForm());
         data.append('type', 'config');
         if (typeof csrf !== 'undefined') {
             data.append(csrf.key, csrf.token);
@@ -90,7 +92,7 @@ $(function () {
         const original = button.html();
         button.prop('disabled', true).html('正在测试...');
 
-        const data = new FormData(document.querySelector('form'));
+        const data = new FormData(getConfigForm());
         if (typeof csrf !== 'undefined') {
             data.append(csrf.key, csrf.token);
         }
@@ -146,7 +148,7 @@ $(function () {
             url: '../api/testFtpConnection.php',
             dataType: 'json',
             data: (function () {
-                const formData = $('form').serializeArray();
+                const formData = $configForm.serializeArray();
                 if (typeof csrf !== 'undefined') {
                     formData.push({ name: csrf.key, value: csrf.token });
                 }

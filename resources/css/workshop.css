@@ -484,178 +484,145 @@
     left: 12px;
   }
 }
-/* Global cyber-tech theme for the workshop stage. */
+/* Global unified deep-navy dark theme for the workshop stage. */
 .workshop {
-  --workshop-ink: #e9feff;
-  --workshop-accent: #2f7bff;
-  --workshop-muted: #9fd8df;
-  background:
-    radial-gradient(circle at 18% 10%, rgba(47, 123, 255, 0.12), transparent 34%),
-    radial-gradient(circle at 84% 18%, rgba(52, 135, 255, 0.12), transparent 34%),
-    linear-gradient(155deg, #02070c 0%, #071722 50%, #02080e 100%) !important;
-  color: #e9feff !important;
+  --workshop-ink: #edf8ff;
+  --workshop-accent: #38bdf8;
+  --workshop-muted: #a7c2de;
+  background-color: #071422 !important;
+  background-image:
+    radial-gradient(ellipse at 80% 0%, #1d3653 0%, transparent 57%),
+    linear-gradient(145deg, #071422, #0b1b32 55%, #091422) !important;
+  color: #edf8ff !important;
+  scrollbar-color: #38bdf8 #071422 !important;
 }
 
 .workshop__header {
-  border-bottom-color: rgba(47, 123, 255, 0.18) !important;
+  border-bottom-color: rgba(166, 206, 238, 0.2) !important;
 }
 
 .workshop__header h1,
 .workshop__capture-heading,
 .workshop__templates h2,
 .workshop__selection-preview h2 {
-  color: #e9feff !important;
-  text-shadow: 0 0 16px rgba(47, 123, 255, 0.2);
+  color: #edf8ff !important;
+  text-shadow: none !important;
 }
 
 .workshop__muted,
 .workshop__paper-label,
 .workshop__spec,
 .workshop__layout small {
-  color: #9fd8df !important;
+  color: #a7c2de !important;
 }
 
 .workshop__layout {
-  background: rgba(4, 22, 32, 0.82) !important;
-  border-color: rgba(47, 123, 255, 0.2) !important;
-  color: #e9feff !important;
+  background: rgba(14, 32, 56, 0.9) !important;
+  border-color: rgba(166, 206, 238, 0.2) !important;
+  color: #edf8ff !important;
   border-radius: 14px !important;
 }
 
 .workshop__layout:hover {
-  border-color: rgba(47, 123, 255, 0.55) !important;
+  border-color: rgba(109, 249, 220, 0.55) !important;
 }
 
 .workshop__layout[aria-pressed="true"] {
-  background: rgba(47, 123, 255, 0.1) !important;
-  border-color: #2f7bff !important;
-  box-shadow: 0 0 24px rgba(47, 123, 255, 0.16) !important;
+  background: rgba(37, 99, 235, 0.22) !important;
+  border-color: #6df9dc !important;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.2) !important;
 }
 
 .workshop__paper {
-  background: #061b25 !important;
-  border: 1px solid rgba(47, 123, 255, 0.3) !important;
-  box-shadow: 0 0 18px rgba(47, 123, 255, 0.08) !important;
+  background: #081628 !important;
+  border: 1px solid rgba(166, 206, 238, 0.28) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42) !important;
 }
 
 .workshop__cell {
-  background: rgba(47, 123, 255, 0.06) !important;
-  border-color: rgba(47, 123, 255, 0.2) !important;
-  color: #dbeafe !important;
+  background: rgba(56, 189, 248, 0.1) !important;
+  border-color: rgba(166, 206, 238, 0.2) !important;
+  color: #edf8ff !important;
 }
 
 .workshop__cell:nth-child(2n) {
-  background: rgba(62, 149, 255, 0.1) !important;
+  background: rgba(37, 99, 235, 0.18) !important;
 }
 
 .workshop__cell.is-current {
-  background: rgba(47, 123, 255, 0.24) !important;
-  outline-color: #2f7bff !important;
+  background: rgba(37, 99, 235, 0.45) !important;
+  outline-color: #6df9dc !important;
   color: #ffffff !important;
 }
 
 .workshop__button {
-  background: rgba(4, 28, 38, 0.88) !important;
-  color: #e9feff !important;
-  border: 1px solid rgba(47, 123, 255, 0.28) !important;
+  background: #142a48 !important;
+  color: #edf8ff !important;
+  border: 1px solid rgba(166, 206, 238, 0.26) !important;
   border-radius: 10px !important;
 }
 
 .workshop__button:hover:not(:disabled) {
-  background: rgba(47, 123, 255, 0.12) !important;
-  border-color: rgba(47, 123, 255, 0.62) !important;
+  background: rgba(56, 189, 248, 0.18) !important;
+  border-color: rgba(109, 249, 220, 0.55) !important;
 }
 
-.workshop__button--primary {
-  background: linear-gradient(135deg, #2f7bff, #3b82f6) !important;
-  border-color: #9cc7ff !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 26px rgba(47, 123, 255, 0.24) !important;
-}
-
-.workshop__selection-preview > .workshop__paper {
-  box-shadow: 0 0 30px rgba(47, 123, 255, 0.12) !important;
-}
-.workshop__selection-preview { background: rgba(4, 22, 32, 0.9) !important; border: 1px solid rgba(47, 123, 255, 0.2) !important; border-radius: 16px !important; padding: 18px !important; color: #e9feff !important; }
-.workshop__selection-preview h2, .workshop__selection-preview .workshop__paper-label { color: #e9feff !important; }
-
-/* Light blue-white workshop */
-.workshop {
-    --workshop-ink: #0b2342;
-    --workshop-accent: #2f7bff;
-    --workshop-muted: #4a6b85;
-    background-color: #f2f8ff !important;
-    background-image:
-        radial-gradient(circle at 16% 10%, rgba(59, 130, 246, 0.12), transparent 34%),
-        radial-gradient(circle at 84% 18%, rgba(147, 197, 253, 0.24), transparent 36%),
-        linear-gradient(155deg, #ffffff 0%, #eaf3ff 50%, #f7fbff 100%) !important;
-    color: #0b2342 !important;
-}
-
-.workshop__header { border-bottom-color: rgba(37, 99, 235, 0.16) !important; }
-.workshop__header h1,
-.workshop__capture-heading,
-.workshop__templates h2,
-.workshop__selection-preview h2 { color: #0b2342 !important; text-shadow: none !important; }
-.workshop__muted,
-.workshop__paper-label,
-.workshop__spec,
-.workshop__layout small { color: #4a6b85 !important; }
-
-.workshop__layout {
-    background: rgba(255, 255, 255, 0.94) !important;
-    border-color: rgba(37, 99, 235, 0.18) !important;
-    color: #0b2342 !important;
-    border-radius: 14px !important;
-}
-.workshop__layout:hover { border-color: rgba(37, 99, 235, 0.48) !important; }
-.workshop__layout[aria-pressed="true"] {
-    background: #dbeafe !important;
-    border-color: #2f7bff !important;
-    box-shadow: 0 0 22px rgba(37, 99, 235, 0.14) !important;
-}
-
-.workshop__paper {
-    background: #ffffff !important;
-    border: 1px solid rgba(37, 99, 235, 0.24) !important;
-    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.1) !important;
-}
-.workshop__cell {
-    background: #eff6ff !important;
-    border-color: rgba(37, 99, 235, 0.14) !important;
-    color: #1d4ed8 !important;
-}
-.workshop__cell:nth-child(2n) { background: #dbeafe !important; }
-.workshop__cell.is-current {
-    background: #bfdbfe !important;
-    outline-color: #2f7bff !important;
-    color: #0b2342 !important;
-}
-
-.workshop__selection-preview {
-    background: rgba(255, 255, 255, 0.94) !important;
-    border: 1px solid rgba(37, 99, 235, 0.18) !important;
-    border-radius: 16px !important;
-    padding: 18px !important;
-    color: #0b2342 !important;
-}
-.workshop__selection-preview h2,
-.workshop__selection-preview .workshop__paper-label { color: #0b2342 !important; }
-
-.workshop__button {
-    background: #ffffff !important;
-    color: #12345c !important;
-    border: 1px solid rgba(37, 99, 235, 0.24) !important;
-    border-radius: 10px !important;
-}
-.workshop__button:hover:not(:disabled) { background: #eaf4ff !important; border-color: #2f7bff !important; }
 body .workshop .workshop__button.workshop__button--primary {
-    background: linear-gradient(135deg, #2f7bff, #60a5fa) !important;
-    color: #ffffff !important;
-    border-color: #93c5fd !important;
-    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.22) !important;
+  background: linear-gradient(135deg, #2563eb, #38bdf8) !important;
+  border-color: rgba(147, 197, 253, 0.65) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.34) !important;
 }
 body .workshop .workshop__button.workshop__button--primary * { color: #ffffff !important; }
+
+.workshop__selection-preview > .workshop__paper {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
+}
+.workshop__selection-preview {
+  background: rgba(14, 32, 56, 0.94) !important;
+  border: 1px solid rgba(166, 206, 238, 0.2) !important;
+  border-radius: 16px !important;
+  padding: 18px !important;
+  color: #edf8ff !important;
+}
+.workshop__selection-preview h2, .workshop__selection-preview .workshop__paper-label { color: #edf8ff !important; }
+
+.workshop__progress {
+  background: #0c1d34 !important;
+  border-bottom: 1px solid rgba(166, 206, 238, 0.2) !important;
+  color: #edf8ff !important;
+}
+.workshop__progress > .workshop__paper {
+  border-color: rgba(166, 206, 238, 0.28) !important;
+}
+.workshop__progress-copy {
+  color: #edf8ff !important;
+}
+.workshop #workshopProgressText {
+  color: #a7c2de !important;
+}
+.workshop #workshopStatus.is-error {
+  color: #fca5a5 !important;
+}
+.workshop__notice {
+  background: #0e2038 !important;
+  color: #edf8ff !important;
+  border: 1px solid rgba(166, 206, 238, 0.26) !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65) !important;
+}
+.workshop__notice::backdrop {
+  background: rgba(3, 9, 18, 0.8) !important;
+}
+.workshop__notice-icon {
+  color: #6df9dc !important;
+}
+.workshop__notice h2,
+.workshop__notice p {
+  color: #edf8ff !important;
+}
+.workshop__notice p {
+  color: #a7c2de !important;
+}
 /* Live beauty preview: keep the base result filter and append the client-side
    preview filter. This file is loaded after the editor overrides. */
 body .stage--result::after,

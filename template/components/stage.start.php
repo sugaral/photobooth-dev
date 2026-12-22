@@ -13,7 +13,7 @@ $startpageTextPosition = StartpageTextPosition::resolve(
 );
 ?>
 <!-- Start Page -->
-<div class="stage stage--start rotarygroup" data-stage="start">
+<div class="stage stage--start rotarygroup lens-home" data-stage="start">
     <!-- Flat Design Poster Background Shapes -->
     <div class="flat-background-decorations" aria-hidden="true">
         <div class="flat-shape flat-shape--circle-1"></div>
@@ -89,10 +89,12 @@ $startpageTextPosition = StartpageTextPosition::resolve(
             </div>
         </div>
         <div class="flat-widgets">
+            <?php if (!empty($config['screensaver']['enabled'])): ?>
             <button type="button" id="btnEnterStandby" class="flat-settings-btn rotaryfocus" title="立即进入待机屏保">
                 <i class="fa fa-moon" aria-hidden="true"></i>
                 <span>进入待机</span>
             </button>
+            <?php endif; ?>
             <div class="flat-clock" id="modernAppClock">
                 <i class="fa fa-clock"></i>
                 <span class="clock-time">--:--</span>
@@ -100,6 +102,7 @@ $startpageTextPosition = StartpageTextPosition::resolve(
         </div>
     </header>
 
+    <div class="lens-aurora" aria-hidden="true"><i></i><i></i></div>
     <?php include PathUtility::getAbsolutePath('template/components/start.logo.php'); ?>
     <div class="stage-inner">
         <?php if ($config['event']['enabled'] || $config['start_screen']['title_visible'] || $config['start_screen']['subtitle_visible']): ?>
@@ -127,7 +130,10 @@ $startpageTextPosition = StartpageTextPosition::resolve(
             <!-- 商用三合一对称体验看板 (Modular Data-Driven Portal) -->
             <div class="mode-portal">
                 <div class="mode-portal__header">
-                    <p class="mode-portal__title">请选择心仪的拍摄体验</p>
+                    <div class="lens-heading"><span class="lens-aperture" aria-hidden="true"></span>
+                        <h1>光影照相馆</h1><span class="lens-english">PHOTO STUDIO</span>
+                    </div>
+                    <p class="lens-tip"><i class="fa fa-hand-pointer"></i> 轻触选择拍摄模式</p>
                 </div>
 
                 <?php include PathUtility::getAbsolutePath('template/components/start.portal_cards.php'); ?>
@@ -164,7 +170,7 @@ $startpageTextPosition = StartpageTextPosition::resolve(
                         <span>比赛</span>
                     </button>
                     <?php endif; ?>
-                    <?php if ($config['button']['show_printUnlock']): ?>
+                    <?php if ($config['print']['enabled'] && $config['button']['show_printUnlock']): ?>
                     <button type="button" class="mode-tool-btn print-unlock-button <?= Photobooth\Service\PrintManagerService::getInstance()->isPrintLocked() ? '' : 'hidden' ?>" title="解锁打印">
                         <i class="<?= $config['icons']['print'] ?>"></i>
                         <span>解锁打印</span>

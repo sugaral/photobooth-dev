@@ -353,6 +353,19 @@ def _get_dpr_session(prefer_cpu=False):
     return _DPR_ORT_SESSION
 
 
+def _detect_head_and_skin_safe(rgb_u8, alpha_u8):
+    try:
+        from matting_core import _detect_portrait_head_and_skin
+        return _detect_portrait_head_and_skin(rgb_u8, alpha_u8)
+    except ImportError:
+        try:
+            from bin.matting_core import _detect_portrait_head_and_skin
+            return _detect_portrait_head_and_skin(rgb_u8, alpha_u8)
+        except Exception:
+            h, w = alpha_u8.shape
+            return None, np.zeros((h, w), dtype=np.float32)
+
+
 def _apply_directional_color_and_rim(p_rgb, bg_rgb, alpha, light_info, strength=0.42):
     """Apply subtle physically aligned ambient color bounce and directional rim tint from background."""
     h, w = alpha.shape
@@ -373,7 +386,6 @@ def _apply_directional_color_and_rim(p_rgb, bg_rgb, alpha, light_info, strength=
     gy = (cy - np.arange(h, dtype=np.float32)[:, None]) / ry
 
     lx, ly = light_info["lx"], light_info["ly"]
-    # Directional alignment field [0..1] facing key light side
     dir_align = np.clip(0.5 + 0.5 * (gx * lx + gy * ly * 0.6), 0.0, 1.0)
 
     top_tint = light_info["top_rgb"] / max(1.0, light_info["top_rgb"].mean())
@@ -381,19 +393,19 @@ def _apply_directional_color_and_rim(p_rgb, bg_rgb, alpha, light_info, strength=
     top_tint = np.clip(top_tint, 0.80, 1.25)
     bot_tint = np.clip(bot_tint, 0.80, 1.25)
 
-    # Smooth skin preservation mask
-    sm_rgb = cv2.resize(np.clip(p_rgb, 0, 255).astype(np.uint8), (max(32, w // 4), max(32, h // 4)), interpolation=cv2.INTER_AREA)
-    ycrcb = cv2.cvtColor(sm_rgb, cv2.COLOR_RGB2YCrCb)
-    skin_sm = ((ycrcb[:, :, 1] >= 125) & (ycrcb[:, :, 1] <= 180) & (ycrcb[:, :, 2] >= 72) & (ycrcb[:, :, 2] <= 135)).astype(np.float32)
-    skin_sm = cv2.GaussianBlur(skin_sm, (11, 11), 0)
-    skin_mask = cv2.resize(skin_sm, (w, h), interpolation=cv2.INTER_LINEAR)[:, :, None]
+    # Illumination-invariant skin mask (robust for backlit/underexposed faces)
+    _, skin_2d = _detect_head_and_skin_safe(np.clip(p_rgb, 0, 255).astype(np.uint8), alpha)
+    skin_mask = skin_2d[:, :, None]
 
-    # Blend key-side sky tint & shadow-side ground bounce tint cleanly
+    # Blend key-side sky tint & shadow-side ground bounce tint cleanly, preventing cyan/green cast on skin
     local_tint = dir_align[:, :, None] * top_tint[None, None, :] + (1.0 - dir_align[:, :, None]) * bot_tint[None, None, :]
-    tint_strength = strength * (1.0 - 0.35 * skin_mask)
-    recolored = p_rgb * ((1.0 - tint_strength) + tint_strength * local_tint)
+    skin_safe_tint = local_tint.copy()
+    skin_safe_tint[:, :, 1] = np.minimum(skin_safe_tint[:, :, 1], skin_safe_tint[:, :, 0] * 1.02)
+    effective_tint = local_tint * (1.0 - skin_mask) + skin_safe_tint * skin_mask
+    tint_strength = strength * (1.0 - 0.55 * skin_mask)
+    recolored = p_rgb * ((1.0 - tint_strength) + tint_strength * effective_tint)
 
-    # Tight 2px directional rim light strictly on the edge facing the key light (zero milky halo)
+    # Tight directional rim light strictly on the edge facing the key light
     fg_bin = fg_mask.astype(np.float32)
     eroded = cv2.erode(fg_bin, np.ones((3, 3), np.uint8))
     alpha_f = alpha.astype(np.float32) / 255.0
@@ -469,38 +481,125 @@ def _relight_dpr(person_rgb, alpha, bg_rgb, light_info, prefer_cpu=False):
     h, w = alpha.shape
     sess = _get_dpr_session(prefer_cpu=prefer_cpu)
 
-    # DPR operates cleanly on foreground portrait L channel at 512x512
-    p_512 = cv2.resize(np.clip(person_rgb, 0, 255).astype(np.uint8), (512, 512), interpolation=cv2.INTER_AREA)
-    lab_512 = cv2.cvtColor(p_512, cv2.COLOR_RGB2LAB).astype(np.float32)
-    l_in = (lab_512[:, :, 0] / 255.0)[None, None, :, :].astype(np.float32)
+    p_u8 = np.clip(person_rgb, 0, 255).astype(np.uint8)
+    head_box, skin_mask = _detect_head_and_skin_safe(p_u8, alpha)
+    orig_lab = cv2.cvtColor(p_u8, cv2.COLOR_RGB2LAB).astype(np.float32)
+    fg_mask = alpha > 24
+
+    # Crop 1:1 square head/face ROI (matches DPR's training domain instead of squashing 16:9 canvas)
+    if head_box is None:
+        ys, xs = np.where(fg_mask)
+        if ys.size == 0:
+            return person_rgb
+        y_top, y_bot = int(ys.min()), int(ys.max()) + 1
+        x_l, x_r = int(xs.min()), int(xs.max()) + 1
+        side = max(32, min(max(h, w), max(y_bot - y_top, x_r - x_l)))
+        cx, cy = (x_l + x_r) * 0.5, (y_top + y_bot) * 0.5
+        hx0 = max(0, min(w - side, int(round(cx - side * 0.5)))) if w >= side else 0
+        hy0 = max(0, min(h - side, int(round(cy - side * 0.5)))) if h >= side else 0
+        hx1 = min(w, hx0 + side)
+        hy1 = min(h, hy0 + side)
+    else:
+        hx0, hy0, hx1, hy1 = head_box
+
+    roi_l = orig_lab[hy0:hy1, hx0:hx1, 0]
+    roi_a = alpha[hy0:hy1, hx0:hx1].astype(np.float32) / 255.0
+    roi_skin = skin_mask[hy0:hy1, hx0:hx1]
+    roi_face_sel = (roi_skin > 0.25) & (roi_a > 0.6)
+    if np.any(roi_face_sel):
+        fg_face_med_l = float(np.percentile(roi_l[roi_face_sel], 55))
+    elif np.any(roi_a > 0.1):
+        fg_face_med_l = float(np.median(roi_l[roi_a > 0.1]))
+    else:
+        fg_face_med_l = 128.0
+
+    # Fill outside-alpha pixels with neutral mid-luminance so cutout borders don't create dark gradients
+    roi_l_neutral = roi_l * roi_a + fg_face_med_l * (1.0 - roi_a)
+    l_512 = cv2.resize(roi_l_neutral, (512, 512), interpolation=cv2.INTER_AREA)
+    l_in = (np.clip(l_512, 0.0, 255.0) / 255.0)[None, None, :, :].astype(np.float32)
     sh_in = light_info["sh"].reshape(1, 9, 1, 1).astype(np.float32)
 
     out_l, _ = sess.run(None, {"image": l_in, "sh_light": sh_in})
     relit_l_512 = np.clip(out_l[0, 0] * 255.0, 0.0, 255.0)
 
-    # Transfer DPR low-frequency shading modulation cleanly onto full-res LAB L
-    orig_lab = cv2.cvtColor(np.clip(person_rgb, 0, 255).astype(np.uint8), cv2.COLOR_RGB2LAB).astype(np.float32)
-    delta_l_512 = relit_l_512 - lab_512[:, :, 0]
-    delta_l_512 = cv2.GaussianBlur(delta_l_512, (15, 15), 0)
-    delta_l_full = cv2.resize(delta_l_512, (w, h), interpolation=cv2.INTER_CUBIC)
+    # Smooth low-frequency DPR shading ratio inside head ROI, feathered into a gentle
+    # global directional light field across torso & shoulders.
+    rh, rw = max(1, hy1 - hy0), max(1, hx1 - hx0)
+    ratio_512 = np.clip((relit_l_512 + 28.0) / (l_512 + 28.0), 0.72, 1.38)
+    ratio_512 = cv2.GaussianBlur(ratio_512, (21, 21), 0)
+    ratio_roi = cv2.resize(ratio_512, (rw, rh), interpolation=cv2.INTER_CUBIC)
 
-    # Also match global scene exposure & white balance offset gently
+    # Global gentle directional shading field across the whole portrait
+    lx, ly = light_info["lx"], light_info["ly"]
+    contrast = light_info["contrast"]
+    gy_f = np.linspace(1.0, -1.0, h, dtype=np.float32)[:, None]
+    gx_f = np.linspace(-1.0, 1.0, w, dtype=np.float32)[None, :]
+    global_ratio = np.clip(1.0 + (gx_f * lx * 0.14 + gy_f * ly * 0.08) * (0.45 + 0.55 * contrast), 0.85, 1.18)
+
+    # Feather head ROI smoothly onto global ratio field
+    feath_y = np.hanning(rh).astype(np.float32)[:, None]
+    feath_x = np.hanning(rw).astype(np.float32)[None, :]
+    roi_blend = np.clip(np.sqrt(feath_y * feath_x) * 1.35, 0.0, 1.0)
+    full_ratio = global_ratio.copy()
+    full_ratio[hy0:hy1, hx0:hx1] = (
+        global_ratio[hy0:hy1, hx0:hx1] * (1.0 - roi_blend)
+        + ratio_roi * roi_blend
+    )
+
+    # Face-aware Filmic exposure lifting + dark-clothing black-toe protection
     bg_sm = cv2.resize(bg_rgb, (96, 64), interpolation=cv2.INTER_AREA)
     bg_lab_sm = cv2.cvtColor(bg_sm, cv2.COLOR_RGB2LAB).astype(np.float32)
-    fg_mask = alpha > 24
-    fg_l_med = float(np.median(orig_lab[fg_mask, 0])) if np.any(fg_mask) else 128.0
-    bg_l_med = float(np.median(bg_lab_sm[:, :, 0]))
-    exposure_shift = float(np.clip((bg_l_med - fg_l_med) * 0.25, -18.0, 24.0))
+    bg_med_l = float(np.percentile(bg_lab_sm[:, :, 0], 50))
+    bg_sky_l = float(np.percentile(bg_lab_sm[:32, :, 0], 65))
+    target_face_l = float(np.clip(0.56 * bg_med_l + 0.22 * bg_sky_l + 18.0, 102.0, 164.0))
 
-    orig_lab[:, :, 0] = np.clip(orig_lab[:, :, 0] + np.clip(delta_l_full, -45.0, 48.0) * 0.72 + exposure_shift, 10.0, 250.0)
-    # Harmonize chromatic balance gently toward background atmosphere
+    l_old = orig_lab[:, :, 0]
+    l_n = np.clip(l_old / 255.0, 0.0, 1.0)
+    lift_amount = max(0.0, target_face_l - fg_face_med_l)
+    if target_face_l > fg_face_med_l + 4.0:
+        gamma = float(np.clip(
+            np.log(max(0.05, target_face_l / 255.0)) / np.log(max(0.12, fg_face_med_l / 255.0)),
+            0.50,
+            1.0,
+        ))
+        eff_gamma = 1.0 - (1.0 - gamma) * 0.85
+        toe = np.clip((l_n - 0.03) / 0.14, 0.18, 1.0)
+        l_base = (l_n + (np.power(np.maximum(l_n, 1e-5), eff_gamma) - l_n) * toe) * 255.0
+    else:
+        l_base = l_old
+
+    # Blend DPR 3D directional shading onto the exposure-normalized portrait
+    eff_ratio = 1.0 + (full_ratio - 1.0) * 0.72
+    l_new = np.clip(l_base * eff_ratio, 4.0, 250.0)
+    orig_lab[:, :, 0] = l_new
+
+    # Chroma saturation compensation when lifting dark faces
+    chroma_scale = np.clip(np.power(l_new / np.maximum(l_old, 38.0), 0.30), 0.96, 1.24)
+    orig_lab[:, :, 1] = 128.0 + (orig_lab[:, :, 1] - 128.0) * chroma_scale
+    orig_lab[:, :, 2] = 128.0 + (orig_lab[:, :, 2] - 128.0) * chroma_scale
+
+    # Illuminant CCT from upper 45% + top-35% bright pixels with strict skin hue protection
+    bg_top_l = bg_lab_sm[:29, :, 0].reshape(-1)
+    bg_top_ab = bg_lab_sm[:29, :, 1:].reshape(-1, 2)
+    bright_thr = float(np.percentile(bg_top_l, 65))
+    bright_sel = bg_top_l >= bright_thr
+    key_ab = np.median(bg_top_ab[bright_sel], axis=0) if np.any(bright_sel) else np.median(bg_top_ab, axis=0)
+    bg_all_ab = np.median(bg_lab_sm[:, :, 1:].reshape(-1, 2), axis=0)
+    light_ab = 0.72 * key_ab + 0.28 * bg_all_ab
+
     fg_ab_med = np.median(orig_lab[fg_mask, 1:], axis=0) if np.any(fg_mask) else np.array([128.0, 128.0])
-    bg_ab_med = np.median(bg_lab_sm[:, :, 1:].reshape(-1, 2), axis=0)
-    ab_shift = np.clip(bg_ab_med - fg_ab_med, -24.0, 24.0) * 0.34
-    orig_lab[:, :, 1:] = np.clip(orig_lab[:, :, 1:] + ab_shift[None, None, :], 0.0, 255.0)
+    non_skin_shift = np.clip(light_ab - fg_ab_med, -20.0, 20.0) * 0.32
+    delta_a_skin = float(np.clip((light_ab[0] - 128.0) * 0.22, -1.0, 7.5))
+    if lift_amount > 20.0 and bg_sky_l > 140.0:
+        delta_a_skin = min(7.5, delta_a_skin + 2.0)
+    delta_b_skin = float(np.clip((light_ab[1] - 128.0) * 0.26, -4.5, 9.5))
 
-    relit_rgb = cv2.cvtColor(orig_lab.astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
-    return _apply_directional_color_and_rim(relit_rgb, bg_rgb, alpha, light_info, strength=0.38)
+    inv_skin = 1.0 - skin_mask
+    orig_lab[:, :, 1] = np.clip(orig_lab[:, :, 1] + inv_skin * non_skin_shift[0] + skin_mask * delta_a_skin, 0.0, 255.0)
+    orig_lab[:, :, 2] = np.clip(orig_lab[:, :, 2] + inv_skin * non_skin_shift[1] + skin_mask * delta_b_skin, 0.0, 255.0)
+
+    relit_rgb = cv2.cvtColor(np.clip(orig_lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
+    return _apply_directional_color_and_rim(relit_rgb, bg_rgb, alpha, light_info, strength=0.34)
 
 
 def _get_lbm_model():

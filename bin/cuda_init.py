@@ -30,8 +30,8 @@ def setup_cuda_dll_paths(verbose=False):
     candidates.append(root_dir / "packages")
     candidates.append(root_dir / "packages" / "cudnn" / "bin")
 
-    # 2. Check active Python virtualenv site-packages
-    site_packages_list = []
+    # Prioritize project-local .venv-ai site-packages before any global/parent venv
+    site_packages_list = [str(root_dir / ".venv-ai" / "Lib" / "site-packages")]
     try:
         import site
         site_packages_list.extend(site.getsitepackages())
@@ -45,7 +45,6 @@ def setup_cuda_dll_paths(verbose=False):
 
     # Include sys.prefix Lib/site-packages
     site_packages_list.append(str(Path(sys.prefix) / "Lib" / "site-packages"))
-    site_packages_list.append(str(root_dir / ".venv-ai" / "Lib" / "site-packages"))
     # Third-party site-packages are only used when explicitly supplied through
     # the environment; never reference a developer's home directory in shipped code.
     _extra_site = os.environ.get("PHOTOBOOTH_EXTRA_SITE_PACKAGES", "")
@@ -78,12 +77,10 @@ def setup_cuda_dll_paths(verbose=False):
     if cuda_path:
         candidates.append(Path(cuda_path) / "bin")
     candidates.append(Path(r"E:\CUDA\bin"))
-    candidates.append(Path(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.0\bin"))
-    candidates.append(Path(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.1\bin"))
-    candidates.append(Path(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.2\bin"))
-    candidates.append(Path(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4\bin"))
-    candidates.append(Path(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6\bin"))
-    candidates.append(Path(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin"))
+    toolkit_root = Path(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA")
+    if toolkit_root.is_dir():
+        for ver_bin in sorted(toolkit_root.glob("v*/bin"), reverse=True):
+            candidates.append(ver_bin)
 
     # 4. Register existing directories that contain DLLs
     registered = set()

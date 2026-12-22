@@ -27,7 +27,7 @@ except ImportError:
     from bin.matting_core import MattingEngineManager, process_with_manager, DEFAULT_ENGINE
 
 
-def process_matting(input_path, output_path, template_path=None, engine=DEFAULT_ENGINE, auto_fallback=True, template_scale=1.0, offset_x=0.0, offset_y=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, threads=None, relight=False, relight_model="dpr_lightweight", dof_mode="natural", detail_mode="auto", min_output_width=1280, min_output_height=720):
+def process_matting(input_path, output_path, template_path=None, engine=DEFAULT_ENGINE, auto_fallback=True, template_scale=1.0, offset_x=0.0, offset_y=0.0, person_scale=1.0, person_offset_x=0.0, person_offset_y=0.0, threads=None, relight=False, relight_model="dpr_lightweight", dof_mode="off", detail_mode="auto", min_output_width=2560, min_output_height=1440):
     manager = MattingEngineManager(default_engine=engine, prefer_cpu=None, threads=threads)
     return process_with_manager(
         manager, input_path, output_path, template_path, engine, auto_fallback,
@@ -54,10 +54,10 @@ def main():
     parser.add_argument("--person-offset-y", type=float, default=0.0, help="Person offset Y ratio")
     parser.add_argument("--relight", action="store_true", help="Run background-aware portrait relighting reconstruction")
     parser.add_argument("--relight-model", default="dpr_lightweight", help="Relighting model key")
-    parser.add_argument("--dof-mode", choices=("off", "natural", "strong"), default="natural", help="Background depth-of-field mode")
+    parser.add_argument("--dof-mode", choices=("off", "natural", "strong"), default="off", help="Background depth-of-field mode")
     parser.add_argument("--detail-mode", choices=("off", "soft", "auto", "crisp"), default="auto", help="Final unified detail processing")
-    parser.add_argument("--min-output-width", type=int, default=1280, help="Minimum output width when safe to upscale")
-    parser.add_argument("--min-output-height", type=int, default=720, help="Minimum output height when safe to upscale")
+    parser.add_argument("--min-output-width", type=int, default=2560, help="Composite canvas width")
+    parser.add_argument("--min-output-height", type=int, default=1440, help="Composite canvas height")
     parser.add_argument("--no-fallback", action="store_true", help="Do not fall back to alternate engine")
     args = parser.parse_args()
 

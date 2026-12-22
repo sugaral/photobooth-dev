@@ -76,7 +76,14 @@ $clarityParam = isset($_POST['clarity']) && is_numeric($_POST['clarity']) ? (flo
 $eyeParam = isset($_POST['eye']) && is_numeric($_POST['eye']) ? (float)$_POST['eye'] : null;
 $slimParam = isset($_POST['slim']) && is_numeric($_POST['slim']) ? (float)$_POST['slim'] : null;
 
-if ($smoothParam !== null || $whiteParam !== null || $rosyParam !== null || $clarityParam !== null || $eyeParam !== null || $slimParam !== null) {
+$adminBeautyEnabled = !isset($config['beauty']['enabled']) || !empty($config['beauty']['enabled']);
+if (!$adminBeautyEnabled) {
+    if (!isset($config['beauty']) || !is_array($config['beauty'])) {
+        $config['beauty'] = [];
+    }
+    $config['beauty']['enabled'] = false;
+    $config['beauty']['auto_apply'] = false;
+} elseif ($smoothParam !== null || $whiteParam !== null || $rosyParam !== null || $clarityParam !== null || $eyeParam !== null || $slimParam !== null) {
     if (!isset($config['beauty']) || !is_array($config['beauty'])) {
         $config['beauty'] = [];
     }

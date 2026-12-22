@@ -402,6 +402,98 @@ return [
             'current' => $config['theme']['current'] ?? '',
         ],
     ],
+    'camera' => [
+        'view' => 'basic',
+        'camera_device_manager' => [
+            'view' => 'basic',
+            'type' => 'camera_manager',
+            'name' => 'camera_device_manager',
+        ],
+        'camera_flip' => [
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'preview[flip]',
+            'placeholder' => $defaultConfig['preview']['flip'],
+            'options' => [
+                'off' => 'off',
+                'flip-horizontal' => 'horizontal',
+                'flip-vertical' => 'vertical',
+            ],
+            'value' => $config['preview']['flip'],
+        ],
+        'camera_rotation' => [
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'preview[rotation]',
+            'placeholder' => $defaultConfig['preview']['rotation'],
+            'options' => [
+                '0deg' => 'No rotation',
+                '90deg' => '90°',
+                '-90deg' => '-90°',
+                '180deg' => '180°',
+                '45deg' => '45°',
+                '-45deg' => '-45°',
+            ],
+            'value' => $config['preview']['rotation'],
+        ],
+        'camera_videoWidth' => [
+            'view' => 'basic',
+            'type' => 'number',
+            'name' => 'preview[videoWidth]',
+            'placeholder' => $defaultConfig['preview']['videoWidth'],
+            'value' => $config['preview']['videoWidth'],
+        ],
+        'camera_videoHeight' => [
+            'view' => 'basic',
+            'type' => 'number',
+            'name' => 'preview[videoHeight]',
+            'placeholder' => $defaultConfig['preview']['videoHeight'],
+            'value' => $config['preview']['videoHeight'],
+        ],
+        'camera_style' => [
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'preview[style]',
+            'placeholder' => $defaultConfig['preview']['style'],
+            'options' => [
+                'fill' => 'fill',
+                'contain' => 'contain',
+                'cover' => 'cover',
+                'none' => 'none',
+                'scale-down' => 'scale-down',
+            ],
+            'value' => $config['preview']['style'],
+        ],
+        'camera_mode' => [
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'preview[camera_mode]',
+            'placeholder' => $defaultConfig['preview']['camera_mode'],
+            'options' => [
+                'user' => 'Front facing camera',
+                'environment' => 'Back facing camera',
+            ],
+            'value' => $config['preview']['camera_mode'],
+        ],
+        'camera_preview_mode' => [
+            'view' => 'advanced',
+            'type' => 'select',
+            'name' => 'preview[mode]',
+            'placeholder' => $defaultConfig['preview']['mode'],
+            'options' => [
+                'none' => 'None',
+                'device_cam' => 'from device cam (no remote preview)',
+                'url' => 'from URL (remote preview)',
+            ],
+            'value' => $config['preview']['mode'],
+        ],
+        'camera_camTakesPic' => [
+            'view' => 'advanced',
+            'type' => 'checkbox',
+            'name' => 'preview[camTakesPic]',
+            'value' => $config['preview']['camTakesPic'],
+        ],
+    ],
     'frontpage' => [
         'view' => 'basic',
         'ui_show_fork' => [
@@ -689,6 +781,12 @@ return [
             'type' => 'checkbox',
             'name' => 'picture[enabled]',
             'value' => $config['picture']['enabled'],
+        ],
+        'picture_glasses_check' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'picture[glasses_check]',
+            'value' => $config['picture']['glasses_check'] ?? true,
         ],
         'picture_cntdwn_time' => [
             'view' => 'basic',
@@ -1380,24 +1478,41 @@ return [
              'value' => $config['rembg']['relight_model'] ?? 'dpr_lightweight',
          ],
          'rembg_gpu_mode' => [
-             'view' => 'advanced', 'type' => 'select', 'name' => 'rembg[gpu_mode]',
+             'view' => 'basic', 'type' => 'select', 'name' => 'rembg[gpu_mode]',
              'placeholder' => $defaultConfig['rembg']['gpu_mode'],
-             'options' => ['auto' => 'Auto (recommended)', 'cuda' => 'CUDA GPU (NVIDIA)', 'directml' => 'DirectML GPU (Windows)', 'cpu' => 'CPU (no GPU)'],
+             'options' => [
+                 'gpu' => '纯 GPU 模式（强制显卡硬件加速：CUDA / DirectML）',
+                 'cpu' => '纯 CPU 模式（仅使用多核处理器推理）',
+                 'auto' => '自动模式（优先 GPU 加速，不可用时自动回退 CPU）',
+                 'cuda' => '指定 NVIDIA CUDA GPU',
+                 'directml' => '指定 Windows DirectML GPU',
+             ],
              'value' => $config['rembg']['gpu_mode'],
          ],
-         'rembg_cpu_threads' => [
-             'view' => 'basic', 'type' => 'select', 'name' => 'rembg[cpu_threads]',
-             'placeholder' => $defaultConfig['rembg']['cpu_threads'] ?? 4,
-             'options' => [
-                 '1' => '1 核心 (超低占用 / 静音节能)',
-                 '2' => '2 核心 (轻度并发)',
-                 '4' => '4 核心 (推荐平衡 · 默认)',
-                 '6' => '6 核心 (高速计算 · 推荐)',
-                 '8' => '8 核心 (极限性能 · P核全开)',
-                 '12' => '12 核心 (高负载并发)',
-                 '16' => '16 核心 (全物理核心并发)',
-             ],
-             'value' => $config['rembg']['cpu_threads'] ?? 4,
+         'rembg_cpu_usage_percent' => [
+             'view' => 'basic', 'type' => 'select', 'name' => 'rembg[cpu_usage_percent]',
+             'placeholder' => 100,
+             'options' => (static function () {
+                 $maxCores = (int) (getenv('NUMBER_OF_PROCESSORS') ?: 0);
+                 if ($maxCores <= 0) {
+                     $nproc = @shell_exec('nproc 2>/dev/null');
+                     $maxCores = is_string($nproc) && (int) trim($nproc) > 0 ? (int) trim($nproc) : 4;
+                 }
+                 $tiers = [
+                     20 => '节能静音',
+                     40 => '轻度并发',
+                     60 => '平衡推荐',
+                     80 => '高速计算',
+                     100 => '全核满载（推荐）',
+                 ];
+                 $opts = [];
+                 foreach ($tiers as $pct => $label) {
+                     $t = $pct >= 100 ? $maxCores : max(1, min($maxCores, (int) floor(($maxCores * $pct + 50) / 100)));
+                     $opts[(string) $pct] = $pct . '% 占用（自动分配 ' . $t . ' / ' . $maxCores . ' 线程 · ' . $label . '）';
+                 }
+                 return $opts;
+             })(),
+             'value' => (string) (!empty($config['rembg']['cpu_usage_percent']) ? (int) $config['rembg']['cpu_usage_percent'] : 100),
          ],
          'rembg_auto_fallback' => [
              'view' => 'basic', 'type' => 'checkbox', 'name' => 'rembg[auto_fallback]',
@@ -1958,18 +2073,6 @@ return [
     ],
     'preview' => [
         'view' => 'advanced',
-        'preview_mode' => [
-            'view' => 'advanced',
-            'type' => 'select',
-            'name' => 'preview[mode]',
-            'placeholder' => $defaultConfig['preview']['mode'],
-            'options' => [
-                'none' => 'None',
-                'device_cam' => 'from device cam (no remote preview)',
-                'url' => 'from URL (remote preview)',
-            ],
-            'value' => $config['preview']['mode'],
-        ],
         'preview_stop_time' => [
             'type' => 'range',
             'placeholder' => $defaultConfig['preview']['stop_time'],
@@ -1979,51 +2082,6 @@ return [
             'range_max' => 10,
             'range_step' => 1,
             'unit' => 'seconds',
-        ],
-        'preview_camTakesPic' => [
-            'type' => 'checkbox',
-            'name' => 'preview[camTakesPic]',
-            'value' => $config['preview']['camTakesPic'],
-        ],
-        'preview_style' => [
-            'view' => 'basic',
-            'type' => 'select',
-            'name' => 'preview[style]',
-            'placeholder' => $defaultConfig['preview']['style'],
-            'options' => [
-                'fill' => 'fill',
-                'contain' => 'contain',
-                'cover' => 'cover',
-                'none' => 'none',
-                'scale-down' => 'scale-down',
-            ],
-            'value' => $config['preview']['style'],
-        ],
-        'preview_flip' => [
-            'view' => 'advanced',
-            'type' => 'select',
-            'name' => 'preview[flip]',
-            'placeholder' => $defaultConfig['preview']['flip'],
-            'options' => [
-                'off' => 'off',
-                'flip-horizontal' => 'horizontal',
-                'flip-vertical' => 'vertical',
-            ],
-            'value' => $config['preview']['flip'],
-        ],
-        'preview_rotation' => [
-            'type' => 'select',
-            'name' => 'preview[rotation]',
-            'placeholder' => $defaultConfig['preview']['rotation'],
-            'options' => [
-                '0deg' => 'No rotation',
-                '90deg' => '90°',
-                '-90deg' => '-90°',
-                '180deg' => '180°',
-                '45deg' => '45°',
-                '-45deg' => '-45°',
-            ],
-            'value' => $config['preview']['rotation'],
         ],
         'preview_url' => [
             'type' => 'input',
@@ -2042,18 +2100,6 @@ return [
             'range_step' => 250,
             'unit' => 'milliseconds',
         ],
-        'preview_videoWidth' => [
-            'type' => 'number',
-            'name' => 'preview[videoWidth]',
-            'placeholder' => $defaultConfig['preview']['videoWidth'],
-            'value' => $config['preview']['videoWidth'],
-        ],
-        'preview_videoHeight' => [
-            'type' => 'number',
-            'name' => 'preview[videoHeight]',
-            'placeholder' => $defaultConfig['preview']['videoHeight'],
-            'value' => $config['preview']['videoHeight'],
-        ],
         'preview_videoWidth_collage'  => [
             'view'        => 'expert',
             'type'        => 'number',
@@ -2067,16 +2113,6 @@ return [
             'name'        => 'preview[videoHeight_collage]',
             'placeholder' => $defaultConfig['preview']['videoHeight_collage'],
             'value'       => $config['preview']['videoHeight_collage'],
-        ],
-        'preview_camera_mode' => [
-            'type' => 'select',
-            'name' => 'preview[camera_mode]',
-            'placeholder' => $defaultConfig['preview']['camera_mode'],
-            'options' => [
-                'user' => 'Front facing camera',
-                'environment' => 'Back facing camera',
-            ],
-            'value' => $config['preview']['camera_mode'],
         ],
         'preview_asBackground' => [
             'type' => 'checkbox',
@@ -2161,6 +2197,13 @@ return [
             'type' => 'checkbox',
             'name' => 'button[show_cups]',
             'value' => $config['button']['show_cups'],
+        ],
+        'show_buttons' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'print[enabled]',
+            'value' => $config['print']['enabled'],
+            'note' => '关闭后隐藏拍摄结果、冲印预览和图库的打印入口，并停用快捷键与自动打印。保留各入口原有设置。',
         ],
         'print_from_result' => [
             'view' => 'basic',

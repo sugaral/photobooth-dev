@@ -19,6 +19,16 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 checkCsrfOrFail($_POST);
 
+if (isset($config['picture']['glasses_check']) && empty($config['picture']['glasses_check'])) {
+    echo json_encode([
+        'success' => true,
+        'detected' => false,
+        'has_glasses' => false,
+        'reason' => 'disabled',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $logger = LoggerService::getInstance()->getLogger('main');
 $fileParam = basename((string)($_POST['file'] ?? ''));
 

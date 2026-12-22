@@ -97,8 +97,9 @@ if (empty($_POST['image'])) {
     exit();
 }
 
-$postImage = basename($_POST['image']);
-if ($postImage === '' || !preg_match('/^[A-Za-z0-9._-]+$/', $postImage)) {
+$rawImagePath = (string) (parse_url((string) $_POST['image'], PHP_URL_PATH) ?: '');
+$postImage = basename($rawImagePath);
+if ($postImage === '' || str_starts_with($postImage, '.') || !preg_match('/^[A-Za-z0-9._-]+$/', $postImage)) {
     $data = [
         'success' => false,
         'error'   => 'Invalid image name',
@@ -107,13 +108,21 @@ if ($postImage === '' || !preg_match('/^[A-Za-z0-9._-]+$/', $postImage)) {
     echo json_encode($data);
     exit();
 }
-$database = DatabaseManagerService::getInstance();
-if (!$database->isInDB($postImage)) {
+$imagesDir = realpath(FolderEnum::IMAGES->absolute()) ?: FolderEnum::IMAGES->absolute();
+$candidatePath = $imagesDir . DIRECTORY_SEPARATOR . $postImage;
+$realImagePath = realpath($candidatePath);
+$allowedExt = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'webm', 'mov'];
+$ext = strtolower((string) pathinfo($postImage, PATHINFO_EXTENSION));
+$isValidImageInDir = $realImagePath !== false
+    && is_file($realImagePath)
+    && str_starts_with($realImagePath, rtrim($imagesDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)
+    && in_array($ext, $allowedExt, true);
+if (!$isValidImageInDir) {
     $data = [
         'success' => false,
-        'error' => 'Image not found in database',
+        'error' => '照片文件不存在，无法发送',
     ];
-    $logger->info('message', $data);
+    $logger->info('message', array_merge($data, ['image' => $postImage]));
     echo json_encode($data);
     exit();
 }
@@ -166,12 +175,12 @@ foreach ($recipients as $recipient) {
     }
 
     // Add attachment
-    if (!$mail->addAttachment($path . $postImage)) {
+    if (!$mail->addAttachment($realImagePath)) {
         $data = [
             'success' => false,
             'error' => '邮件附件读取失败，请联系店员',
         ];
-        $logger->error('Mail attachment failed: ' . $path . $postImage);
+        $logger->error('Mail attachment failed: ' . $realImagePath);
         echo json_encode($data);
         exit();
     }

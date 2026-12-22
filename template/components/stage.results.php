@@ -2,18 +2,32 @@
 
 use Photobooth\Utility\ComponentUtility;
 
+$rembgEnabled = !isset($config['rembg']['enabled']) || !empty($config['rembg']['enabled']);
+$filtersEnabled = !isset($config['filters']['enabled']) || !empty($config['filters']['enabled']);
 $mattingGpuMode = strtolower(trim((string)($config['rembg']['gpu_mode'] ?? 'auto')));
 $mattingCpuThreads = (int)($config['rembg']['cpu_threads'] ?? 8);
 $mattingCpuPct = isset($config['rembg']['cpu_usage_percent']) ? (int)$config['rembg']['cpu_usage_percent'] : 0;
 $mattingEngine = strtolower(trim((string)($config['rembg']['engine'] ?? 'birefnet')));
+// Match the service's model search locations. No model path is sent to the browser.
+$mattingRoots = array_filter([
+    getenv('PHOTOBOOTH_MODELS_DIR'),
+    dirname(__DIR__, 2) . '/models',
+    getenv('USERPROFILE') ? getenv('USERPROFILE') . '/.rembg/models' : null,
+    getenv('HOME') ? getenv('HOME') . '/.rembg/models' : null,
+]);
+$canUseFastMatte = $canUseFineMatte = false;
+foreach ($mattingRoots as $root) {
+    $canUseFastMatte = $canUseFastMatte || is_file($root . '/bria-rmbg/bria-rmbg.onnx');
+    $canUseFineMatte = $canUseFineMatte || is_file($root . '/birefnet-portrait/birefnet-portrait.onnx');
+}
 $mattingStageTag = $mattingEngine === 'rmbg14'
     ? 'RMBG-1.4 · CPU FAST'
     : ($mattingEngine === 'rmbg2' ? 'RMBG-2.0 · PRECISION MATTE' : 'BiRefNet · HAIRLINE ALPHA');
 $mattingDeviceTag = $mattingGpuMode === 'cpu'
     ? ($mattingCpuPct > 0
-        ? ('CPU ' . $mattingCpuPct . '% (' . $mattingCpuThreads . 'T) · 4K COMPOSITE')
-        : ('CPU ' . $mattingCpuThreads . 'T · 4K COMPOSITE'))
-    : 'GPU 4K COMPOSITE';
+        ? ('CPU ' . $mattingCpuPct . '% (' . $mattingCpuThreads . 'T) · PORTRAIT')
+        : ('CPU ' . $mattingCpuThreads . 'T · PORTRAIT'))
+    : ($mattingGpuMode === 'gpu' ? 'PURE GPU · PORTRAIT' : 'GPU PORTRAIT');
 
 echo '<div class="stage stage--result rotarygroup" data-stage="result">';
 
@@ -172,9 +186,20 @@ echo '<aside class="result-sidebar buttonbar buttonbar--sidebar" id="resultSideb
 echo '<div class="sidebar-section sidebar-section--edit">';
 echo '<div class="sidebar-section-title"><i class="fa fa-wand-magic-sparkles"></i> 创作修图</div>';
 echo '<div class="sidebar-section-buttons">';
+if ($rembgEnabled && $canUseFastMatte && $canUseFineMatte && in_array($mattingGpuMode, ['cpu', 'auto'], true)) {
+    $fineEngine = $mattingEngine === 'rmbg2' ? 'rmbg2' : 'birefnet';
+    echo '<div id="mattingQuality" role="radiogroup" aria-label="抠图速度与细节">';
+    echo '<label title="优先速度，先检查头发与手部边缘"><input type="radio" name="sceneQuality" value="rmbg14"'
+        . ($mattingEngine === 'rmbg14' ? ' checked' : '') . '><span><i class="fa fa-bolt"></i> 快速</span></label>';
+    echo '<label title="优先保留发丝细节，处理时间较长"><input type="radio" name="sceneQuality" value="' . $fineEngine . '"'
+        . ($mattingEngine !== 'rmbg14' ? ' checked' : '') . '><span><i class="fa fa-feather"></i> 精细</span></label>';
+    echo '</div>';
+}
 echo '<button type="button" class="button rotaryfocus classic-result-action rembgbtn" data-command="rembgbtn" id="btnClassicCustomBg" title="智能人像抠图与更换背景" style="display:none;"><span class="button--icon fa fa-scissors"></span><span class="button--label">抠图换景</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action rembg-undo-btn" id="btnUndoRembgMerge" title="撤销合层，恢复合层前状态" style="display:none;"><span class="button--icon fa fa-rotate-left"></span><span class="button--label">撤销合层</span></button>';
-echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicToggleFilters" title="选择成片滤镜"><span class="button--icon fa fa-sliders"></span><span class="button--label">成片滤镜</span></button>';
+if ($filtersEnabled) {
+    echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicToggleFilters" title="选择成片滤镜"><span class="button--icon fa fa-sliders"></span><span class="button--label">成片滤镜</span></button>';
+}
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicToggleFrame" title="添加或移除潮流边框"><span class="button--icon fa fa-border-all"></span><span class="button--label">边框</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicAddSignature" title="添加手写签名"><span class="button--icon fa fa-signature"></span><span class="button--label">手写签名</span></button>';
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnClassicInsertText" title="手写插入文字"><span class="button--icon fa fa-pen-nib"></span><span class="button--label">手写插入</span></button>';
@@ -186,7 +211,7 @@ echo '</div>'; // .sidebar-section--edit
 echo '<div class="sidebar-section sidebar-section--delivery">';
 echo '<div class="sidebar-section-title"><i class="fa fa-circle-check"></i> 出片交付</div>';
 echo '<div class="sidebar-section-buttons">';
-if ($config['print']['from_result']) {
+if ($config['print']['enabled'] && $config['print']['from_result']) {
     echo ComponentUtility::renderButton('print', $config['icons']['print'], 'printbtn', true, ['class' => 'primary-delivery-btn']);
 }
 echo '<button type="button" class="button rotaryfocus classic-result-action" id="btnCommercialPrintPreview" title="业务冲印成片预览"><span class="button--icon fa fa-eye"></span><span class="button--label">冲印预览</span></button>';
@@ -288,8 +313,8 @@ echo '
         <label>
             <span>背景景深</span>
             <select id="rembgDofMode">
-                <option value="off">清晰背景</option>
-                <option value="natural" selected>自然景深</option>
+                <option value="off" selected>清晰背景</option>
+                <option value="natural">自然景深</option>
                 <option value="strong">明显虚化</option>
             </select>
         </label>
@@ -302,7 +327,7 @@ echo '
                 <option value="off">关闭</option>
             </select>
         </label>
-        <p>景深与细节在点击「完成并应用」时生效。</p>
+        <p>景深可实时预览，成片细节在「完成并应用」时生效。</p>
     </div>
     
     <div class="rembg-drawer-footer">
@@ -439,7 +464,7 @@ echo '
                 <button type="button" class="text-swatch" data-color="#eab308" style="background:#eab308;border:2px solid transparent;width:26px;height:26px;border-radius:50%;cursor:pointer;" title="香槟金"></button>
                 <button type="button" class="text-swatch" data-color="#10b981" style="background:#10b981;border:2px solid transparent;width:26px;height:26px;border-radius:50%;cursor:pointer;" title="薄荷绿"></button>
             </div>
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#64748b;cursor:pointer;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#a7c2de;cursor:pointer;">
                 自定义色 <input type="color" id="textColorPicker" value="#ffffff" style="width:26px;height:26px;border:none;border-radius:6px;cursor:pointer;background:none;padding:0;" />
             </label>
         </div>
@@ -452,10 +477,10 @@ echo '
         </div>
     </div>
     <div class="signature-drawer-footer" style="margin-top:10px;display:flex;gap:10px;justify-content:flex-end;">
-        <button type="button" class="signature-footer-btn signature-btn-cancel" id="btnTextCancel" style="padding:8px 16px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:600;color:#64748b;">
+        <button type="button" class="signature-footer-btn signature-btn-cancel" id="btnTextCancel" style="padding:8px 16px;border-radius:10px;border:1px solid rgba(166,206,238,0.28);background:#142a48;cursor:pointer;font-weight:600;color:#edf8ff;">
             <i class="fa fa-times"></i> 取消
         </button>
-        <button type="button" class="signature-footer-btn signature-btn-confirm" id="btnTextAddOnPhoto" style="padding:8px 20px;border-radius:10px;border:none;background:#7555cd;color:#fff;cursor:pointer;font-weight:700;box-shadow:0 4px 12px rgba(117,85,205,0.35);">
+        <button type="button" class="signature-footer-btn signature-btn-confirm" id="btnTextAddOnPhoto" style="padding:8px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#2563eb,#38bdf8);color:#fff;cursor:pointer;font-weight:700;box-shadow:0 4px 14px rgba(37,99,235,0.35);">
             <i class="fa fa-plus"></i> <span id="btnTextActionLabel">插入到照片</span>
         </button>
     </div>
@@ -556,9 +581,15 @@ echo '
 
                 <!-- 底部操作按钮 -->
                 <div class="print-action-row">
+                    ';
+if ($config['print']['enabled'] && $config['print']['from_result']) {
+    echo '
                     <button type="button" class="print-modal-btn print-btn-confirm" id="btnModalTriggerPrint">
                         <i class="fa fa-print"></i> 立即送入打印机
                     </button>
+';
+}
+echo '
                     <button type="button" class="print-modal-btn print-btn-back" id="btnModalBackEdit">
                         <i class="fa fa-arrow-left"></i> 返回继续修图
                     </button>

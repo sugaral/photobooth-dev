@@ -14,6 +14,15 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+if (isset($config['beauty']['enabled']) && empty($config['beauty']['enabled'])) {
+    http_response_code(403);
+    echo json_encode([
+        'success' => false,
+        'error' => '美颜功能已在后台设置中关闭',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 checkCsrfOrFail($_POST);
 $rawFile = isset($_POST['file']) ? trim($_POST['file']) : '';
 $sourceFileParam = isset($_POST['source_file']) ? trim($_POST['source_file']) : '';

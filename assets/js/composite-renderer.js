@@ -86,7 +86,15 @@
                 ? root.PhotoboothCatalog.frameGeometry(frameId, width, height)
                 : { innerX: 0, innerY: 0, innerWidth: width, innerHeight: height };
 
-            ctx.drawImage(base, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight);
+            if (geom.paper) {
+                // Same cover fit and vertical focal point as the preview.
+                const zoom = Math.max(geom.innerWidth / width, geom.innerHeight / height);
+                const sw = geom.innerWidth / zoom, sh = geom.innerHeight / zoom;
+                ctx.drawImage(base, (width - sw) / 2, (height - sh) * 0.36, sw, sh,
+                    geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight);
+            } else {
+                ctx.drawImage(base, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight);
+            }
             ctx.filter = 'none';
             if (hasSvgMatrix) {
                 root.PhotoboothCatalog.applyCanvasFilter(ctx, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight, rawFilterCss);

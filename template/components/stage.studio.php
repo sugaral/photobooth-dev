@@ -2,8 +2,14 @@
 
 use Photobooth\Utility\PathUtility;
 
+$filtersEnabled = !isset($config['filters']['enabled']) || !empty($config['filters']['enabled']);
+$disabledFilters = is_array($config['filters']['disabled'] ?? null) ? array_map('strval', $config['filters']['disabled']) : [];
 $defaultFilter = $config['filters']['defaults'] ?? 'plain';
 $defFilterVal = is_object($defaultFilter) && isset($defaultFilter->value) ? $defaultFilter->value : (string)$defaultFilter;
+if (!$filtersEnabled || in_array($defFilterVal, $disabledFilters, true)) {
+    $defFilterVal = 'plain';
+}
+$studioDefaultCountdown = max(1, min(10, (int)($config['picture']['cntdwn_time'] ?? 3)));
 
 $beautyEnabled = !isset($config['beauty']['enabled']) || !empty($config['beauty']['enabled']);
 $beautyAuto = $beautyEnabled && (!isset($config['beauty']['auto_apply']) || !empty($config['beauty']['auto_apply']));
@@ -39,6 +45,11 @@ $filterPresets = [
     ['id' => 'pink', 'name' => '元气粉黛', 'tag' => 'Pink'],
     ['id' => 'blue', 'name' => '夜色幽蓝', 'tag' => 'Night'],
 ];
+if (!$filtersEnabled) {
+    $filterPresets = array_values(array_filter($filterPresets, static fn($fp) => $fp['id'] === 'plain'));
+} elseif (!empty($disabledFilters)) {
+    $filterPresets = array_values(array_filter($filterPresets, static fn($fp) => $fp['id'] === 'plain' || !in_array((string)$fp['id'], $disabledFilters, true)));
+}
 
 $aiTemplates = (new \Photobooth\Service\AiTemplateCatalogService())->all();
 
@@ -98,6 +109,13 @@ $classicTemplates = [
         'thumb' => 'resources/img/templates/scene_iceland_aurora.jpg',
     ],
 ];
+$portraitCards = [];
+foreach (require __DIR__ . '/../../resources/catalog/portrait-scenes.php' as $file => $label) {
+    $portraitCards[] = ['id' => pathinfo($file, PATHINFO_FILENAME), 'title' => $label,
+        'tag' => '半身', 'thumb' => 'resources/img/half-thumbs/' . $file,
+        'original' => 'resources/img/templates/' . $file];
+}
+array_splice($classicTemplates, 1, 0, $portraitCards);
 ?>
 
 <!-- 摄影工作室独立页面 (Stage: Studio) -->
@@ -214,7 +232,7 @@ $classicTemplates = [
         <div class="workbench-tabs">
             <button type="button" class="wb-tab-btn active" id="tabBtnFilters" data-tab="filters">
                 <i class="fa fa-palette"></i>
-                <span>滤镜与美颜</span>
+                <span><?= (!$beautyEnabled && $filtersEnabled) ? '色调滤镜' : (($beautyEnabled && !$filtersEnabled) ? '智能美颜' : '滤镜与美颜') ?></span>
             </button>
             <button type="button" class="wb-tab-btn" id="tabBtnTemplates" data-tab="templates">
                 <i class="fa fa-masks-theater"></i>
@@ -307,7 +325,12 @@ $classicTemplates = [
                 </div>
 
                 <!-- 2. 精选质感滤镜模块 (所见即所得实时预览) -->
-                <div class="wb-section wb-section--filters">
+                <?php if (!$beautyEnabled && !$filtersEnabled): ?>
+                <div class="wb-section" style="padding:18px;text-align:center;color:#64748b;font-size:0.9rem;">
+                    <i class="fa fa-ban" style="margin-right:6px;"></i>美颜与滤镜功能均已在后台设置中关闭
+                </div>
+                <?php endif; ?>
+                <div class="wb-section wb-section--filters" <?= $filtersEnabled ? '' : 'style="display:none;"' ?>>
                     <div class="wb-section-header">
                         <div class="wb-section-title">
                             <i class="fa fa-camera-rotate"></i>
@@ -459,7 +482,7 @@ $classicTemplates = [
                             <div class="wb-classic-card <?= $isClassicAct ? 'active' : '' ?>"
                                  data-id="<?= $ctpl['id'] ?>"
                                  data-title="<?= htmlspecialchars($ctpl['title']) ?>"
-                                 data-image="<?= $ctpl['thumb'] ?>"
+                                 data-image="<?= $ctpl['original'] ?? $ctpl['thumb'] ?>"
                                  role="button" tabindex="0">
                                 <div class="wb-classic-thumb-box">
                                     <img src="<?= $ctpl['thumb'] ?>" alt="<?= htmlspecialchars($ctpl['title']) ?>" class="wb-classic-img" loading="lazy">
@@ -491,22 +514,29 @@ $classicTemplates = [
                         <i class="fa fa-stopwatch"></i> 拍照倒计时
                     </label>
                     <select id="studioCountdownSelect" class="wb-countdown-select">
-                        <option value="1">1 秒</option>
-                        <option value="2">2 秒</option>
-                        <option value="3" selected>3 秒 (标准)</option>
-                        <option value="4">4 秒</option>
-                        <option value="5">5 秒 (从容)</option>
-                        <option value="6">6 秒</option>
-                        <option value="7">7 秒</option>
-                        <option value="8">8 秒 (多合影)</option>
-                        <option value="9">9 秒</option>
-                        <option value="10">10 秒 (大合影)</option>
+                        <?php
+                        $cdLabels = [
+                            1 => '1 秒',
+                            2 => '2 秒',
+                            3 => '3 秒 (标准)',
+                            4 => '4 秒',
+                            5 => '5 秒 (从容)',
+                            6 => '6 秒',
+                            7 => '7 秒',
+                            8 => '8 秒 (多合影)',
+                            9 => '9 秒',
+                            10 => '10 秒 (大合影)',
+                        ];
+                        foreach ($cdLabels as $sec => $label):
+                        ?>
+                        <option value="<?= $sec ?>"<?= $sec === $studioDefaultCountdown ? ' selected' : '' ?>><?= $label ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
                 <button type="button" class="wb-capture-btn" id="btnStudioDoneCapture">
                     <div class="wb-capture-btn-inner">
                         <i class="fa fa-camera-retro"></i>
-                        <span class="wb-capture-text">完成 · 开始拍照</span>
+                        <span class="wb-capture-text">开始拍照</span>
                     </div>
                     <div class="wb-capture-btn-shine"></div>
                 </button>

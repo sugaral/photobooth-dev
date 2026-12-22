@@ -42,7 +42,7 @@ include PathUtility::getAbsolutePath('template/components/main.head.php');
         <div class="buttonbar buttonbar--bottom">
             <?= ComponentUtility::renderButton('reload', $config['icons']['refresh'], 'reload') ?>
             <?= ($config['qr']['enabled']) ? ComponentUtility::renderButton('qr', $config['icons']['qr'], 'qrbtn') : '' ?>
-            <?= ($config['print']['from_chromakeying']) ? ComponentUtility::renderButton('print', $config['icons']['print'], 'print-btn') : '' ?>
+            <?= (($config['print']['enabled'] && $config['print']['from_chromakeying'])) ? ComponentUtility::renderButton('print', $config['icons']['print'], 'print-btn') : '' ?>
             <?= ($config['picture']['allow_delete']) ? ComponentUtility::renderButton('delete', $config['icons']['delete'], 'deletebtn') : '' ?>
         </div>
     </div>

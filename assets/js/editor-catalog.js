@@ -454,6 +454,16 @@
         return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     };
 
+    const paperWindows = {
+      journal: [.145, .108, .701, .797], friends: [.206, .135, .605, .597],
+      picnic: [.095, .227, .800, .567], winter: [.063, .203, .508, .403]
+    };
+    frames.unshift({id:'journal', name:'旧日手札'}, {id:'friends', name:'粉彩挚友'},
+      {id:'picnic', name:'蓝格野餐'}, {id:'winter', name:'冬日来信'});
+    function frameUrl(id, w, h, thumb) {
+      if (paperWindows[id]) return 'api/paperFrame.php?art=' + id + '&wide=' + (!thumb && w > h ? 1 : 0);
+      return svgUrl(frameSvg(id, w, h, thumb));
+    }
     function findFrame(id) {
         for (let i = 0; i < frames.length; i++) {
             if (frames[i].id === id) return frames[i];
@@ -467,7 +477,16 @@
         if (!id) return { width: w, height: h, innerX: 0, innerY: 0, innerWidth: w, innerHeight: h };
         const f = findFrame(id);
 
-        if (f.kind === 'polaroid') {
+        if (paperWindows[id]) {
+      const wide = {
+        journal: [.108,.154,.797,.701], friends: [.193,.155,.620,.577],
+        picnic: [.227,.105,.567,.800], winter: [.050,.115,.673,.766]
+      };
+      const box = w > h ? wide[id] : paperWindows[id];
+      return { width:w, height:h, innerX:Math.floor(w*box[0]), innerY:Math.floor(h*box[1]),
+        innerWidth:Math.ceil(w*box[2]), innerHeight:Math.ceil(h*box[3]), paper:true };
+    }
+    if (f.kind === 'polaroid') {
             const padX = Math.round(w * 0.065);
             const topY = Math.round(h * 0.055);
             const bottomH = Math.round(h * 0.165);
@@ -555,7 +574,7 @@
         sample: sample,
         svgUrl: svgUrl,
         frameGeometry: frameGeometry,
-        frameSvg: frameSvg
+        frameUrl: frameUrl, frameSvg: frameSvg
     });
     if (typeof module === 'object') module.exports = root.PhotoboothCatalog;
 })(window);

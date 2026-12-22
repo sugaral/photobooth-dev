@@ -15,6 +15,15 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 checkCsrfOrFail($_POST);
 
+if (isset($config['rembg']['enabled']) && empty($config['rembg']['enabled'])) {
+    http_response_code(403);
+    echo json_encode([
+        'success' => false,
+        'error' => 'AI 抠图功能已在后台设置中关闭',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $filename = isset($_POST['file']) ? basename($_POST['file']) : '';
 $template = isset($_POST['template']) ? trim($_POST['template']) : '';
 $action = isset($_POST['action']) ? trim($_POST['action']) : 'apply'; // 'preview' or 'apply'
@@ -169,12 +178,12 @@ if (!in_array($requestedRelightModel, $allowedRelightModels, true)) {
     $requestedRelightModel = $configRelightModel;
 }
 $relightEnabled = filter_var($_POST['relight'] ?? false, FILTER_VALIDATE_BOOLEAN);
-$requestedDofMode = strtolower(trim((string)($_POST['dof_mode'] ?? ($configRembg['dof_mode'] ?? 'natural'))));
-$dofMode = in_array($requestedDofMode, ['off', 'natural', 'strong'], true) ? $requestedDofMode : 'natural';
+$requestedDofMode = strtolower(trim((string)($_POST['dof_mode'] ?? ($configRembg['dof_mode'] ?? 'off'))));
+$dofMode = in_array($requestedDofMode, ['off', 'natural', 'strong'], true) ? $requestedDofMode : 'off';
 $requestedDetailMode = strtolower(trim((string)($_POST['detail_mode'] ?? ($configRembg['detail_mode'] ?? 'auto'))));
 $detailMode = in_array($requestedDetailMode, ['off', 'soft', 'auto', 'crisp'], true) ? $requestedDetailMode : 'auto';
-$minOutputWidth = max(320, min(7680, (int)($_POST['min_output_width'] ?? ($configRembg['min_output_width'] ?? 1280))));
-$minOutputHeight = max(240, min(4320, (int)($_POST['min_output_height'] ?? ($configRembg['min_output_height'] ?? 720))));
+$minOutputWidth = max(320, min(7680, (int)($_POST['min_output_width'] ?? ($configRembg['min_output_width'] ?? 2560))));
+$minOutputHeight = max(240, min(4320, (int)($_POST['min_output_height'] ?? ($configRembg['min_output_height'] ?? 1440))));
 if ($template === '' || $template === 'transparent') {
     $relightEnabled = false;
 }

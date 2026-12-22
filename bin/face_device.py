@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-DEVICES = ('auto', 'cpu', 'cuda', 'directml')
+DEVICES = ('auto', 'gpu', 'cpu', 'cuda', 'directml')
 
 
 def configured_device():

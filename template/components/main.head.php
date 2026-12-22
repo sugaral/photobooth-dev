@@ -117,4 +117,6 @@ $uiOrientation = 'landscape';
         }
     })();
     </script>
+    <link rel="stylesheet" href="<?= $assetService->getUrl('resources/css/showcase.css') ?>" />
+    <link rel="stylesheet" href="<?= $assetService->getUrl('resources/css/dark-theme.css') ?>" />
 </head>

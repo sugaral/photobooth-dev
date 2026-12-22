@@ -1,480 +1,220 @@
 "use strict";
 
-/* eslint no-var: "off", curly: "off", no-unused-vars: "off", n/no-unsupported-features/node-builtins: "off" */
-
-/**
- * Supplies smoothed face landmarks for the live beauty renderer.
- * Detection is intentionally throttled; rendering stays on the browser's
- * animation clock so a slow detector cannot block the camera preview.
- */
+// Anchor the asynchronous landmark result to the exact frame that produced it.
+// Between detections measure motion on each new camera frame, never on a timer.
 (function () {
-  'use strict';
-
-  var tracker = {
-    running: false,
-    paused: false,
-    pending: false,
-    timer: null,
-    abortController: null,
-    callback: null,
-    canvas: null,
-    context: null,
-    state: {
-      detected: false,
-      faces: [],
-      lastSeen: 0,
-      error: ''
+  const probe = document.createElement('canvas');
+  const probeCtx = probe.getContext('2d', {willReadFrequently: true});
+  const sample = document.createElement('canvas');
+  const sampleCtx = sample.getContext('2d', {willReadFrequently: true});
+  const empty = () => ({faces: [], detected: false, lastSeen: 0, error: ''});
+  let state = empty(), callback, running = false, paused = false;
+  let generation = 0, timer = 0, controller, anchor, lastSample;
+  let requestTime = -1, lastVideo = null;
+  const stats = { requests:0, detections:0, motionFrames:0, rejected:0, latency:0, age:0 };
+  const now = () => performance.now();
+  const maxAge = 215;
+  const mediaTime = v => v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames || v.currentTime : v.currentTime;
+  function luma(video, frame) {
+    const w = video.videoWidth > 960 ? 144 : 112, h = Math.round(w * video.videoHeight / video.videoWidth);
+    const time = mediaTime(video);
+    // A decoded-frame counter can advance before the browser presents the
+    // frame. Never substitute another bitmap when a specific image is given.
+    if (!frame && lastSample && lastVideo === video && lastSample.time === time && lastSample.w === w && lastSample.h === h) return lastSample;
+    if (probe.width !== w || probe.height !== h) {
+      probe.width = w;
+      probe.height = h;
+      probeCtx.imageSmoothingQuality='medium';
     }
-  };
-
-  // Keep detection high-frequency while the 60FPS optical offset tracker bridges
-  // any in-flight HTTP or camera frame interval so whitening stays locked onto moving skin.
-  var intervalMs = 25;
-  var lostHoldMs = 450;
-  var baseSmoothing = 0.72;
-  var optState = {
-    canvas: null,
-    ctx: null,
-    w: 72,
-    h: 40,
-    prevLuma: null,
-    currLuma: null,
-    capLuma: null,
-    lastVideoTime: -1,
-    dx: 0,
-    dy: 0,
-    lastFaceRef: null
-  };
-  function ensureOptSize(vw, vh) {
-    var w = 72;
-    var h = vw > 0 && vh > 0 ? Math.max(24, Math.min(72, Math.round(w * vh / vw))) : 40;
-    if (!optState.canvas) {
-      optState.canvas = document.createElement('canvas');
-      optState.ctx = optState.canvas.getContext('2d', {
-        willReadFrequently: true
-      });
-    }
-    if (optState.w !== w || optState.h !== h || !optState.currLuma || optState.currLuma.length !== w * h) {
-      optState.w = w;
-      optState.h = h;
-      optState.canvas.width = w;
-      optState.canvas.height = h;
-      optState.prevLuma = null;
-      optState.capLuma = null;
-      optState.currLuma = new Uint8Array(w * h);
-      optState.dx = 0;
-      optState.dy = 0;
-    }
-    return optState;
+    probeCtx.drawImage(frame || video,0,0,w,h);
+    const pixels = probeCtx.getImageData(0,0,w,h).data;
+    const data = new Uint8Array(w*h);
+    for (let i=0,j=0;i<data.length;i++,j+=4) data[i] = (77*pixels[j]+150*pixels[j+1]+29*pixels[j+2])>>8;
+    lastVideo = video;
+    return lastSample = {w,h,time,data};
   }
-  function sampleLuma(source, targetArr, w, h) {
-    optState.ctx.drawImage(source, 0, 0, w, h);
-    var data = optState.ctx.getImageData(0, 0, w, h).data;
-    if (!targetArr || targetArr.length !== w * h) {
-      targetArr = new Uint8Array(w * h);
-    }
-    for (var i = 0, p = 0; i < targetArr.length; i += 1, p += 4) {
-      targetArr[i] = data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29 >> 8;
-    }
-    return targetArr;
-  }
-  function computePatchShift(srcLuma, dstLuma, w, h, cxNorm, cyNorm, fwNorm, fhNorm, searchR) {
-    if (!srcLuma || !dstLuma || srcLuma.length !== w * h || dstLuma.length !== w * h) {
-      return [0, 0];
-    }
-    var cx = Math.round(cxNorm * w);
-    var cy = Math.round(cyNorm * h);
-    var rx = Math.max(3, Math.min(10, Math.round((fwNorm || 0.25) * w * 0.36)));
-    var ry = Math.max(3, Math.min(12, Math.round((fhNorm || 0.35) * h * 0.38)));
-    var x0 = Math.max(searchR, cx - rx);
-    var x1 = Math.min(w - 1 - searchR, cx + rx);
-    var y0 = Math.max(searchR, cy - ry);
-    var y1 = Math.min(h - 1 - searchR, cy + ry);
-    if (x1 <= x0 + 2 || y1 <= y0 + 2) return [0, 0];
-
-    var step = (x1 - x0) * (y1 - y0) > 120 ? 2 : 1;
-    function evalSad(ox, oy) {
-      var sad = 0;
-      var count = 0;
-      for (var y = y0; y <= y1; y += step) {
-        var rowSrc = y * w;
-        var rowDst = (y + oy) * w + ox;
-        for (var x = x0; x <= x1; x += step) {
-          var d = srcLuma[rowSrc + x] - dstLuma[rowDst + x];
-          sad += d < 0 ? -d : d;
-          count += 1;
-        }
+  // Block matching in video pixels. A coarse search handles a quick turn,
+  // then separate eye patches estimate the roll and apparent size change.
+  function motion(a,b,cx,cy,rx,ry,range,step,priorX=0,priorY=0) {
+    const w=a.w,h=a.h,src=a.data,dst=b.data;
+    cx=Math.round(cx); cy=Math.round(cy);
+    const x1=Math.max(0,cx-rx),x2=Math.min(w-1,cx+rx);
+    const y1=Math.max(0,cy-ry),y2=Math.min(h-1,cy+ry);
+    function cost(dx,dy) {
+      if (x1+dx<0 || x2+dx>=w || y1+dy<0 || y2+dy>=h || x1>=x2 || y1>=y2) return 255;
+      let sum=0,n=0,delta=dy*w+dx;
+      for(let y=y1;y<=y2;y+=step) for(let i=y*w+x1,end=y*w+x2;i<=end;i+=step){
+        sum+=Math.abs(src[i]-dst[i+delta]);n++;
       }
-      return { sad: sad, count: count };
+      return sum/n;
     }
-
-    var zeroRes = evalSad(0, 0);
-    var count = Math.max(1, zeroRes.count);
-    var zeroSad = zeroRes.sad;
-    if (zeroSad / count < 1.2) return [0, 0];
-
-    var bestSad = zeroSad;
-    var bestDx = 0;
-    var bestDy = 0;
-    for (var dy = -searchR; dy <= searchR; dy += 1) {
-      for (var dx = -searchR; dx <= searchR; dx += 1) {
-        if (dx === 0 && dy === 0) continue;
-        var s = evalSad(dx, dy).sad;
-        if (s < bestSad) {
-          bestSad = s;
-          bestDx = dx;
-          bestDy = dy;
-        }
+    let dx=Math.round(priorX),dy=Math.round(priorY),err=cost(dx,dy);
+    function check(x,y){ const e=cost(x,y);if(e<err){dx=x;dy=y;err=e;} }
+    if(err>1.3) {
+      const spread=range>6 && rx>=8 ? 2 : 1;
+      const u=dx,v=dy,r=Math.ceil(range/spread)*spread;
+      // Always include zero vertical motion. With a small face, skipping
+      // the correct row by even one sample can jump from an eye to a brow.
+      for(let x=u-r;x<=u+r;x++)check(x,v);
+      for(let y=v-r;y<=v+r;y+=spread)for(let x=u-r;x<=u+r;x+=spread)check(x,y);
+      const bx=dx,by=dy;
+      for(let y=by-1;y<=by+1;y++) for(let x=bx-1;x<=bx+1;x++) check(x,y);
+    }
+    const sub=(p,q)=>Math.max(-.5,Math.min(.5,(p-q)*.5/Math.max(1,p+q-2*err)));
+    return err<1 ? [dx,dy,err] : [dx+sub(cost(dx-1,dy),cost(dx+1,dy)),dy+sub(cost(dx,dy-1),cost(dx,dy+1)),err];
+  }
+  // If translation alone leaves a large residual, verify an in-plane turn
+  // on the full facial patch. Compare pixel values with bilinear sampling.
+  function refit(a,b,x,y,fw,fh,tx,ty){
+    const w=a.w,h=a.h,src=a.data,dst=b.data;
+    const left=Math.round(x-fw*.31),right=Math.round(x+fw*.31);
+    const top=Math.round(y-fh*.30),bottom=Math.round(y+fh*.30);
+    if(left<0||top<0||right>=w||bottom>=h)return null;
+    const step=Math.max(1,Math.round(fw/14));
+    function score(dx,dy,c,s){
+      let err=0,n=0;
+      for(let j=top;j<=bottom;j+=step)for(let i=left;i<=right;i+=step){
+        const u=x+dx+c*(i-x)-s*(j-y),v=y+dy+s*(i-x)+c*(j-y);
+        if(u<0||u>=w-1||v<0||v>=h-1)return 255;
+        const k=(v|0)*w+(u|0),fx=u-(u|0),fy=v-(v|0);
+        const l=(1-fx)*dst[k]+fx*dst[k+1],r=(1-fx)*dst[k+w]+fx*dst[k+w+1];
+        err+=Math.abs(src[j*w+i]-l*(1-fy)-r*fy);
+        n++;
+      }
+      return err/n;
+    }
+    const baseline=score(tx,ty,1,0);
+    if(baseline<5)return null;
+    let best=baseline,dx=tx,dy=ty,angle=0,scale=1;
+    for(const phi of [-.32,-.21,-.11,0,.11,.21,.32]){
+      const c=Math.cos(phi),s=Math.sin(phi);
+      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+        const u=tx+i*.65,v=ty+j*.65,d=score(u,v,c,s);
+        if(d<best){best=d;dx=u;dy=v;angle=phi;}
       }
     }
-
-    // Reject noisy lighting jitter unless motion match clearly improves SAD over stationary
-    if ((bestDx === 0 && bestDy === 0) || bestSad >= zeroSad * 0.90 - count * 0.35) {
-      return [0, 0];
+    const theta=angle;
+    for(const phi of [theta-.045,theta,theta+.045])for(const k of [.92,.96,1,1.04,1.08]){
+      const d=score(dx,dy,Math.cos(phi)*k,Math.sin(phi)*k);
+      if(d<best){best=d;scale=k;angle=phi;}
     }
-
-    var subDx = bestDx;
-    var subDy = bestDy;
-    if (Math.abs(bestDx) < searchR) {
-      var sL = evalSad(bestDx - 1, bestDy).sad;
-      var sR = evalSad(bestDx + 1, bestDy).sad;
-      var denomX = sL + sR - 2 * bestSad;
-      if (denomX > 0) subDx += Math.max(-0.5, Math.min(0.5, 0.5 * (sL - sR) / denomX));
-    }
-    if (Math.abs(bestDy) < searchR) {
-      var sU = evalSad(bestDx, bestDy - 1).sad;
-      var sD = evalSad(bestDx, bestDy + 1).sad;
-      var denomY = sU + sD - 2 * bestSad;
-      if (denomY > 0) subDy += Math.max(-0.5, Math.min(0.5, 0.5 * (sU - sD) / denomY));
-    }
-    return [subDx / w, subDy / h];
+    if(best>12 || best>baseline*.82)return null;
+    return [dx,dy,Math.cos(angle)*scale,Math.sin(angle)*scale,best];
   }
-  function shiftFace(face, shiftX, shiftY) {
-    if (!face || !face.bounds || !face.bounds.center) return face;
-    if (Math.abs(shiftX) < 1e-5 && Math.abs(shiftY) < 1e-5) return face;
-    return {
-      bounds: {
-        center: [face.bounds.center[0] + shiftX, face.bounds.center[1] + shiftY],
-        size: face.bounds.size
-      },
-      eyes: face.eyes && face.eyes.left && face.eyes.right ? {
-        left: {
-          center: [face.eyes.left.center[0] + shiftX, face.eyes.left.center[1] + shiftY],
-          width: face.eyes.left.width,
-          height: face.eyes.left.height
-        },
-        right: {
-          center: [face.eyes.right.center[0] + shiftX, face.eyes.right.center[1] + shiftY],
-          width: face.eyes.right.width,
-          height: face.eyes.right.height
+  function track(face,a,b,age) {
+    if (!face.bounds || !face.eyes || !face.jaw || !face.contour || face.contour.length<12) return null;
+    const w=a.w,h=a.h,c=face.bounds.center,size=face.bounds.size;
+    const x=c[0]*w,y=c[1]*h,fw=size[0]*w,fh=size[1]*h;
+    if(fw<6 || fh<6 || w!==b.w || h!==b.h || !Number.isFinite(x+y+fw+fh)) return null;
+    let tx=0,ty=0,cos=1,sin=0,error=0,eyesAgree=false,adjusted=false;
+    if(a!==b){
+      const radius=Math.min(26,Math.max(17,Math.round(fw*1.19)));
+      const shift=motion(a,b,x,y,Math.min(11,Math.round(fw*.36)),Math.min(12,Math.round(fh*.34)),radius,2);
+      [tx,ty,error]=shift;
+      if(error>8 && error<42) {
+        const fit=refit(a,b,x,y,fw,fh,tx,ty);
+        if(fit){[tx,ty,cos,sin,error]=fit;adjusted=true;eyesAgree=error<10;}
+      }
+      if(error>=28 || (error>15 && Math.hypot(tx,ty)>fw*.55)) return null;
+      const left=face.eyes.left.center, right=face.eyes.right.center;
+      const dx=(right[0]-left[0])*w,dy=(right[1]-left[1])*h,dist=dx*dx+dy*dy;
+      if(!adjusted && dist>55 && error>2) {
+        const r=Math.min(5,Math.max(2,Math.round(fw*.13)));
+        const l=motion(a,b,left[0]*w,left[1]*h,r,r,3,1,tx,ty);
+        const q=motion(a,b,right[0]*w,right[1]*h,r,r,3,1,tx,ty);
+        const ex=q[0]-l[0],ey=q[1]-l[1];
+        if(l[2]<20 && q[2]<20 && Math.hypot(ex,ey)<.16*Math.sqrt(dist) &&
+          Math.hypot(l[0]-tx,l[1]-ty)<3 && Math.hypot(q[0]-tx,q[1]-ty)<3){
+          eyesAgree=l[2]<13 && q[2]<13 && Math.hypot(l[0]-tx,l[1]-ty)<1.6 && Math.hypot(q[0]-tx,q[1]-ty)<1.6;
+          cos+=.65*(dx*ex+dy*ey)/dist;
+          sin=.65*(dx*ey-dy*ex)/dist;
+          tx=tx*.5+(l[0]+q[0])*.25;ty=ty*.5+(l[1]+q[1])*.25;
         }
-      } : face.eyes,
-      jaw: face.jaw ? {
-        left: [face.jaw.left[0] + shiftX, face.jaw.left[1] + shiftY],
-        right: [face.jaw.right[0] + shiftX, face.jaw.right[1] + shiftY],
-        chin: [face.jaw.chin[0] + shiftX, face.jaw.chin[1] + shiftY]
-      } : face.jaw
-    };
-  }
-  function getEndpoint() {
-    var apiRoot = '';
-    if (window.environment && window.environment.publicFolders && window.environment.publicFolders.api) {
-      apiRoot = window.environment.publicFolders.api;
+      }
     }
-    if (!apiRoot) apiRoot = 'api';
-    return apiRoot.replace(/\/$/, '') + '/alignCheck.php';
+    const point=p=>[(x+tx+cos*(p[0]*w-x)-sin*(p[1]*h-y))/w,
+      (y+ty+sin*(p[0]*w-x)+cos*(p[1]*h-y))/h];
+    const eye=e=>({...e,center:point(e.center)});
+    // A good translation of a textured patch can bridge a slow detection.
+    // Require current eye agreement for moving faces and fade geometry first.
+    const travel=Math.hypot(tx,ty)/fw;
+    const steady=error<6 && travel<.09;
+    const aligned=steady || (error<10 && eyesAgree && travel<1.1);
+    const expiry=aligned ? maxAge : 140;
+    if(age>=expiry)return null;
+    const reliability=Math.min(1,(expiry-age)/40,Math.max(0,(28-error)/15));
+    const fresh=steady && error<2 ? 1 : Math.max(0,Math.min(1,(140-age)/55));
+    return {...face,confidence:reliability,warpConfidence:adjusted?0:reliability*fresh*Math.max(0,1-travel*3),
+      bounds:{center:point(c),size:[size[0]*Math.hypot(cos,sin),size[1]*Math.hypot(cos,sin)]},
+      contour:face.contour.map(point),protect:(face.protect||[]).map(poly=>poly.map(point)),
+      eyes:{left:eye(face.eyes.left),right:eye(face.eyes.right)},
+      jaw:{left:point(face.jaw.left),right:point(face.jaw.right),chin:point(face.jaw.chin)}};
   }
-  function getVideo() {
-    return document.getElementById('preview--video');
+  function publish(faces,error='') {
+    state={detected:faces.length>0,faces,lastSeen:faces.length?Date.now():0,error};
+    if(callback) callback(state);
   }
-  function ensureCanvas() {
-    if (!tracker.canvas) {
-      tracker.canvas = document.createElement('canvas');
-      tracker.context = tracker.canvas.getContext('2d', {
-        willReadFrequently: false
-      });
-    }
-    return tracker.canvas;
-  }
-  function captureFrame() {
-    var video = getVideo();
-    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
-
-    // 256px allows sub-20ms MediaPipe detection & tiny payload while preserving full normalized precision
-    var maxDimension = 256;
-    var scale = Math.min(1, maxDimension / Math.max(video.videoWidth, video.videoHeight));
-    var width = Math.max(160, Math.round(video.videoWidth * scale));
-    var height = Math.max(120, Math.round(video.videoHeight * scale));
-    var canvas = ensureCanvas();
-    canvas.width = width;
-    canvas.height = height;
+  async function detect(token) {
+    if(!running || paused || token!==generation) return;
+    let delay=4;
     try {
-      tracker.context.drawImage(video, 0, 0, width, height);
-      ensureOptSize(video.videoWidth, video.videoHeight);
-      optState.capLuma = sampleLuma(canvas, optState.capLuma, optState.w, optState.h);
-      return canvas.toDataURL('image/jpeg', 0.45);
-    } catch (error) {
-      tracker.state.error = 'capture_failed';
-      return null;
-    }
-  }
-  function blendPoint(previous, next, k) {
-    if (!previous || !next) return next;
-    var alpha = k !== undefined ? k : baseSmoothing;
-    return [previous[0] + (next[0] - previous[0]) * alpha, previous[1] + (next[1] - previous[1]) * alpha];
-  }
-  function blendFace(previous, next) {
-    if (!previous) {
-      next._time = Date.now();
-      next._vx = 0;
-      next._vy = 0;
-      return next;
-    }
-    var oldCenter = faceCenter(previous);
-    var newCenter = faceCenter(next);
-    var distance = Math.hypot(oldCenter[0] - newCenter[0], oldCenter[1] - newCenter[1]);
-    
-    // Dynamic adaptive alpha: when moving fast, snap quickly (up to 0.88); when static, stabilize at 0.55
-    var alpha = Math.min(0.88, Math.max(0.55, distance * 6.0));
-    var now = Date.now();
-    var dt = Math.max(0.016, (now - (previous._time || now)) / 1000);
-    
-    var result = {
-      contour: [],
-      protect: next.protect || (previous ? previous.protect : []),
-      eyes: next.eyes || previous.eyes,
-      bounds: next.bounds || previous.bounds,
-      jaw: next.jaw || (previous ? previous.jaw : null),
-      _time: now,
-      _vx: (newCenter[0] - oldCenter[0]) / dt,
-      _vy: (newCenter[1] - oldCenter[1]) / dt
-    };
-    var oldContour = previous.contour || [];
-    var newContour = next.contour || [];
-    for (var i = 0; i < newContour.length; i += 1) {
-      result.contour.push(blendPoint(oldContour[i], newContour[i], alpha));
-    }
-    if (next.eyes && previous.eyes) {
-      result.eyes = {};
-      ['left', 'right'].forEach(function (side) {
-        if (!next.eyes[side] || !previous.eyes[side]) {
-          result.eyes[side] = next.eyes[side] || previous.eyes[side];
-          return;
-        }
-        result.eyes[side] = {
-          center: blendPoint(previous.eyes[side].center, next.eyes[side].center, alpha),
-          width: previous.eyes[side].width + (next.eyes[side].width - previous.eyes[side].width) * alpha,
-          height: previous.eyes[side].height + (next.eyes[side].height - previous.eyes[side].height) * alpha
-        };
-      });
-    }
-    if (next.jaw && previous.jaw) {
-      result.jaw = {
-        left: blendPoint(previous.jaw.left, next.jaw.left, alpha),
-        right: blendPoint(previous.jaw.right, next.jaw.right, alpha),
-        chin: blendPoint(previous.jaw.chin, next.jaw.chin, alpha)
-      };
-    }
-    return result;
-  }
-  function faceCenter(face) {
-    if (face && face.bounds && face.bounds.center) return face.bounds.center;
-    return [0.5, 0.5];
-  }
-  function smoothFaces(nextFaces) {
-    var previousFaces = tracker.state.faces || [];
-    return (nextFaces || []).map(function (face, index) {
-      var previous = previousFaces[index];
-      if (!previous) return face;
-      var oldCenter = faceCenter(previous);
-      var newCenter = faceCenter(face);
-      var distance = Math.hypot(oldCenter[0] - newCenter[0], oldCenter[1] - newCenter[1]);
-      return distance < 0.35 ? blendFace(previous, face) : face;
-    });
-  }
-  function publish() {
-    if (typeof tracker.callback === 'function') tracker.callback(tracker.state);
-  }
-  function schedule(delay) {
-    clearTimeout(tracker.timer);
-    if (tracker.running && !tracker.paused) tracker.timer = setTimeout(detect, delay || intervalMs);
-  }
-  function detect() {
-    if (!tracker.running || tracker.paused || tracker.pending) return;
-    var image = captureFrame();
-    if (!image) {
-      schedule(100);
-      return;
-    }
-    tracker.pending = true;
-    if (typeof AbortController !== 'undefined') {
-      tracker.abortController = new AbortController();
-    }
-    fetch(getEndpoint(), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        image: image
-      }),
-      signal: tracker.abortController ? tracker.abortController.signal : undefined,
-      cache: 'no-store'
-    }).then(function (response) {
-      if (!response.ok) throw new Error('face_align_http_' + response.status);
-      return response.json();
-    }).then(function (payload) {
-      if (!tracker.running) return;
-      var faces = Array.isArray(payload.faces) ? payload.faces : [];
-      if (faces.length) {
-        var smoothed = smoothFaces(faces);
-        tracker.state.faces = smoothed;
-        tracker.state.detected = true;
-        tracker.state.lastSeen = Date.now();
-        tracker.state.error = '';
-
-        // Compensate immediately for head motion that occurred while /align was in flight
-        var video = getVideo();
-        var primary = smoothed[0];
-        if (video && video.readyState >= 2 && video.videoWidth && video.videoHeight && primary && primary.bounds && primary.bounds.center && optState.capLuma) {
-          ensureOptSize(video.videoWidth, video.videoHeight);
-          if (optState.capLuma.length === optState.w * optState.h) {
-            optState.currLuma = sampleLuma(video, optState.currLuma, optState.w, optState.h);
-            var flight = computePatchShift(
-              optState.capLuma,
-              optState.currLuma,
-              optState.w,
-              optState.h,
-              primary.bounds.center[0],
-              primary.bounds.center[1],
-              primary.bounds.size ? primary.bounds.size[0] : 0.25,
-              primary.bounds.size ? primary.bounds.size[1] : 0.35,
-              6
-            );
-            optState.dx = flight[0];
-            optState.dy = flight[1];
-            if (!optState.prevLuma || optState.prevLuma.length !== optState.currLuma.length) {
-              optState.prevLuma = new Uint8Array(optState.currLuma.length);
-            }
-            optState.prevLuma.set(optState.currLuma);
-            optState.lastVideoTime = video.currentTime || 0;
-            optState.lastFaceRef = primary;
-          }
-        }
-      } else if (Date.now() - tracker.state.lastSeen > lostHoldMs) {
-        tracker.state.faces = [];
-        tracker.state.detected = false;
-        tracker.state.error = payload.reason || '';
-        optState.dx = 0;
-        optState.dy = 0;
-        optState.lastFaceRef = null;
+      const video=document.getElementById('preview--video');
+      if(!video || !video.videoWidth || video.readyState<2){delay=55;return;}
+      const time=mediaTime(video);
+      if(requestTime===time && lastVideo===video){delay=6;return;}
+      requestTime=time;
+      const captured=now();
+      const scale=Math.min(1,336/Math.max(video.videoWidth,video.videoHeight));
+      const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale);
+      if(sample.width!==w||sample.height!==h){sample.width=w;sample.height=h;}
+      sampleCtx.drawImage(video,0,0,w,h);
+      const ref=luma(video,sample);
+      const ac=controller=new AbortController();
+      const timeout=setTimeout(()=>ac.abort(),900);
+      let reply;
+      try {
+        stats.requests++;
+        const api=(window.environment?.publicFolders?.api || 'api').replace(/\/$/,'');
+        const r=await fetch(api+'/alignCheck.php',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({image:sample.toDataURL('image/jpeg',.79)}),cache:'no-store'});
+        if(!r.ok) throw Error('align');
+        reply=await r.json();
+      } finally {clearTimeout(timeout);}
+      if(token!==generation) return;
+      stats.latency=now()-captured;
+      const faces=(reply.faces||[]).filter(f=>f.bounds?.size).sort((l,r)=>r.bounds.size[0]-l.bounds.size[0]).slice(0,2);
+      if(!faces.length || stats.latency>maxAge){
+        anchor=null;publish([],reply.reason||'');delay=reply.reason==='service_unreachable'?350:12;
+      }else{
+        stats.detections++;
+        anchor={ref,faces,captured};
+        publish(faces);
+        delay=Math.max(0,14-stats.latency);
       }
-      publish();
-    })["catch"](function (error) {
-      if (error && error.name === 'AbortError') return;
-      if (Date.now() - tracker.state.lastSeen > lostHoldMs) {
-        tracker.state.faces = [];
-        tracker.state.detected = false;
-      }
-      tracker.state.error = 'service_unavailable';
-      publish();
-    })["finally"](function () {
-      tracker.pending = false;
-      tracker.abortController = null;
-      var delay = tracker.state.error === 'service_unavailable' ? 1000 : intervalMs;
-      schedule(delay);
-    });
+    }catch(e){if(token===generation){anchor=null;publish([],'service_unavailable');delay=180;}}
+    finally {if(token===generation && running && !paused)timer=setTimeout(()=>detect(token),delay);}
   }
-  window.faceBeautyTracker = {
-    start: function start(callback) {
-      this.stop();
-      tracker.callback = callback;
-      tracker.running = true;
-      tracker.paused = false;
-      tracker.state = {
-        detected: false,
-        faces: [],
-        lastSeen: 0,
-        error: ''
-      };
-      detect();
-    },
-    pause: function pause() {
-      tracker.paused = true;
-      clearTimeout(tracker.timer);
-      tracker.timer = null;
-      if (tracker.abortController) tracker.abortController.abort();
-      tracker.abortController = null;
-      tracker.pending = false;
-    },
-    resume: function resume() {
-      if (!tracker.running || !tracker.paused) return;
-      tracker.paused = false;
-      detect();
-    },
-    stop: function stop() {
-      tracker.running = false;
-      tracker.paused = false;
-      clearTimeout(tracker.timer);
-      tracker.timer = null;
-      if (tracker.abortController) tracker.abortController.abort();
-      tracker.abortController = null;
-      tracker.pending = false;
-      tracker.callback = null;
-      optState.prevLuma = null;
-      optState.capLuma = null;
-      optState.lastVideoTime = -1;
-      optState.dx = 0;
-      optState.dy = 0;
-      optState.lastFaceRef = null;
-      tracker.state = {
-        detected: false,
-        faces: [],
-        lastSeen: 0,
-        error: ''
-      };
-    },
-    getRenderFace: function getRenderFace(video) {
-      var primary = tracker.state.faces && tracker.state.faces.length ? tracker.state.faces[0] : null;
-      if (!primary || !primary.bounds || !primary.bounds.center) return primary;
-      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return primary;
-
-      ensureOptSize(video.videoWidth, video.videoHeight);
-      var vTime = video.currentTime || 0;
-      if (optState.lastVideoTime !== vTime || !optState.prevLuma || optState.lastFaceRef !== primary) {
-        optState.currLuma = sampleLuma(video, optState.currLuma, optState.w, optState.h);
-        if (optState.prevLuma && optState.lastFaceRef === primary) {
-          var fw = primary.bounds.size ? primary.bounds.size[0] : 0.25;
-          var fh = primary.bounds.size ? primary.bounds.size[1] : 0.35;
-          var step = computePatchShift(
-            optState.prevLuma,
-            optState.currLuma,
-            optState.w,
-            optState.h,
-            primary.bounds.center[0] + optState.dx,
-            primary.bounds.center[1] + optState.dy,
-            fw,
-            fh,
-            4
-          );
-          var maxX = Math.max(0.10, fw * 0.75);
-          var maxY = Math.max(0.10, fh * 0.75);
-          optState.dx = Math.max(-maxX, Math.min(maxX, optState.dx + step[0]));
-          optState.dy = Math.max(-maxY, Math.min(maxY, optState.dy + step[1]));
-        } else if (optState.lastFaceRef !== primary) {
-          optState.dx = 0;
-          optState.dy = 0;
-        }
-        var tmp = optState.prevLuma;
-        optState.prevLuma = optState.currLuma;
-        optState.currLuma = tmp || new Uint8Array(optState.w * optState.h);
-        optState.lastVideoTime = vTime;
-        optState.lastFaceRef = primary;
-      }
-      return shiftFace(primary, optState.dx, optState.dy);
-    },
-    getState: function getState() {
-      return tracker.state;
-    }
+  function clear() {
+    generation++;clearTimeout(timer);controller?.abort();controller=null;
+    requestTime=-1;anchor=null;lastSample=null;lastVideo=null;state=empty();
+  }
+  function renderFaces(video, frame){
+    if(!anchor || paused || !running || !video?.videoWidth || video.readyState<2) return [];
+    const age=stats.age=now()-anchor.captured;
+    if(age>=maxAge) return [];
+    const sample=luma(video,frame);
+    if(anchor.sample===sample) return anchor.output;
+    stats.motionFrames++;
+    const faces=anchor.faces.map(f=>track(f,anchor.ref,sample,age)).filter(Boolean);
+    stats.rejected+=anchor.faces.length-faces.length;
+    anchor.sample=sample;anchor.output=faces;
+    return faces;
+  }
+  window.faceBeautyTracker={
+    start(cb){clear();callback=cb;running=true;paused=false;detect(generation);},
+    pause(){paused=true;clear();},resume(){if(running&&paused){paused=false;detect(generation);}},
+    stop(){running=false;paused=false;clear();callback=null;},
+    getRenderFace:v=>renderFaces(v)[0]||null,getRenderFaces:renderFaces,
+    getState:()=>state,revision:()=>anchor && now()-anchor.captured<maxAge?1:0,stats
   };
 })();

@@ -338,7 +338,7 @@ const shellCommand = function ($mode, $filename = '') {
 };
 
 function initDirtyTracking() {
-    const $fields = $('.adminSection').find('input, select, textarea').not('[type="hidden"]');
+    const $fields = $('.adminSection').find('input, select, textarea').not('[type="hidden"], [data-ignore-dirty="true"]');
 
     $fields.each(function () {
         const $el = $(this);
@@ -346,6 +346,9 @@ function initDirtyTracking() {
     });
 
     $(document).on('change input', '.adminSection input, .adminSection select, .adminSection textarea', function () {
+        if ($(this).is('[data-ignore-dirty="true"]')) {
+            return;
+        }
         updateDirtyState($(this));
     });
 

@@ -4,6 +4,8 @@
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 otherwise paints a download progress bar for each local probe.
+$ProgressPreference = 'SilentlyContinue'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $runDirectory = Join-Path $projectRoot 'var/run'
 $logDirectory = Join-Path $projectRoot 'var/log'
@@ -173,20 +175,25 @@ function Stop-ServiceProcesses {
     return $stoppedAny
 }
 
-function Test-ServicesHealthy {
-    $aiPort = Get-SavedPort $aiPortPath 8001
-    $webPort = Get-SavedPort $webPortPath 8000
-    $aiOk = $false
-    $webOk = $false
-    try {
-        $health = Invoke-RestMethod "http://127.0.0.1:$aiPort/ready" -TimeoutSec 2 -ErrorAction Stop
-        if ($health.status -eq 'ok') { $aiOk = $true }
-    } catch {}
-    try {
-        $page = Invoke-WebRequest "http://127.0.0.1:$webPort/" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
-        if ($page.StatusCode -eq 200) { $webOk = $true }
-    } catch {}
-    return ($aiOk -and $webOk)
+function Get-PhotoboothWebStatus([int]$Port, [int]$TimeoutSec = 3) {
+    # Exercise the actual PHP entry point without transferring the kiosk HTML.
+    $response = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/" -Method Head -UseBasicParsing -TimeoutSec $TimeoutSec -ErrorAction Stop
+    return [int]$response.StatusCode
+}
+
+function Get-PhotoboothReadiness([int]$AiPort, [int]$WebPort, [int]$TimeoutSec = 3) {
+    $health = Invoke-RestMethod -Uri "http://127.0.0.1:$AiPort/ready" -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
+    if ($health.status -ne 'ok') { throw "AI 服务尚未响应正常状态 (端口 $AiPort)" }
+    $statusCode = Get-PhotoboothWebStatus -Port $WebPort -TimeoutSec $TimeoutSec
+    if ($statusCode -ne 200) { throw "网页服务返回 HTTP $statusCode (端口 $WebPort)" }
+    # Model warm-up runs on a background thread. The homepage can open immediately.
+    return $health
+}
+
+function Get-PhotoboothAiMessage($Health) {
+    if ($Health.warmup_error) { return "模型预热失败，请检查 var/log/ai.stdout.log。$($Health.warmup_error)" }
+    if ($Health.warm -eq $false) { return '模型正在后台预热，首次使用 AI 功能可能需要稍候。' }
+    return '服务已就绪'
 }
 
 # --- 处理 status ---
@@ -214,12 +221,11 @@ if ($Action -eq 'status') {
 
     try {
         $health = Invoke-RestMethod "http://127.0.0.1:$aiPort/ready" -TimeoutSec 2 -ErrorAction Stop
-        if ($health.status -eq 'ok') { $aiHealth = '健康就绪' }
+        if ($health.status -eq 'ok') { $aiHealth = Get-PhotoboothAiMessage $health }
     } catch {}
 
     try {
-        $page = Invoke-WebRequest "http://127.0.0.1:$webPort/" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
-        if ($page.StatusCode -eq 200) { $webHealth = '响应正常 (HTTP 200)' }
+        if ((Get-PhotoboothWebStatus -Port $webPort) -eq 200) { $webHealth = '响应正常 (HTTP 200)' }
     } catch {}
 
     Write-Host "================ 服务状态 ================" -ForegroundColor Cyan
@@ -272,14 +278,19 @@ if ($Action -eq 'restart') {
 $startExitFlag = Join-Path $projectRoot 'admin_exit.flag'
 if (Test-Path -LiteralPath $startExitFlag) { Remove-Item -LiteralPath $startExitFlag -Force -ErrorAction SilentlyContinue }
 # 1. 检查是否已经处于正常运行状态
-if (Test-ServicesHealthy) {
-    $activeWebPort = Get-SavedPort $webPortPath 8000
-    $activeAiPort = Get-SavedPort $aiPortPath 8001
+$activeWebPort = Get-SavedPort $webPortPath 8000
+$activeAiPort = Get-SavedPort $aiPortPath 8001
+$activeHealth = $null
+try {
+    $activeHealth = Get-PhotoboothReadiness -AiPort $activeAiPort -WebPort $activeWebPort
+} catch { Write-Verbose $_.Exception.Message }
+if ($activeHealth) {
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "[提示] Photobooth 服务已在正常运行中，无需重复启动。" -ForegroundColor Green
     Write-Host "  Photobooth 首页:  http://127.0.0.1:$activeWebPort/" -ForegroundColor Cyan
     Write-Host "  管理后台:         http://127.0.0.1:$activeWebPort/admin/" -ForegroundColor Cyan
     Write-Host "  AI 引擎接口:      http://127.0.0.1:$activeAiPort/ready" -ForegroundColor Cyan
+    Write-Host "  AI 状态:          $(Get-PhotoboothAiMessage $activeHealth)" -ForegroundColor Cyan
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "提示: 如需重启服务，可运行 .\restart.ps1" -ForegroundColor Yellow
     Write-Host "      如需停止服务，可运行 .\stop.ps1" -ForegroundColor Yellow
@@ -364,6 +375,7 @@ try {
 
     $ready = $false
     $deadline = (Get-Date).AddSeconds(240)
+    $nextNotice = (Get-Date).AddSeconds(15)
     $lastReadinessError = ''
     while ((Get-Date) -lt $deadline) {
         $failure = Get-ServiceFailure $ai 'AI' (Join-Path $logDirectory 'ai.stderr.log')
@@ -371,10 +383,16 @@ try {
         $failure = Get-ServiceFailure $web 'Web' (Join-Path $logDirectory 'web.stderr.log')
         if ($failure) { throw $failure }
         try {
-            $health = Invoke-RestMethod "http://127.0.0.1:$aiPort/ready" -TimeoutSec 2
-            $page = Invoke-WebRequest "http://127.0.0.1:$webPort/" -UseBasicParsing -TimeoutSec 10
-            if ($health.status -eq 'ok' -and $health.warm -ne $false -and $page.StatusCode -eq 200) { $ready = $true; break }
-        } catch { $lastReadinessError = $_.Exception.Message }
+            $health = Get-PhotoboothReadiness -AiPort $aiPort -WebPort $webPort -TimeoutSec 10
+            $ready = $true
+            break
+        } catch {
+            $lastReadinessError = $_.Exception.Message
+            if ((Get-Date) -ge $nextNotice) {
+                Write-Host "仍在等待本地服务启动。$lastReadinessError" -ForegroundColor Yellow
+                $nextNotice = (Get-Date).AddSeconds(15)
+            }
+        }
         Start-Sleep -Milliseconds 500
     }
     if (!$ready) { throw "服务未能成功就绪: $lastReadinessError`n请查看日志目录: $logDirectory" }
@@ -406,6 +424,7 @@ try {
 
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "Photobooth 本地服务启动成功！" -ForegroundColor Green
+    Write-Host "  AI 状态:          $(Get-PhotoboothAiMessage $health)" -ForegroundColor Cyan
     Write-Host "  Photobooth 首页:  http://127.0.0.1:$webPort/" -ForegroundColor Cyan
     Write-Host "  管理后台:         http://127.0.0.1:$webPort/admin/" -ForegroundColor Cyan
     Write-Host "  AI 引擎接口:      http://127.0.0.1:$aiPort/ready" -ForegroundColor Cyan

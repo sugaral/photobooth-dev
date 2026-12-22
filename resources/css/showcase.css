@@ -1,0 +1,180 @@
+/* Local exhibition mode. Home effects stop as soon as the camera is active. */
+body .stage.lens-home.stage--active {
+  --sea:#6df9dc; --ink:#edf8ff;
+  background:radial-gradient(ellipse at 80% 0%,#1d3653 0%,transparent 57%),linear-gradient(145deg,#071422,#0b1b32 55%,#091422)!important;
+  color:var(--ink); overflow:hidden!important; isolation:isolate;
+}
+.lens-home:not(.stage--active) *{animation-play-state:paused!important}
+body .lens-home .flat-background-decorations,body .lens-home .stage-start__text,
+body .lens-home .start-tech-layer,body .lens-home .start-tech-grid,
+body .stage.lens-home::before,body .stage.lens-home::after {display:none!important}
+.lens-aurora{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;
+ background-image:radial-gradient(#9efdf622 1px,transparent 1.4px);background-size:26px 26px}
+.lens-aurora i{position:absolute;width:94vw;height:32vw;border:1px solid #8ce9ff40;border-radius:50%;left:-23vw;
+ top:56%;box-shadow:0 0 70px #0fb8eb32,inset 0 0 70px #0fb8eb24;transform:rotate(-19deg);animation:lens-orbit 11s ease-in-out infinite alternate}
+.lens-aurora i+ i{top:26%;left:44%;animation-delay:-6s;border-color:#a391ff55;box-shadow:0 0 90px #7a6eff35}
+@keyframes lens-orbit {to{transform:translate3d(5vw,-5vh,0) rotate(-9deg)}}
+body .stage.lens-home .flat-header{
+  position:absolute!important;left:5.5vw!important;right:5.5vw!important;top:1.7vh!important;height:clamp(58px,8.7vh,90px)!important;
+  width:auto!important;background:none!important;box-shadow:none!important;padding:0!important;border:0!important;
+  border-bottom:1px solid #b6dff32e!important;border-radius:0!important;backdrop-filter:none!important;z-index:3;
+}
+body .lens-home .flat-logo-box{background:white!important;border:0!important;box-shadow:none!important;border-radius:50%!important}
+body .stage.lens-home :is(.flat-title,.flat-clock,.flat-school,.flat-meta,#networkStatusText,.flat-clock i,.flat-clock span){color:#ebf7ff!important}
+body .stage.lens-home .flat-status{background:none!important;color:#80ffdc!important}
+body .stage.lens-home #btnEnterStandby, body .stage.lens-home .flat-clock {background:#ffffff0e!important;border:1px solid #a6c5e333!important;color:#f1f8ff!important;min-height:46px;box-shadow:none!important}
+body .stage.lens-home #btnEnterStandby i{color:var(--sea)!important}
+body .stage.lens-home .stage-inner {
+  position:absolute!important; inset:max(12vh,85px) 5.5vw 4vh!important; z-index:2!important; display:block!important;
+  padding:0!important; margin:0!important; width:auto!important; max-width:none!important; height:auto!important; transform:none!important;
+}
+body .stage.lens-home .stage-start__actions,body .stage.lens-home .mode-portal{
+ width:100%!important;height:100%!important;max-width:none!important;max-height:none!important; padding:0!important;margin:0!important;
+ position:static!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:center!important;gap:0!important;transform:none!important}
+body .stage.lens-home .mode-portal__header{display:flex!important;align-items:center;justify-content:space-between;
+  padding:0!important;margin:0 0 3vh!important;color:#fff!important;text-align:left!important;flex:none}
+.lens-heading,.lens-tip{display:flex;align-items:center;gap:1.2vw;margin:0}
+.lens-heading h1{font:700 clamp(28px,3.15vw,70px)/1.25 "Microsoft YaHei",sans-serif!important;color:#fff!important;
+ letter-spacing:.06em;margin:0!important}
+.lens-english{color:var(--sea);font:600 clamp(12px,1.1vw,22px)/1.2 Arial;letter-spacing:.22em}
+.lens-aperture{height:clamp(30px,3.1vw,70px);aspect-ratio:1;display:block;border-radius:50%;
+ background:repeating-conic-gradient(from 14deg,var(--sea) 0 14deg, transparent 14deg 22.5deg);
+ mask:radial-gradient(transparent 34%,black 36%);animation:lens-spin 28s linear infinite}
+@keyframes lens-spin{to{transform:rotate(360deg)}}
+.lens-tip{color:#c2d4ed;gap:.65em;font-size:clamp(15px,1.38vw,23px)}
+.lens-tip i{color:var(--sea)}
+.lens-modes{width:100%;display:grid;grid-template-columns:repeat(var(--lens-count,3),minmax(0,1fr));gap:clamp(16px,2vw,45px);min-height:0;height:min(65vh,46vw)}
+.lens-mode{position:relative;overflow:hidden;isolation:isolate;cursor:pointer;touch-action:manipulation;
+ border-radius:clamp(24px,2.25vw,42px);background:#192841;box-shadow:0 17px 50px #0004;transition:transform .22s}
+.lens-mode:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;border:1px solid #e7faff55;
+ background:linear-gradient(0deg,rgba(3,12,29,.99) 0%,rgba(5,16,32,.84) 20%,rgba(7,13,23,.25) 41%,transparent 63%);z-index:-1}
+.lens-mode:active{transform:scale(.979)}
+.lens-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 34%;z-index:-2;transition:transform .65s}
+.lens-mode:hover .lens-cover{transform:scale(1.035)}
+.lens-index{position:absolute;top:5%;left:6%;display:flex;align-items:center;gap:.7em;
+ border-radius:32px;color:white;background:#07152595;border:1px solid #ffffff44;padding:.58em .9em;font:600 clamp(14px,1.05vw,20px)/1 Arial;letter-spacing:.09em}
+.lens-ai{--sea:#d3c7ff}.lens-workshop{--sea:#ffdb9a}
+.lens-index i{color:var(--sea)}
+.lens-copy{position:absolute;bottom:5%;left:7%;right:7%;color:white;text-align:left}
+.lens-copy h2{font:700 clamp(25px,2.6vw,58px)/1.15 "Microsoft YaHei",sans-serif;letter-spacing:.04em;color:white;margin:0}
+.lens-copy p{margin:.62em 0 1.15em;font:400 clamp(14px,1.17vw,25px)/1.3 "Microsoft YaHei",sans-serif;color:#e5edf7}
+body .stage.lens-home button.lens-go{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0 1.25em;
+ height:clamp(52px,7.4vh,86px);font:700 clamp(16px,1.37vw,27px)/1.15 "Microsoft YaHei",sans-serif;
+ border:0;border-radius:999px;background:var(--sea);color:#061927;cursor:pointer;box-shadow:none}
+.lens-go:focus-visible{outline:4px solid white;outline-offset:4px}
+.lens-scan{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lens-scan:before{content:"";display:block;position:absolute;left:0;right:0;height:16%;border-bottom:1px solid #fff9;
+ background:linear-gradient(transparent,#c0ffff27);animation:lens-sweep 9s ease-in-out infinite}
+.lens-ai .lens-scan:before{animation-delay:1.65s}.lens-workshop .lens-scan:before{animation-delay:3.3s}
+@keyframes lens-sweep{0%,24%,100%{transform:translateY(-125%);opacity:0}3%{opacity:.8}23%{transform:translateY(550%);opacity:0}}
+body .stage.lens-home .mode-portal__toolbar{margin-top:1.4vh;flex:none}
+body .stage.lens-home .mode-tool-btn:not(.hidden){color:white;background:#ffffff16;border:1px solid #ffffff30;min-height:46px}
+body .stage--result.has-classic-frame.paper-window::after{background-size:cover!important;background-position:50% 36%!important}
+body .stage--result.paper-window #classicFrameOverlay{object-fit:fill!important}
+body .editor-frame-grid button:is([data-frame="friends"],[data-frame="journal"],[data-frame="picnic"],[data-frame="winter"]) img{object-fit:contain;background:#112440}
+body :is(.wb-preset-pill,.studio-top-btn,.wb-filter-item,.editor-frame-grid button,.rembg-template-card,.editor-drawer-heading button,.classic-result-action){touch-action:manipulation;min-height:46px}
+body #btnStudioDoneCapture{width:100%!important;min-height:56px;border-radius:18px}
+body .wb-footer-actions{width:100%;flex:1}
+body #studioWorkbench input[type="range"]{min-height:28px;touch-action:pan-y}
+body .stage--studio .studio-viewport-topbar{gap:.5rem}
+body #studioBeautyPill{max-width:94%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-aspect-ratio:1/1){
+ body .stage.lens-home .stage-inner{inset:max(11vh,84px) 5vw 4vh!important}
+ .lens-modes{height:72vh;grid-template-columns:1fr;grid-template-rows:repeat(var(--lens-count,3),1fr);gap:1.8vh}
+ .lens-cover{width:54%;object-position:50% 39%}
+ .lens-mode:after{background:linear-gradient(90deg,transparent 22%,#101e34 53%,#122139 100%)}
+ .lens-index{top:10%;left:4%}.lens-copy{left:52%;right:4%;bottom:50%;transform:translateY(50%)}
+ .lens-copy h2{font-size:clamp(22px,4vw,50px)}
+ .lens-copy p{font-size:clamp(13px,1.8vw,24px)}
+ body .stage.lens-home button.lens-go{height:clamp(46px,5.4vh,78px);font-size:clamp(15px,2.1vw,26px)}
+ .lens-english{display:none}.lens-tip{font-size:clamp(12px,1.85vw,22px)}
+}
+@media(max-height:690px){.lens-copy p{margin:.4em 0 .65em}.lens-copy h2{font-size:23px}}
+@media(prefers-reduced-motion:reduce){.lens-home *,.lens-home *::before{animation:none!important;transition:none!important}}
+
+body .stage.lens-home .lens-copy h2{color:#fff!important;text-shadow:0 1px 14px #020c20b8}
+body .lens-mode:after{background:linear-gradient(0deg,#030c1d 0%,#051020ed 19%,#0714257a 37%,transparent 58%)}
+.lens-go:after{content:'';position:absolute;inset:0;cursor:pointer}
+body .stage.lens-home .lens-mode{cursor:pointer}
+body .stage--result #resultSidebar .sidebar-section {gap:4px!important;padding:4px!important}
+body .stage--result #resultSidebar .sidebar-section-title{height:22px!important;min-height:20px;padding:2px 6px!important}
+body .stage--result #resultSidebar .sidebar-section-buttons {gap:4px!important}
+body .stage--result #resultSidebar .sidebar-section .sidebar-section-buttons .button {
+ height:clamp(46px,6.12vh,70px)!important;min-height:46px!important;max-height:70px!important;
+ margin:0!important;padding:2px 10px!important;line-height:1.15!important;border-radius:13px!important;
+}
+body .stage--result #resultSidebar .sidebar-section #btnUndoRembgMerge[style*="display: none"],
+body .stage--result #resultSidebar .sidebar-section #btnUndoRembgMerge[style*="display:none"]{display:none!important}
+#btnRembgClose .sr-only {position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)}
+#btnRembgClose{width:48px!important;height:48px!important}
+body .stage--result :is(#stagePersonResizerBar,#stageBgResizerBar):is(.stage-person-resizer-bar,.stage-bg-resizer-bar){
+ width:min(630px,calc(100vw - 630px))!important;min-width:310px!important;max-width:95%!important;
+ border-radius:24px!important;gap:8px!important;background:rgba(10,24,44,.94)!important;border:1px solid rgba(166,206,238,.25)!important;box-shadow:0 8px 32px rgba(0,0,0,.48)!important;
+ padding:8px 10px!important;flex-wrap:wrap!important;justify-content:center!important;
+}
+body .stage--result :is(#stagePersonResizerBar,#stageBgResizerBar) :is(.resizer-label,.resizer-val){color:#edf8ff!important}
+body .stage--result :is(#stagePersonResizerBar,#stageBgResizerBar) .resizer-btn{min-height:44px!important;min-width:44px!important}
+body .stage--result #stagePersonResizerBar #btnPersonConfirm{background:#1461ee!important;color:white!important}
+body .stage--result #stagePersonResizerBar .resizer-relight-toggle{order:2}
+@media (max-aspect-ratio:1/1){
+ body .stage--result :is(#stagePersonResizerBar,#stageBgResizerBar):is(.stage-person-resizer-bar,.stage-bg-resizer-bar){width:94vw!important}
+ body .lens-mode:after{background:linear-gradient(90deg,transparent 25%,#051020de 51%,#050d20 100%)}
+}
+body #stageMattingLoader.with-scene-choice{flex-direction:column!important;gap:2vh!important}
+body #stageMattingLoader.with-scene-choice .stage-matting-loader-card{max-height:60vh!important}
+.scene-choices{position:relative;z-index:4;width:min(940px,91vw);padding:1.2vh 1.25vw;text-align:center;
+ border-radius:22px;background:rgba(11,27,50,.96);color:#edf8ff;border:1px solid rgba(166,206,238,.22);font:600 clamp(16px,1.25vw,23px)/1.5 "Microsoft YaHei",sans-serif;box-shadow:0 12px 38px rgba(0,0,0,.5)}
+.scene-choices div{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin-top:7px}
+.scene-choices button{border:2px solid rgba(166,206,238,.18);background:#142a48;color:#edf8ff;font:inherit;font-size:85%;padding:0 0 5px;border-radius:14px;overflow:hidden;cursor:pointer}
+.scene-choices button[aria-pressed=true]{border-color:#6df9dc;background:#2563eb;color:#fff}
+.scene-choices img{display:block;object-fit:cover;width:100%;height:clamp(44px,9vh,112px);margin-bottom:4px}
+@media(max-aspect-ratio:1/1){.scene-choices div{grid-template-columns:repeat(3,1fr)}.scene-choices img{height:7vh}}
+
+@media(min-aspect-ratio:1/1) and (max-height:850px){
+ body .stage--result #resultSidebar .sidebar-section {gap:3px!important;padding:2px 4px!important}
+ body .stage--result #resultSidebar .sidebar-section .sidebar-section-buttons .button{height:clamp(44px,5.77vh,49px)!important;min-height:44px!important}
+ body .stage--result #resultSidebar .sidebar-section .sidebar-section-buttons {gap:3px!important}
+ body .stage--result #resultSidebar .sidebar-section-title {height:18px!important;min-height:16px!important;line-height:16px!important}
+}
+
+/* A portrait display must also work with a horizontal webcam in auto mode. */
+@media (orientation:portrait){
+ html body.mode--studio .preview{inset:0 auto auto 0!important;width:100vw!important;max-width:100vw!important;height:53dvh!important;max-height:53dvh!important}
+ html body.mode--studio #preview-container,html body.mode--studio #preview--video-container{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;left:0!important;top:0!important}
+ html body.mode--studio :is(#preview--video,#preview--beauty-canvas){object-fit:contain!important;object-position:center!important}
+ html body.mode--studio .stage--studio{display:flex!important;flex-direction:column!important}
+ html body.mode--studio .stage--studio .studio-viewport{flex:0 0 53dvh!important;width:100%!important;max-width:none!important;height:53dvh!important}
+ html body.mode--studio .stage--studio #studioWorkbench{position:relative!important;flex:1 1 auto!important;min-height:0!important;height:47dvh!important;
+  min-width:0!important;width:100%!important;max-width:none!important;border-radius:24px 24px 0 0!important}
+ html body .stage--studio .studio-top-btn{white-space:nowrap!important}
+ html body .stage--studio .studio-hud-actions{display:flex!important;flex-direction:row!important}
+ html body .stage--studio .studio-mode-pill{white-space:nowrap!important}
+ html body .stage--studio .workbench-footer{padding:8px 20px!important}
+}
+@media (max-width:540px){body .stage--studio .studio-hud-center{display:none!important}}
+
+body .stage--result #stageBgResizerBar.stage-bg-resizer-bar{top:12px!important;bottom:auto!important}
+body .stage--result #stageBgResizerBar #btnBgConfirm{background:#1461ee!important;color:white!important}
+body .stage--result #stageBgResizerBar .resizer-relight-toggle{order:2}
+body .stage--result #stagePersonResizerBar.stage-person-resizer-bar {bottom:12px!important}
+@media (max-width:1210px) {
+ body .stage--result :is(#stagePersonResizerBar,#stageBgResizerBar) .resizer-label{display:none!important}
+ body .stage--result :is(#stagePersonResizerBar,#stageBgResizerBar) .resizer-btn{padding:5px 9px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ body .lens-aurora *,body .lens-mode .lens-scan:before,body .lens-heading *{animation:none!important}
+}
+
+#mattingQuality{display:none;box-sizing:border-box;flex:none;background:#0c1e36;border:1px solid rgba(166,206,238,.2);border-radius:14px;padding:3px;gap:3px}
+body.mode--result-shoot .stage--result:not(.cutout-mode-active) #mattingQuality{display:flex}
+#mattingQuality label{flex:1;position:relative;cursor:pointer;min-width:62px;touch-action:manipulation}
+#mattingQuality input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+#mattingQuality span{min-height:44px;display:flex;align-items:center;justify-content:center;gap:5px;
+ white-space:nowrap;border-radius:11px;font:700 clamp(14px,1vw,20px)/1.2 "Microsoft YaHei",sans-serif;color:#9db7d4!important}
+#mattingQuality input:checked+span{color:#fff!important;background:#2563eb;box-shadow:0 2px 10px rgba(37,99,235,.4)}
+#mattingQuality input:focus-visible+span{outline:3px solid #0e64f4}
+body.stage-matting-locked #mattingQuality{pointer-events:none}
+@media(min-aspect-ratio:1/1) and (max-height:790px){
+ body.mode--result-shoot .stage--result #resultSidebar .sidebar-section-title{display:none!important}
+ body.mode--result-shoot .stage--result #resultSidebar {gap:6px!important}
+}

@@ -53,6 +53,7 @@ final class PictureConfiguration
                         ->end()
                     ->end()
                 ->booleanNode('enabled')->defaultValue(true)->end()
+                ->booleanNode('glasses_check')->defaultValue(true)->end()
                 ->integerNode('cntdwn_time')
                     ->defaultValue(5)
                     ->min(0)

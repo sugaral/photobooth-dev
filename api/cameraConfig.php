@@ -23,7 +23,25 @@ if ($method === 'POST') {
         'updated_at' => date('Y-m-d H:i:s'),
     ];
 
-    @file_put_contents($configFile, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+    $dir = dirname($configFile);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'error' => '无法创建配置目录 data/config',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $written = @file_put_contents($configFile, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+    if ($written === false) {
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'error' => '无法写入摄像头配置文件 data/config/camera.json',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     echo json_encode([
         'success' => true,

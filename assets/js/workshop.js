@@ -433,7 +433,7 @@
             throw new Error('摄像头已断开，请重新连接后继续拍摄。');
         }
         const canvas = document.createElement('canvas');
-        const source = beautyCanvas && beautyCanvas.style.display !== 'none' && beautyCanvas.width > 0 ? beautyCanvas : previewVideo;
+        const source = beautyCanvas && beautyCanvas.style.display !== 'none' && beautyCanvas.width > 0 && window.beautyGl && window.beautyGl.prepareCapture(previewVideo) ? beautyCanvas : previewVideo;
         canvas.width = source.videoWidth || source.width;
         canvas.height = source.videoHeight || source.height;
         const ctx = canvas.getContext('2d');

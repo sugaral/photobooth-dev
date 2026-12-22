@@ -81,7 +81,6 @@ $deviceEndpoint = $serviceBaseUrl . '/device';
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $maxThreads = detectSystemCpuCount();
     $configuredGpuMode = (string)($config['rembg']['gpu_mode'] ?? 'auto');
-    if ($configuredGpuMode === 'gpu') $configuredGpuMode = 'auto';
     $configuredThreads = (int)($config['rembg']['cpu_threads'] ?? 0);
     $rawConfiguredPct = (int)($config['rembg']['cpu_usage_percent'] ?? 0);
     $configuredUsagePercent = $rawConfiguredPct > 0
@@ -166,8 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $gpuMode = null;
     if ($rawGpuMode !== null) {
         $gpuMode = strtolower(trim((string)$rawGpuMode));
-        if ($gpuMode === 'gpu') $gpuMode = 'auto';
-        if (!in_array($gpuMode, ['auto', 'cpu', 'cuda', 'directml'], true)) {
+        if (!in_array($gpuMode, ['auto', 'gpu', 'cpu', 'cuda', 'directml'], true)) {
             http_response_code(422);
             echo json_encode(['success' => false, 'error' => '不支持的推理设备']);
             exit;
@@ -292,6 +290,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $serviceUpdated = false;
     $serviceMessage = '';
     $postPayloadArr = [];
+    if ($engine !== null) {
+        $postPayloadArr['engine'] = $engine;
+    }
     if ($gpuMode !== null) {
         $postPayloadArr['device'] = $gpuMode;
     }

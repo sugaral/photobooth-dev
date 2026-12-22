@@ -29,8 +29,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     $('#btnBeautyDone, #btnBeautyReset, #beautyModal input').prop('disabled', false);
   }
 
-  // Default configuration values
-  var defaultBeautyConfig = {
+  // Default configuration values (merged with server config from api/settings.php)
+  var runtimeBeautyCfg = _typeof(window.config) === 'object' && window.config && window.config.beauty || typeof config !== 'undefined' && config && config.beauty || {};
+  var defaultBeautyConfig = $.extend({
     enabled: true,
     auto_apply: true,
     default_eye: 15,
@@ -39,7 +40,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     default_white: 15,
     default_rosy: 20,
     default_clarity: 15
-  };
+  }, runtimeBeautyCfg);
   window.defaultBeautyConfig = defaultBeautyConfig;
   function getApiUrl(endpoint) {
     if (typeof environment !== 'undefined' && environment.publicFolders && environment.publicFolders.api) {
@@ -379,6 +380,13 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
      Part 2: Real-time Beauty Drawer on Result Screen
   ---------------------------------------------------- */
   function openBeautyDrawer() {
+    var runtimeBCfg = _typeof(window.config) === 'object' && window.config && window.config.beauty || typeof config !== 'undefined' && config && config.beauty || defaultBeautyConfig || {};
+    if (runtimeBCfg.enabled === false || defaultBeautyConfig.enabled === false) {
+      if (window.photoboothTools && window.photoboothTools.showNotification) {
+        photoboothTools.showNotification('info', '美颜功能已在后台设置中关闭');
+      }
+      return;
+    }
     var activeMode = window.sessionPhotoboothMode || window.photoboothMode;
     if (activeMode === 'ai_swap') {
       if (window.photoboothTools && window.photoboothTools.showNotification) {
@@ -678,6 +686,12 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   ---------------------------------------------------- */
   $(document).ready(function () {
     console.log('[Beauty] beauty.js loaded and initialized');
+
+    // 0. Sync runtime config immediately (even when #settingBeautyAutoApply is absent on start page)
+    var latestBeautyCfg = _typeof(window.config) === 'object' && window.config && window.config.beauty || typeof config !== 'undefined' && config && config.beauty || {};
+    defaultBeautyConfig = $.extend(defaultBeautyConfig, latestBeautyCfg);
+    window.defaultBeautyConfig = defaultBeautyConfig;
+    syncBeautyToRuntime(defaultBeautyConfig);
 
     // 1. Initialize Quick Settings
     initQuickSettingsBeauty();

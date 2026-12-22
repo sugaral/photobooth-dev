@@ -1,480 +1,228 @@
 "use strict";
+// Public name retained for the studio and workshop. All processing stays
+// inside the camera canvas, including on kiosks without a WebGL driver.
+(function () {
+  let canvas,ctx,lastVideo,lastParams,lastRevision,liveParams,warpCopy=new Uint8ClampedArray(0);
+  const shape=document.createElement('canvas'), matte=document.createElement('canvas');
+  const path=shape.getContext('2d',{willReadFrequently:true});
+  const blur=matte.getContext('2d',{willReadFrequently:true});
+  const stats={drawn:0,unique:0,faces:0,ms:0,meanMs:0,lastFrame:null};
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  const s=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+  // A small sensor-aligned mask keeps the work independent of capture resolution.
+  // Use separate falloffs for the hairline/jaw and the much smaller facial features.
+  const mw=96,mh=112;
+  shape.width=matte.width=mw;
+  shape.height=matte.height=mh;
+  const weights=new Float32Array(mw*mh*2), scan=new Float32Array(mw*2);
 
-/**
- * Commercial 60FPS WebGL Real-Time Beauty Engine for Photobooth
- * Performs continuous GPU coordinate warping (Eye Enlargement & V-Line Slimming)
- * and bilateral skin smoothing with YCrCb tone preservation. Zero seams, zero tearing.
- */
-(function (window) {
-  'use strict';
-
-  var gl = null;
-  var canvasEl = null;
-  var program = null;
-  var texture = null;
-  var uniforms = {};
-  var isInitialized = false;
-  var vsSource = "\n        attribute vec2 a_position;\n        attribute vec2 a_texCoord;\n        varying vec2 v_texCoord;\n        void main() {\n            gl_Position = vec4(a_position, 0.0, 1.0);\n            v_texCoord = a_texCoord;\n        }\n    ";
-  var fsSource = [
-    'precision mediump float;',
-    'uniform sampler2D u_image;',
-    'uniform vec2 u_resolution;',
-    'uniform vec2 u_eye_left;',
-    'uniform vec2 u_eye_right;',
-    'uniform float u_eye_radius;',
-    'uniform float u_eye_strength;',
-    'uniform vec2 u_jaw_left;',
-    'uniform vec2 u_jaw_right;',
-    'uniform float u_jaw_radius;',
-    'uniform float u_jaw_shift;',
-    'uniform vec2 u_chin;',
-    'uniform float u_chin_radius;',
-    'uniform float u_chin_shift;',
-    'uniform vec2 u_face_center;',
-    'uniform vec2 u_face_size;',
-    'uniform float u_face_detected;',
-    'uniform vec2 u_mouth_center;',
-    'uniform vec2 u_mouth_radius;',
-    'uniform vec2 u_brow_left;',
-    'uniform vec2 u_brow_right;',
-    'uniform vec2 u_brow_radius;',
-    'uniform float u_smooth;',
-    'uniform float u_white;',
-    'uniform float u_rosy;',
-    'uniform float u_clarity;',
-    '',
-    'varying vec2 v_texCoord;',
-    '',
-    'float ellipseProtect(vec2 p, vec2 c, vec2 rad) {',
-    '    vec2 d = (p - c) / max(vec2(0.001), rad);',
-    '    float dist = length(d);',
-    '    return smoothstep(0.65, 1.15, dist);',
-    '}',
-    '',
-    'void main() {',
-    '    vec2 uv = v_texCoord;',
-    '    float aspect = u_resolution.x / max(1.0, u_resolution.y);',
-    '    ',
-    '    // 1. Natural Eye Enlargement (Radial continuous expansion, zero seam at r = R)',
-    '    if (u_eye_strength > 0.0) {',
-    '        vec2 dl = uv - u_eye_left;',
-    '        float dist_l = length(vec2(dl.x, dl.y * (1.0 / aspect)));',
-    '        if (dist_l < u_eye_radius) {',
-    '            float f = 1.0 - u_eye_strength * pow(1.0 - dist_l / u_eye_radius, 1.6);',
-    '            uv = u_eye_left + dl * f;',
-    '        }',
-    '        vec2 dr = uv - u_eye_right;',
-    '        float dist_r = length(vec2(dr.x, dr.y * (1.0 / aspect)));',
-    '        if (dist_r < u_eye_radius) {',
-    '            float f = 1.0 - u_eye_strength * pow(1.0 - dist_r / u_eye_radius, 1.6);',
-    '            uv = u_eye_right + dr * f;',
-    '        }',
-    '    }',
-    '    ',
-    '    // 2. V-Line Jaw Slimming (C2 continuous polynomial inward pinch)',
-    '    if (u_jaw_shift > 0.0) {',
-    '        vec2 djl = uv - u_jaw_left;',
-    '        float dist_jl = length(vec2(djl.x, djl.y * (1.0 / aspect)));',
-    '        if (dist_jl < u_jaw_radius) {',
-    '            float f = pow(1.0 - pow(dist_jl / u_jaw_radius, 2.0), 2.0);',
-    '            uv.x -= u_jaw_shift * f;',
-    '        }',
-    '        vec2 djr = uv - u_jaw_right;',
-    '        float dist_jr = length(vec2(djr.x, djr.y * (1.0 / aspect)));',
-    '        if (dist_jr < u_jaw_radius) {',
-    '            float f = pow(1.0 - pow(dist_jr / u_jaw_radius, 2.0), 2.0);',
-    '            uv.x += u_jaw_shift * f;',
-    '        }',
-    '        vec2 dc = uv - u_chin;',
-    '        float dist_c = length(vec2(dc.x, dc.y * (1.0 / aspect)));',
-    '        if (dist_c < u_chin_radius) {',
-    '            float f = pow(1.0 - pow(dist_c / u_chin_radius, 2.0), 2.0);',
-    '            uv.y += u_chin_shift * f;',
-    '        }',
-    '    }',
-    '    ',
-    '    vec4 baseColor = texture2D(u_image, uv);',
-    '    ',
-    '    // 3. Bilateral Skin Smoothing, Natural Luminous Whitening & 3D Stereoscopic Contouring',
-    '    if (u_face_detected > 0.5 && (u_smooth > 0.0 || u_white > 0.0 || u_rosy > 0.0 || u_clarity > 0.0)) {',
-    '        float r = baseColor.r;',
-    '        float g = baseColor.g;',
-    '        float b = baseColor.b;',
-    '        float cr = 0.5 + 0.5 * r - 0.4187 * g - 0.0813 * b;',
-    '        float cb = 0.5 - 0.1687 * r - 0.3313 * g + 0.5 * b;',
-    '        ',
-    '        // Smooth human skin chrominance gate: excludes neutral walls & cool backgrounds without creating dark eye/brow patches',
-    '        float maxC = max(r, max(g, b));',
-    '        float minC = min(r, min(g, b));',
-    '        float sat = maxC - minC;',
-    '        float has_skin_color = smoothstep(0.035, 0.11, sat);',
-    '        float warm_skin = smoothstep(-0.04, 0.025, r - b);',
-    '        ',
-    '        float is_skin = has_skin_color * warm_skin',
-    '                      * smoothstep(0.485, 0.520, cr) * (1.0 - smoothstep(0.68, 0.72, cr))',
-    '                      * smoothstep(0.27, 0.31, cb) * (1.0 - smoothstep(0.49, 0.53, cb));',
-    '                      ',
-    '        // Head-centered facial envelope + narrow anatomical neck corridor (matches neck tone without background halo)',
-    '        vec2 df = uv - u_face_center;',
-    '        float fw = max(0.001, u_face_size.x * 0.62);',
-    '        float fh = max(0.001, u_face_size.y * 0.62);',
-    '        float norm_x = df.x / fw;',
-    '        float norm_y = df.y > 0.0 ? (df.y / (fh * 1.15)) : (df.y / (fh * 1.05));',
-    '        float head_dist = length(vec2(norm_x, norm_y));',
-    '        float face_oval = (1.0 - smoothstep(0.72, 1.05, head_dist));',
-    '        ',
-    '        // Narrow vertical neck corridor below chin so neck matches face naturally without spilling into background',
-    '        float neck_x = 1.0 - smoothstep(0.32, 0.58, abs(df.x) / max(0.001, u_face_size.x * 0.55));',
-    '        float neck_y = smoothstep(0.15, 0.50, df.y / fh) * (1.0 - smoothstep(1.05, 1.48, df.y / fh));',
-    '        float neck_mask = neck_x * neck_y * 0.85;',
-    '        ',
-    '        float spatial = max(face_oval, neck_mask);',
-    '        float skin_weight = is_skin * spatial;',
-    '        ',
-    '        // Multi-scale bilateral skin smoothing with crisp micro-pore retention',
-    '        vec3 texturedSkin = baseColor.rgb;',
-    '        vec3 high_pass = vec3(0.0);',
-    '        if (u_smooth > 0.0 || u_clarity > 0.0) {',
-    '            vec2 uvStep = (2.0 + u_smooth * 3.0) / u_resolution;',
-    '            vec4 sum = baseColor;',
-    '            float w_sum = 1.0;',
-    '            ',
-    '            // 8-tap concentric Poisson-like sampling (orthogonal inner ring + diagonal outer ring)',
-    '            vec4 c0 = texture2D(u_image, uv + vec2( 1.0,  0.0) * uvStep);',
-    '            float w0 = exp(-dot(c0.rgb - baseColor.rgb, c0.rgb - baseColor.rgb) * 55.0);',
-    '            sum += c0 * w0; w_sum += w0;',
-    '            vec4 c1 = texture2D(u_image, uv + vec2(-1.0,  0.0) * uvStep);',
-    '            float w1 = exp(-dot(c1.rgb - baseColor.rgb, c1.rgb - baseColor.rgb) * 55.0);',
-    '            sum += c1 * w1; w_sum += w1;',
-    '            vec4 c2 = texture2D(u_image, uv + vec2( 0.0,  1.0) * uvStep);',
-    '            float w2 = exp(-dot(c2.rgb - baseColor.rgb, c2.rgb - baseColor.rgb) * 55.0);',
-    '            sum += c2 * w2; w_sum += w2;',
-    '            vec4 c3 = texture2D(u_image, uv + vec2( 0.0, -1.0) * uvStep);',
-    '            float w3 = exp(-dot(c3.rgb - baseColor.rgb, c3.rgb - baseColor.rgb) * 55.0);',
-    '            sum += c3 * w3; w_sum += w3;',
-    '            vec4 c4 = texture2D(u_image, uv + vec2( 1.7,  1.7) * uvStep);',
-    '            float w4 = exp(-dot(c4.rgb - baseColor.rgb, c4.rgb - baseColor.rgb) * 55.0) * 0.75;',
-    '            sum += c4 * w4; w_sum += w4;',
-    '            vec4 c5 = texture2D(u_image, uv + vec2(-1.7,  1.7) * uvStep);',
-    '            float w5 = exp(-dot(c5.rgb - baseColor.rgb, c5.rgb - baseColor.rgb) * 55.0) * 0.75;',
-    '            sum += c5 * w5; w_sum += w5;',
-    '            vec4 c6 = texture2D(u_image, uv + vec2( 1.7, -1.7) * uvStep);',
-    '            float w6 = exp(-dot(c6.rgb - baseColor.rgb, c6.rgb - baseColor.rgb) * 55.0) * 0.75;',
-    '            sum += c6 * w6; w_sum += w6;',
-    '            vec4 c7 = texture2D(u_image, uv + vec2(-1.7, -1.7) * uvStep);',
-    '            float w7 = exp(-dot(c7.rgb - baseColor.rgb, c7.rgb - baseColor.rgb) * 55.0) * 0.75;',
-    '            sum += c7 * w7; w_sum += w7;',
-    '            ',
-    '            vec3 smoothColor = sum.rgb / max(0.0001, w_sum);',
-    '            high_pass = baseColor.rgb - smoothColor;',
-    '            ',
-    '            // Dual-band detail reconstruction: separate micro-pores from coarse blemishes',
-    '            vec3 fine_pores = clamp(high_pass, -0.025, 0.025);',
-    '            vec3 coarse_bumps = high_pass - fine_pores;',
-    '            ',
-    '            // High-end pore texture retention: 12%~35% micro pores so skin breathes naturally',
-    '            float fine_weight = mix(0.35, 0.12, u_smooth);',
-    '            float coarse_weight = mix(0.10, 0.00, u_smooth);',
-    '            vec3 smoothed = smoothColor + fine_pores * fine_weight + coarse_bumps * coarse_weight;',
-    '            texturedSkin = mix(baseColor.rgb, smoothed, u_smooth);',
-    '        }',
-    '        ',
-    '        // Natural Luminous Skin Whitening (Soft-Knee Midtone Lift + Bounded De-Yellowing + Highlight Protection)',
-    '        vec3 toned = texturedSkin;',
-    '        if (u_white > 0.0 || u_rosy > 0.0) {',
-    '            float yellow_excess = max(0.0, min(texturedSkin.r, texturedSkin.g) - texturedSkin.b);',
-    '            float deyellow = u_white * 0.36;',
-    '            toned.b += yellow_excess * deyellow;',
-    '            toned.g -= yellow_excess * (deyellow * 0.08);',
-    '            ',
-    '            float lum = dot(texturedSkin, vec3(0.299, 0.587, 0.114));',
-    '            float peak = max(texturedSkin.r, max(texturedSkin.g, texturedSkin.b));',
-    '            float hl_protect = (1.0 - smoothstep(0.54, 0.94, peak)) * smoothstep(0.02, 0.14, lum);',
-    '            float mid_bell = clamp(lum * (1.0 - lum) * 4.0, 0.0, 1.0) * (1.0 - smoothstep(0.75, 0.98, peak));',
-    '            toned *= (1.0 + u_white * 0.28 * hl_protect);',
-    '            toned += vec3(0.042, 0.038, 0.035) * (u_white * mid_bell) * max(vec3(0.0), 1.0 - toned);',
-    '            toned += vec3(0.055, 0.012, 0.015) * (u_rosy * mid_bell) * max(vec3(0.0), 1.0 - toned);',
-    '        }',
-    '        ',
-    '        vec3 finalRgb = mix(baseColor.rgb, clamp(toned, 0.0, 1.0), clamp(skin_weight, 0.0, 1.0));',
-    '        ',
-    '        // 4. Stereo 3D Contouring & Clarity strictly gated by skin_weight (zero edge halo)',
-    '        if (u_clarity > 0.0) {',
-    '            finalRgb += high_pass * (u_clarity * 1.10) * skin_weight;',
-    '            ',
-    '            // T-Zone 3D Specular Highlight (nose bridge and forehead)',
-    '            float t_x = abs(df.x) / max(0.001, fw * 0.45);',
-    '            float t_y = df.y / max(0.001, fh * 1.1);',
-    '            float t_zone = (1.0 - smoothstep(0.0, 1.0, t_x)) * smoothstep(-1.0, -0.1, t_y) * (1.0 - smoothstep(0.2, 0.7, t_y));',
-    '            ',
-    '            // Lateral Cheek & Jaw Contouring (sculpted V-line shading)',
-    '            float contour_x = smoothstep(0.55, 1.00, abs(df.x) / max(0.001, fw));',
-    '            float contour = contour_x * skin_weight;',
-    '            ',
-    '            finalRgb += vec3(0.018, 0.018, 0.018) * (t_zone * u_clarity * skin_weight);',
-    '            finalRgb = mix(finalRgb, finalRgb * 0.91, contour * u_clarity * 0.40);',
-    '        }',
-    '        ',
-    '        gl_FragColor = vec4(clamp(finalRgb, 0.0, 1.0), baseColor.a);',
-    '    } else {',
-    '        gl_FragColor = baseColor;',
-    '    }',
-    '}'
-  ].join('\n');
-  function compileShader(glCtx, type, src) {
-    var shader = glCtx.createShader(type);
-    glCtx.shaderSource(shader, src);
-    glCtx.compileShader(shader);
-    if (!glCtx.getShaderParameter(shader, glCtx.COMPILE_STATUS)) {
-      console.error('Shader compile error:', glCtx.getShaderInfoLog(shader));
-      glCtx.deleteShader(shader);
-      return null;
-    }
-    return shader;
+  function feather(radius) {
+    blur.clearRect(0,0,mw,mh);
+    blur.filter='blur('+radius+'px)';
+    blur.drawImage(shape,0,0);
+    return blur.getImageData(0,0,mw,mh).data;
   }
-  function onContextLost(e) {
-    if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    isInitialized = false;
-  }
-  function onContextRestored() {
-    isInitialized = false;
-  }
-  function init(canvas) {
-    if (!canvas) return false;
-    canvasEl = canvas;
-    if (!canvas.__beautyGlCtxBound) {
-      canvas.addEventListener('webglcontextlost', onContextLost, false);
-      canvas.addEventListener('webglcontextrestored', onContextRestored, false);
-      canvas.__beautyGlCtxBound = true;
+
+  function mask(face,x,y,w,h,W,H,fw,fh,rosy) {
+    const features=face.protect||[];
+    // Eye corners stay fixed when the gaze changes. Rotate the blush with the face.
+    function anchor(i,eye){
+      const corners=features[i];
+      if(!corners?.[8])return [eye.center[0]*W,eye.center[1]*H];
+      return [(corners[0][0]+corners[8][0])*.5*W,(corners[0][1]+corners[8][1])*.5*H];
     }
-    try {
-      gl = canvas.getContext('webgl', {
-        preserveDrawingBuffer: true,
-        alpha: true,
-        antialias: false
-      });
-      if (!gl) {
-        console.warn('WebGL not available on canvas');
-        return false;
+    const [lx,ly]=anchor(0,face.eyes.left),[rx,ry]=anchor(1,face.eyes.right);
+    const span=Math.max(1,Math.hypot(rx-lx,ry-ly)),cos=(rx-lx)/span,sin=(ry-ly)/span;
+    const mx=(lx+rx)*.5,my=(ly+ry)*.5;
+    function polygon(points,forehead){
+      if(!points?.length)return;
+      path.beginPath();
+      for(const point of points){
+        let u=point[0]*W,v=point[1]*H;
+        if(forehead){
+          // The top landmark is on the forehead, below the hairline.
+          const above=((u-mx)*sin-(v-my)*cos)/fh;
+          const extend=.085*fh*s(.09,.34,above);
+          u+=sin*extend;v-=cos*extend;
+        }
+        path.lineTo((u-x)*mw/w,(v-y)*mh/h);
       }
-      var vs = compileShader(gl, gl.VERTEX_SHADER, vsSource);
-      var fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSource);
-      if (!vs || !fs) return false;
-      program = gl.createProgram();
-      gl.attachShader(program, vs);
-      gl.attachShader(program, fs);
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        console.error('Program link error:', gl.getProgramInfoLog(program));
-        return false;
-      }
-      gl.useProgram(program);
-
-      // Quad positions
-      var posBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-      var aPos = gl.getAttribLocation(program, 'a_position');
-      gl.enableVertexAttribArray(aPos);
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-      // Texcoords (top-to-bottom matching MediaPipe landmarks)
-      var texBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, texBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0]), gl.STATIC_DRAW);
-      var aTex = gl.getAttribLocation(program, 'a_texCoord');
-      gl.enableVertexAttribArray(aTex);
-      gl.vertexAttribPointer(aTex, 2, gl.FLOAT, false, 0, 0);
-
-      // Texture
-      texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-      // Uniform locations
-      uniforms = {
-        u_image: gl.getUniformLocation(program, 'u_image'),
-        u_resolution: gl.getUniformLocation(program, 'u_resolution'),
-        u_eye_left: gl.getUniformLocation(program, 'u_eye_left'),
-        u_eye_right: gl.getUniformLocation(program, 'u_eye_right'),
-        u_eye_radius: gl.getUniformLocation(program, 'u_eye_radius'),
-        u_eye_strength: gl.getUniformLocation(program, 'u_eye_strength'),
-        u_jaw_left: gl.getUniformLocation(program, 'u_jaw_left'),
-        u_jaw_right: gl.getUniformLocation(program, 'u_jaw_right'),
-        u_jaw_radius: gl.getUniformLocation(program, 'u_jaw_radius'),
-        u_jaw_shift: gl.getUniformLocation(program, 'u_jaw_shift'),
-        u_chin: gl.getUniformLocation(program, 'u_chin'),
-        u_chin_radius: gl.getUniformLocation(program, 'u_chin_radius'),
-        u_chin_shift: gl.getUniformLocation(program, 'u_chin_shift'),
-        u_face_center: gl.getUniformLocation(program, 'u_face_center'),
-        u_face_size: gl.getUniformLocation(program, 'u_face_size'),
-        u_face_detected: gl.getUniformLocation(program, 'u_face_detected'),
-        u_mouth_center: gl.getUniformLocation(program, 'u_mouth_center'),
-        u_mouth_radius: gl.getUniformLocation(program, 'u_mouth_radius'),
-        u_brow_left: gl.getUniformLocation(program, 'u_brow_left'),
-        u_brow_right: gl.getUniformLocation(program, 'u_brow_right'),
-        u_brow_radius: gl.getUniformLocation(program, 'u_brow_radius'),
-        u_smooth: gl.getUniformLocation(program, 'u_smooth'),
-        u_white: gl.getUniformLocation(program, 'u_white'),
-        u_rosy: gl.getUniformLocation(program, 'u_rosy'),
-        u_clarity: gl.getUniformLocation(program, 'u_clarity')
-      };
-      isInitialized = true;
-      return true;
-    } catch (e) {
-      console.error('Failed to init WebGL Beauty Engine:', e);
-      return false;
+      path.closePath();path.fill();
+      if(!forehead)path.stroke();
     }
-  }
-  function polyBounds(poly) {
-    if (!Array.isArray(poly) || !poly.length) return null;
-    var minX = 1.0, maxX = 0.0, minY = 1.0, maxY = 0.0;
-    for (var i = 0; i < poly.length; i++) {
-      var pt = poly[i];
-      if (!pt) continue;
-      if (pt[0] < minX) minX = pt[0];
-      if (pt[0] > maxX) maxX = pt[0];
-      if (pt[1] < minY) minY = pt[1];
-      if (pt[1] > maxY) maxY = pt[1];
-    }
-    return {
-      cx: (minX + maxX) * 0.5,
-      cy: (minY + maxY) * 0.5,
-      rx: Math.max(0.01, (maxX - minX) * 0.58),
-      ry: Math.max(0.008, (maxY - minY) * 0.65)
-    };
-  }
-  function render(video, params, face) {
-    if (!isInitialized || !gl || (gl.isContextLost && gl.isContextLost()) || !video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
-      return false;
-    }
-    var width = video.videoWidth;
-    var height = video.videoHeight;
-    if (canvasEl.width !== width || canvasEl.height !== height) {
-      canvasEl.width = width;
-      canvasEl.height = height;
-    }
-    gl.viewport(0, 0, width, height);
-    gl.useProgram(program);
+    path.clearRect(0,0,mw,mh);
+    polygon(face.contour,true);
+    const outline=feather(4.4);
+    path.clearRect(0,0,mw,mh);
+    path.lineJoin='round';path.lineWidth=1.2;
+    for(const feature of features)polygon(feature,false);
+    const protectedArea=feather(1.65);
 
-    // Upload current video frame to GPU texture
-    try {
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
-    } catch (uploadErr) {
-      return false;
-    }
-    gl.uniform1i(uniforms.u_image, 0);
-    gl.uniform2f(uniforms.u_resolution, width, height);
-
-    // Slider parameters
-    var sNorm = (params.smooth || 0) / 100.0;
-    var wNorm = (params.white || 0) / 100.0;
-    var rNorm = (params.rosy || 0) / 100.0;
-    var cNorm = (params.clarity || 0) / 100.0;
-    var eyeNorm = (params.eye || 0) / 100.0;
-    var slimNorm = (params.slim || 0) / 100.0;
-    gl.uniform1f(uniforms.u_smooth, sNorm);
-    gl.uniform1f(uniforms.u_white, wNorm);
-    gl.uniform1f(uniforms.u_rosy, rNorm);
-    gl.uniform1f(uniforms.u_clarity, cNorm);
-    if (face && face.bounds && face.bounds.center) {
-      var cx = face.bounds.center[0];
-      var cy = face.bounds.center[1];
-      var fw = face.bounds.size[0];
-      var fh = face.bounds.size[1];
-      gl.uniform1f(uniforms.u_face_detected, 1.0);
-      gl.uniform2f(uniforms.u_face_center, cx, cy);
-      gl.uniform2f(uniforms.u_face_size, fw, fh);
-
-      if (face.eyes && face.eyes.left && face.eyes.right) {
-        gl.uniform2f(uniforms.u_eye_left, face.eyes.left.center[0], face.eyes.left.center[1]);
-        gl.uniform2f(uniforms.u_eye_right, face.eyes.right.center[0], face.eyes.right.center[1]);
-      } else {
-        gl.uniform2f(uniforms.u_eye_left, cx - fw * 0.20, cy - fh * 0.12);
-        gl.uniform2f(uniforms.u_eye_right, cx + fw * 0.20, cy - fh * 0.12);
-      }
-
-      var bLeft = face.protect && polyBounds(face.protect[2]);
-      var bRight = face.protect && polyBounds(face.protect[3]);
-      var mouthB = face.protect && polyBounds(face.protect[4]);
-      gl.uniform2f(uniforms.u_brow_left, bLeft ? bLeft.cx : (cx - fw * 0.20), bLeft ? bLeft.cy : (cy - fh * 0.22));
-      gl.uniform2f(uniforms.u_brow_right, bRight ? bRight.cx : (cx + fw * 0.20), bRight ? bRight.cy : (cy - fh * 0.22));
-      gl.uniform2f(uniforms.u_brow_radius, bLeft ? bLeft.rx : fw * 0.16, bLeft ? bLeft.ry : fh * 0.06);
-      gl.uniform2f(uniforms.u_mouth_center, mouthB ? mouthB.cx : cx, mouthB ? mouthB.cy : (cy + fh * 0.26));
-      gl.uniform2f(uniforms.u_mouth_radius, mouthB ? mouthB.rx : fw * 0.20, mouthB ? mouthB.ry : fh * 0.09);
-
-      // Eye deformation
-      if (face.eyes && face.eyes.left && face.eyes.right && eyeNorm > 0.0) {
-        var eyeR = Math.max(0.055, (face.eyes.left.width || 0.05) * 1.65);
-        gl.uniform1f(uniforms.u_eye_radius, eyeR);
-        gl.uniform1f(uniforms.u_eye_strength, eyeNorm * 0.45);
-      } else {
-        gl.uniform1f(uniforms.u_eye_strength, 0.0);
-      }
-
-      // Always upload jaw & chin landmarks so jawline neck cutoff works even when slimming is 0
-      var jLeft = face.jaw ? face.jaw.left : [cx - fw * 0.34, cy + fh * 0.22];
-      var jRight = face.jaw ? face.jaw.right : [cx + fw * 0.34, cy + fh * 0.22];
-      var chinPt = face.jaw ? face.jaw.chin : [cx, cy + fh * 0.48];
-      gl.uniform2f(uniforms.u_jaw_left, jLeft[0], jLeft[1]);
-      gl.uniform2f(uniforms.u_jaw_right, jRight[0], jRight[1]);
-      gl.uniform2f(uniforms.u_chin, chinPt[0], chinPt[1]);
-
-      // Jaw V-line slimming
-      if (slimNorm > 0.0) {
-        gl.uniform1f(uniforms.u_jaw_radius, fw * 0.45);
-        gl.uniform1f(uniforms.u_jaw_shift, slimNorm * (fw * 0.090));
-        gl.uniform1f(uniforms.u_chin_radius, fw * 0.30);
-        gl.uniform1f(uniforms.u_chin_shift, slimNorm * (fh * 0.035));
-      } else {
-        gl.uniform1f(uniforms.u_jaw_shift, 0.0);
-        gl.uniform1f(uniforms.u_chin_shift, 0.0);
-      }
-    } else {
-      gl.uniform1f(uniforms.u_face_detected, 0.0);
-      gl.uniform1f(uniforms.u_eye_strength, 0.0);
-      gl.uniform1f(uniforms.u_jaw_shift, 0.0);
-      gl.uniform1f(uniforms.u_chin_shift, 0.0);
-      gl.uniform2f(uniforms.u_face_center, 0.5, 0.5);
-      gl.uniform2f(uniforms.u_face_size, 0.35, 0.45);
-    }
-    try {
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      if (!render._checkedErr) {
-        render._checkedErr = true;
-        if (gl.getError() !== gl.NO_ERROR) {
-          return false;
+    for(let j=0,k=0;j<mh;j++){
+      const dy=y+(j+.5)*h/mh-my;
+      for(let i=0;i<mw;i++,k++){
+        const alpha=outline[k*4+3];
+        const idx=k*2;
+        weights[idx]=weights[idx+1]=0;
+        if(alpha<109)continue;
+        const dx=x+(i+.5)*w/mw-mx;
+        const down=(dy*cos-dx*sin)/fh;
+        // Let both sides of each transition run to zero slope. Clipping a
+        // blurred mask to the original polygon reintroduces a hard step.
+        const skin=s(108,253,alpha)*(1-s(3,126,protectedArea[k*4+3]))*s(-.49,-.20,down);
+        weights[idx]=skin;
+        if(rosy && skin && down>0){
+          const across=Math.abs(dx*cos+dy*sin);
+          const u=(across-span*.5-.052*fw)/(.315*fw);
+          const v=(down-.174)/.235;
+          const cheek=Math.max(0,1-u*u-v*v);
+          weights[idx+1]=skin*cheek*cheek*s(.01,.118,down);
         }
       }
-      return true;
-    } catch (drawErr) {
-      return false;
     }
   }
-  function stop() {
-    if (canvasEl && gl) {
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-    }
-  }
-  window.beautyGl = {
-    init: init,
-    render: render,
-    stop: stop,
-    isReady: function isReady() {
-      return Boolean(isInitialized && gl && !(gl.isContextLost && gl.isContextLost()));
-    },
-    isSupported: function isSupported() {
-      try {
-        var test = document.createElement('canvas');
-        return !!(window.WebGLRenderingContext && test.getContext('webgl'));
-      } catch (e) {
-        return false;
+  let working=new Uint8ClampedArray(0);
+  function retouch(f,p,W,H) {
+    const [cx,cy]=f.bounds.center,fw=f.bounds.size[0]*W,fh=f.bounds.size[1]*H;
+    if(fw<28 || fh<28 || !f.confidence || !f.contour?.length) return;
+    const x=Math.max(0,Math.floor(cx*W-fw*.69)),y=Math.max(0,Math.floor(cy*H-fh*.63));
+    const w=Math.min(W-x,Math.ceil(fw*1.38)),h=Math.min(H-y,Math.ceil(fh*1.26));
+    if(w<6||h<6)return;
+    const a=ctx.getImageData(x,y,w,h),src=a.data;
+    const norm=key=>clamp((Number(p[key])||0)/100);
+    const smooth=norm('smooth'),white=norm('white'),rosy=norm('rosy'),clarity=norm('clarity');
+    if(smooth||clarity||white||rosy)mask(f,x,y,w,h,W,H,fw,fh,rosy);
+    const eyes=[f.eyes.left,f.eyes.right];
+    const eyeDist=Math.hypot((eyes[0].center[0]-eyes[1].center[0])*W,(eyes[0].center[1]-eyes[1].center[1])*H);
+    const roll=Math.abs(eyes[0].center[1]-eyes[1].center[1])*H/Math.max(eyeDist,1);
+    const turn=Math.min(eyes[0].width,eyes[1].width)/Math.max(eyes[0].width,eyes[1].width,.001);
+    const safe=f.warpConfidence*s(.5,.85,turn)*s(.6,.28,roll)*s(.21,.33,eyeDist/fw);
+    // Work in sensor pixels, not stretched screen coordinates. Even at 100%
+    // eyelids move only a fraction of an eye width and cheeks by < 2.6% of face width.
+    // The two eye and two cheek regions use the same unmodified pixels.
+    if (warpCopy.length<src.length) warpCopy=new Uint8ClampedArray(src.length);
+    let saved=false;
+    function warp(point,r,amount,radial) {
+      if(Math.abs(amount)<.001||r<3)return;
+      const ax=point[0]*W-x,ay=point[1]*H-y;
+      const x0=Math.max(1,Math.floor(ax-r)),x1=Math.min(w-2,Math.ceil(ax+r));
+      const y0=Math.max(1,Math.floor(ay-r)),y1=Math.min(h-2,Math.ceil(ay+r));
+      if(!saved){warpCopy.set(src);saved=true;}
+      const copy=warpCopy;
+      for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+        const u=i-ax,v=j-ay,t=1-(u*u+v*v)/(r*r);
+        if(t<=0)continue;
+        const d=amount*t*t;
+        const px=Math.max(0,Math.min(w-1.001,i+(radial?-u*d:d)));
+        const py=Math.max(0,Math.min(h-1.001,j-(radial?v*d:0)));
+        const left=px|0,top=py|0,dx=px-left,dy=py-top,at=4*(top*w+left),row=w*4;
+        const out=4*(j*w+i);
+        for(let c=0;c<3;c++){
+          const t0=at+c;
+          src[out+c]=(1-dy)*((1-dx)*copy[t0]+dx*copy[t0+4])+dy*((1-dx)*copy[t0+row]+dx*copy[t0+row+4]);
+        }
       }
     }
+    for (const eye of eyes) {
+      const open=s(.09,.25,eye.height*H/Math.max(1,eye.width*W));
+      warp(eye.center,Math.min(eye.width*W*1.01,eyeDist*.43),norm('eye')*.165*safe*open,true);
+    }
+    const shrink=norm('slim')*fw*.025*safe;
+    warp(f.jaw.left,fw*.235,-shrink,false);
+    warp(f.jaw.right,fw*.235,shrink,false);
+    if(!smooth&&!clarity&&!white&&!rosy){ctx.putImageData(a,x,y);return;}
+    const blend=smooth*.76-clarity*.19;
+    const stride=4*w,step=blend?Math.max(1,Math.min(6,Math.round(fw*.009))):0;
+    const sx=step*4,sy=step*stride;
+    // Only texture operations need an immutable neighborhood.
+    if(blend){
+      if(working.length<src.length)working=new Uint8ClampedArray(src.length);
+      working.set(src);
+    }
+    const input=blend?working:src;
+    for(let j=step;j<h-step;j++){
+      // Sample at pixel centres. Interpolate vertically once per scanline,
+      // then horizontally so even a close-up has no grid-sized colour steps.
+      const v=Math.max(0,Math.min(mh-1.001,(j+.5)*mh/h-.5));
+      const row=(v|0)*mw*2,ty=v-(v|0);
+      for(let q=0;q<scan.length;q++){
+        const top=weights[row+q];
+        scan[q]=top+ty*(weights[row+scan.length+q]-top);
+      }
+      for(let i=step;i<w-step;i++){
+        const u=Math.max(0,Math.min(mw-1.001,(i+.5)*mw/w-.5));
+        const m=(u|0)*2,tx=u-(u|0);
+        const coverage=scan[m]+tx*(scan[m+2]-scan[m]);
+        if(coverage<.002)continue;
+        const k=j*stride+i*4,r=input[k],g=input[k+1],b=input[k+2];
+        const lum=.299*r+.587*g+.114*b,red=(r-lum)*.713,blue=(b-lum)*.564;
+        const skin=f.confidence*s(0,10,red)*s(62,38,red)*s(8,-5,blue)*s(-68,-45,blue)
+          *s(17,52,lum)*s(253,226,lum);
+        if(skin<.006)continue;
+        if(blend){
+          const d1=k-sx,d2=k+sx,d3=k-sy,d4=k+sy;
+          const g1=g-input[d1+1],g2=g-input[d2+1],g3=g-input[d3+1],g4=g-input[d4+1];
+          const a1=1/(1+g1*g1*.004),a2=1/(1+g2*g2*.004),a3=1/(1+g3*g3*.004),a4=1/(1+g4*g4*.004);
+          const gain=blend*skin*coverage/(a1+a2+a3+a4+1);
+          for(let ch=0;ch<3;ch++){
+            const old=input[k+ch];
+            const delta=(input[d1+ch]-old)*a1+(input[d2+ch]-old)*a2
+              +(input[d3+ch]-old)*a3+(input[d4+ch]-old)*a4;
+            src[k+ch]=old+delta*gain;
+          }
+        }
+        if(!white&&!rosy)continue;
+        const mid=skin*4*(lum/255)*(1-lum/255)*s(251,206,Math.max(r,g,b));
+        const light=white*mid*coverage;
+        const yellow=clamp((g-b)/32);
+        // Reduce excess yellow without bleaching shadows. Limit pink on
+        // already flushed skin and keep it off the forehead, nose and chin.
+        const pink=rosy*mid*(scan[m+1]+tx*(scan[m+3]-scan[m+1]))*s(48,25,red);
+        src[k]+=light*(14+(lum-r)*.06+yellow)+pink*11;
+        src[k+1]+=light*(14+(lum-g)*.06-yellow)-pink*2;
+        src[k+2]+=light*(14+(lum-b)*.06+yellow*5)+pink;
+      }
+    }
+    ctx.putImageData(a,x,y);
+  }
+  function render(video,params,faces,shutter=false) {
+    if(!ctx||!video.videoWidth||!video.videoHeight||video.readyState<2)return false;
+    // Bound live processing only. Sample a new sensor-resolution frame at shutter time.
+    const t=performance.now(),k=shutter?1:Math.min(1,768/Math.max(video.videoWidth,video.videoHeight));
+    const w=Math.round(video.videoWidth*k),h=Math.round(video.videoHeight*k);
+    liveParams=params;
+    const tracker=window.faceBeautyTracker;
+    const revision=faces===undefined ? tracker?.revision?.() || 0 : null;
+    const frame=video.getVideoPlaybackQuality?.().totalVideoFrames || video.currentTime;
+    const settings=[params.smooth,params.white,params.rosy,params.clarity,params.eye,params.slim].join('/');
+    if(!shutter && frame===stats.lastFrame && video===lastVideo && lastParams===settings &&
+      revision!==null && revision===lastRevision && canvas.width===w && canvas.height===h)return true;
+    lastVideo=video;lastParams=settings;lastRevision=revision;
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+    ctx.drawImage(video,0,0,w,h);
+    // Track directly on the exact unmodified bitmap that will be shown.
+    // This also avoids decoding the same camera buffer twice for motion.
+    if(faces===undefined)faces=tracker?.getRenderFaces(video,canvas)||[];
+    const current=Array.isArray(faces)?faces:(faces?[faces]:[]);
+    const seen=[];
+    for(const f of current){
+      if(seen.some(c=>Math.hypot((f.bounds.center[0]-c[0])*w,(f.bounds.center[1]-c[1])*h)<f.bounds.size[0]*w*.52))continue;
+      retouch(f,params,w,h);seen.push(f.bounds.center);
+    }
+    stats.drawn++;stats.faces=seen.length;
+    const stamp=frame;
+    if(stamp!==stats.lastFrame){stats.lastFrame=stamp;stats.unique++;}
+    stats.ms=performance.now()-t;
+    stats.meanMs=stats.meanMs*.95+stats.ms*.05;
+    return true;
+  }
+  window.beautyGl={
+    init(el){stats.lastFrame=null;canvas=el;ctx=el.getContext('2d',{alpha:false,willReadFrequently:true});return !!ctx;},
+    prepareCapture(video) {
+      if(!liveParams || lastVideo!==video) return false;
+      return render(video,liveParams,undefined,true);
+    },
+    render,stats,isReady:()=>!!ctx,isSupported:()=>!!document.createElement('canvas').getContext('2d'),
+    stop(){liveParams=null;lastVideo=null;if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);stats.lastFrame=null;}
   };
-})(window);
+})();

@@ -51,7 +51,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _render() {
     _render = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(state, context) {
-      var ctxOpts, signal, check, images, layerImages, base, width, height, canvas, ctx, rawFilterCss, hasSvgMatrix, cssNonUrl, frameId, match, geom, frame, _iterator, _step, _step$value, index, layer, h, w, fontSize, bw, bh, radius, _t;
+      var ctxOpts, signal, check, images, layerImages, base, width, height, canvas, ctx, rawFilterCss, hasSvgMatrix, cssNonUrl, frameId, match, geom, zoom, sw, sh, frame, _iterator, _step, _step$value, index, layer, h, w, fontSize, bw, bh, radius, _t;
       return _regenerator().w(function (_context) {
         while (1) switch (_context.p = _context.n) {
           case 0:
@@ -129,7 +129,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               innerWidth: width,
               innerHeight: height
             };
-            ctx.drawImage(base, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight);
+            if (geom.paper) {
+              // Same cover fit and vertical focal point as the preview.
+              zoom = Math.max(geom.innerWidth / width, geom.innerHeight / height);
+              sw = geom.innerWidth / zoom, sh = geom.innerHeight / zoom;
+              ctx.drawImage(base, (width - sw) / 2, (height - sh) * 0.36, sw, sh, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight);
+            } else {
+              ctx.drawImage(base, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight);
+            }
             ctx.filter = 'none';
             if (hasSvgMatrix) {
               root.PhotoboothCatalog.applyCanvasFilter(ctx, geom.innerX, geom.innerY, geom.innerWidth, geom.innerHeight, rawFilterCss);

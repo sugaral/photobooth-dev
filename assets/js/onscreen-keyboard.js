@@ -13,6 +13,8 @@
     var activeInput = null;
     var shift = false;
     var bound = false;
+    var isPasswordMode = false;
+    var showPassword = false;
 
     var rows = [
         ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '@', '.'],
@@ -25,24 +27,31 @@
 
     function styleText() {
         return [
-            '.pbk-overlay{position:fixed;inset:0;z-index:2147483000;display:none;align-items:flex-end;justify-content:center;background:rgba(10,12,18,.42);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);}',
+            '.pbk-overlay{position:fixed;inset:0;z-index:2147483000;display:none;align-items:flex-end;justify-content:center;background:transparent;pointer-events:none;}',
             '.pbk-overlay.is-open{display:flex;}',
-            '.pbk-panel{width:min(980px,100%);max-height:88vh;overflow:auto;background:#fffdf5;border:3px solid #1a1a1a;border-bottom:0;border-radius:22px 22px 0 0;box-shadow:0 -14px 40px rgba(0,0,0,.28);padding:14px 14px calc(14px + env(safe-area-inset-bottom));font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#1a1a1a;}',
+            '.pbk-panel{width:min(980px,100%);max-height:88vh;overflow:auto;background:rgba(10,24,44,0.97);border:1px solid rgba(166,206,238,0.28);border-bottom:0;border-radius:22px 22px 0 0;box-shadow:0 -18px 48px rgba(0,0,0,.62);padding:14px 14px calc(14px + env(safe-area-inset-bottom));font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#edf8ff;pointer-events:auto;backdrop-filter:blur(14px);}',
             '.pbk-head{display:flex;align-items:center;gap:10px;margin:0 2px 10px;}',
-            '.pbk-title{font-weight:900;font-size:16px;letter-spacing:.5px;flex:1;}',
-            '.pbk-close{border:2px solid #1a1a1a;background:#fff;border-radius:12px;font-size:18px;width:44px;height:40px;font-weight:900;cursor:pointer;}',
+            '.pbk-title{font-weight:800;font-size:16px;letter-spacing:.5px;flex:1;color:#edf8ff;}',
+            '.pbk-close{border:1px solid rgba(166,206,238,0.28);background:#142a48;color:#edf8ff;border-radius:12px;font-size:18px;width:44px;height:40px;font-weight:800;cursor:pointer;}',
+            '.pbk-preview{display:flex;align-items:center;gap:10px;min-height:48px;margin:0 2px 10px;padding:8px 12px;border:1px solid rgba(109,249,220,0.38);border-radius:12px;background:#071422;box-sizing:border-box;}',
+            '.pbk-preview-text{flex:1 1 auto;min-width:0;font-size:20px;font-weight:700;line-height:1.3;color:#edf8ff;word-break:break-all;white-space:pre-wrap;}',
+            '.pbk-preview-text.is-empty{color:#7191b2;font-weight:500;}',
+            '.pbk-cursor{display:inline-block;width:2px;height:1.1em;background:#6df9dc;vertical-align:text-bottom;margin-left:1px;animation:pbkBlink 1s steps(1) infinite;}',
+            '@keyframes pbkBlink{0%,49%{opacity:1;}50%,100%{opacity:0;}}',
+            '.pbk-eye{flex:0 0 auto;border:1px solid rgba(166,206,238,0.28);background:#142a48;border-radius:10px;padding:6px 12px;font-size:13px;font-weight:700;color:#edf8ff;cursor:pointer;display:none;}',
+            '.pbk-eye.is-visible{display:inline-flex;align-items:center;justify-content:center;}',
             '.pbk-domain{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none;}',
             '.pbk-domain::-webkit-scrollbar{display:none;}',
-            '.pbk-domain button{flex:0 0 auto;border:2px solid #1a1a1a;background:#FFD93D;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:800;cursor:pointer;}',
+            '.pbk-domain button{flex:0 0 auto;border:1px solid rgba(109,249,220,0.4);background:rgba(56,189,248,0.16);color:#edf8ff;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer;}',
             '.pbk-row{display:flex;gap:6px;margin:6px 0;}',
-            '.pbk-key{flex:1 1 0;min-width:0;height:52px;border:2px solid #1a1a1a;border-radius:12px;background:#fff;box-shadow:0 3px 0 #1a1a1a;font-size:18px;font-weight:800;color:#1a1a1a;cursor:pointer;touch-action:manipulation;user-select:none;}',
-            '.pbk-key:active{transform:translateY(2px);box-shadow:0 1px 0 #1a1a1a;}',
+            '.pbk-key{flex:1 1 0;min-width:0;height:52px;border:1px solid rgba(166,206,238,0.24);border-radius:12px;background:#142a48;box-shadow:0 3px 0 rgba(0,0,0,0.45);font-size:18px;font-weight:700;color:#edf8ff;cursor:pointer;touch-action:manipulation;user-select:none;}',
+            '.pbk-key:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,0.45);background:#1d3a61;}',
             '.pbk-key--wide{flex:1.8 1 0;font-size:14px;}',
-            '.pbk-key--shift{flex:1.4 1 0;font-size:13px;}',
-            '.pbk-key--done{flex:1.6 1 0;background:#1a1a1a;color:#fff;font-size:15px;}',
-            '.pbk-key--clear{flex:1.2 1 0;background:#FF6B6B;font-size:13px;}',
-            '.pbk-key--back{flex:1.3 1 0;background:#e9e4d8;font-size:13px;}',
-            '.pbk-hint{text-align:center;color:#666;font-size:12px;margin-top:8px;}',
+            '.pbk-key--shift{flex:1.4 1 0;font-size:13px;background:#0f223b;}',
+            '.pbk-key--done{flex:1.6 1 0;background:linear-gradient(135deg,#2563eb,#38bdf8);border-color:rgba(147,197,253,0.65);color:#fff;font-size:15px;}',
+            '.pbk-key--clear{flex:1.2 1 0;background:rgba(239,68,68,0.24);border-color:rgba(248,113,113,0.45);color:#fca5a5;font-size:13px;}',
+            '.pbk-key--back{flex:1.3 1 0;background:#1c3252;font-size:13px;color:#cbd5e1;}',
+            '.pbk-hint{text-align:center;color:#9db7d4;font-size:12px;margin-top:8px;}',
             'body.pbk-lock{overflow:hidden;}'
         ].join('');
     }
@@ -64,6 +73,7 @@
         root.setAttribute('aria-label', '屏幕键盘');
         root.innerHTML = '<div class="pbk-panel">' +
             '<div class="pbk-head"><span class="pbk-title">输入</span><button type="button" class="pbk-close" aria-label="关闭键盘">×</button></div>' +
+            '<div class="pbk-preview"><span class="pbk-preview-text"></span><button type="button" class="pbk-eye" aria-label="显示或隐藏密码">显示</button></div>' +
             '<div class="pbk-domain"></div>' +
             '<div class="pbk-rows"></div>' +
             '<div class="pbk-hint">点击按键输入 · 完成后点“完成”</div>' +
@@ -71,12 +81,48 @@
         document.body.appendChild(root);
 
         root.querySelector('.pbk-close').addEventListener('click', close);
-        root.addEventListener('pointerdown', function (event) {
-            if (event.target === root) {
-                event.preventDefault();
-            }
+        root.querySelector('.pbk-eye').addEventListener('click', function (event) {
+            event.preventDefault();
+            showPassword = !showPassword;
+            updatePreview();
         });
         return root;
+    }
+
+    function updatePreview() {
+        if (!root) {
+            return;
+        }
+        var previewTextEl = root.querySelector('.pbk-preview-text');
+        var eyeBtn = root.querySelector('.pbk-eye');
+        if (!previewTextEl) {
+            return;
+        }
+        var rawValue = activeInput ? (activeInput.value || '') : '';
+        var displayValue = isPasswordMode && !showPassword
+            ? new Array(rawValue.length + 1).join('•')
+            : rawValue;
+
+        if (eyeBtn) {
+            eyeBtn.classList.toggle('is-visible', isPasswordMode);
+            eyeBtn.textContent = showPassword ? '隐藏' : '显示';
+        }
+
+        previewTextEl.textContent = '';
+        if (displayValue === '') {
+            previewTextEl.classList.add('is-empty');
+            var cursorEmpty = document.createElement('span');
+            cursorEmpty.className = 'pbk-cursor';
+            previewTextEl.appendChild(cursorEmpty);
+            var placeholderText = (activeInput && activeInput.getAttribute('placeholder')) || '请输入内容…';
+            previewTextEl.appendChild(document.createTextNode(placeholderText));
+        } else {
+            previewTextEl.classList.remove('is-empty');
+            previewTextEl.appendChild(document.createTextNode(displayValue));
+            var cursor = document.createElement('span');
+            cursor.className = 'pbk-cursor';
+            previewTextEl.appendChild(cursor);
+        }
     }
 
     function render() {
@@ -136,15 +182,20 @@
             return;
         }
         activeInput = input;
+        var kbMode = input.dataset.pbKeyboard || input.dataset.pbkKeyboard || (input.type === 'password' ? 'password' : 'text');
+        var kbTitle = input.dataset.pbTitle || input.dataset.pbkTitle || '输入';
+        isPasswordMode = kbMode === 'password' || input.type === 'password';
+        showPassword = false;
         input.readOnly = true;
         input.setAttribute('inputmode', 'none');
         input.setAttribute('autocomplete', 'off');
         input.setAttribute('autocorrect', 'off');
         input.setAttribute('autocapitalize', 'off');
         input.setAttribute('spellcheck', 'false');
-        ensureRoot().querySelector('.pbk-title').textContent = input.dataset.pbkTitle || '输入';
-        ensureRoot().querySelector('.pbk-domain').style.display = input.dataset.pbkKeyboard === 'password' ? 'none' : 'flex';
+        ensureRoot().querySelector('.pbk-title').textContent = kbTitle;
+        ensureRoot().querySelector('.pbk-domain').style.display = isPasswordMode ? 'none' : 'flex';
         render();
+        updatePreview();
         root.classList.add('is-open');
         document.body.classList.add('pbk-lock');
         var first = root.querySelector('.pbk-key');
@@ -160,6 +211,8 @@
         }
         root.classList.remove('is-open');
         document.body.classList.remove('pbk-lock');
+        isPasswordMode = false;
+        showPassword = false;
         if (activeInput) {
             activeInput.dispatchEvent(new CustomEvent('pbk:close', { bubbles: true }));
         }
@@ -171,6 +224,7 @@
             return;
         }
         activeInput.value = value;
+        updatePreview();
         activeInput.dispatchEvent(new Event('input', { bubbles: true }));
         activeInput.dispatchEvent(new Event('change', { bubbles: true }));
     }
@@ -244,6 +298,19 @@
             event.preventDefault();
             event.stopPropagation();
             open(input);
+        }, true);
+        document.addEventListener('pointerdown', function (event) {
+            if (!root || !root.classList.contains('is-open')) {
+                return;
+            }
+            var target = event.target;
+            if (!target || !target.closest) {
+                return;
+            }
+            if (target.closest('.pbk-panel') || target.closest('[data-pb-keyboard]')) {
+                return;
+            }
+            close();
         }, true);
         document.addEventListener('keydown', function (event) {
             if (!activeInput || !root || !root.classList.contains('is-open')) {

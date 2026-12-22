@@ -365,8 +365,64 @@ if ($action === 'reset') {
     }
 
     try {
+        // Keep cpu_threads dynamically synchronized with cpu_usage_percent based on system logical cores
+        try {
+            $rembgCfg = is_array($newConfig['rembg'] ?? null) ? $newConfig['rembg'] : [];
+            $maxThreads = 0;
+            if (Environment::isWindows()) {
+                $envCores = (int) getenv('NUMBER_OF_PROCESSORS');
+                if ($envCores > 0) $maxThreads = $envCores;
+            }
+            if ($maxThreads <= 0) {
+                $nproc = @shell_exec('nproc 2>/dev/null');
+                $maxThreads = is_string($nproc) && (int) trim($nproc) > 0 ? (int) trim($nproc) : 4;
+            }
+            if (!empty($rembgCfg['cpu_usage_percent'])) {
+                $pct = (int) $rembgCfg['cpu_usage_percent'];
+                $pct = $pct <= 30 ? 20 : ($pct <= 50 ? 40 : ($pct <= 70 ? 60 : ($pct <= 90 ? 80 : 100)));
+                $newConfig['rembg']['cpu_usage_percent'] = $pct;
+                $newConfig['rembg']['cpu_threads'] = $pct >= 100 ? $maxThreads : max(1, min($maxThreads, (int) floor(($maxThreads * $pct + 50) / 100)));
+            }
+        } catch (\Throwable $cpuErr) {
+            $logger->debug('CPU thread sync skipped: ' . $cpuErr->getMessage());
+        }
+
         $configurationService->update($newConfig);
         $logger->debug('New config saved.');
+
+        // Hot-sync resident Python AI service on port 8001 so device/engine/CPU changes apply immediately
+        try {
+            $rembgCfg = is_array($newConfig['rembg'] ?? null) ? $newConfig['rembg'] : [];
+            $serviceBase = rtrim((string) ($rembgCfg['service_url'] ?? 'http://127.0.0.1:8001'), '/');
+            $rawGpuMode = (string) ($rembgCfg['gpu_mode'] ?? 'auto');
+            $syncPayload = [
+                'device' => $rawGpuMode,
+                'engine' => (string) ($rembgCfg['engine'] ?? 'rmbg14'),
+                'relight_model' => (string) ($rembgCfg['relight_model'] ?? 'dpr_lightweight'),
+            ];
+            if (!empty($rembgCfg['cpu_usage_percent'])) {
+                $syncPayload['cpu_usage_percent'] = (int) $rembgCfg['cpu_usage_percent'];
+            }
+            if (!empty($rembgCfg['cpu_threads'])) {
+                $syncPayload['threads'] = (int) $rembgCfg['cpu_threads'];
+            }
+            $jsonBody = json_encode($syncPayload);
+            if ($jsonBody !== false) {
+                $syncCtx = stream_context_create([
+                    'http' => [
+                        'method' => 'POST',
+                        'header' => "Content-Type: application/json\r\nContent-Length: " . strlen($jsonBody) . "\r\n",
+                        'content' => $jsonBody,
+                        'timeout' => 1.5,
+                        'ignore_errors' => true,
+                    ],
+                ]);
+                @file_get_contents($serviceBase . '/device', false, $syncCtx);
+            }
+        } catch (\Throwable $syncErr) {
+            $logger->debug('AI service hot-sync skipped: ' . $syncErr->getMessage());
+        }
+
         echo json_encode([
             'status' => 'success',
             'message' => 'New config saved.',

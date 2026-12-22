@@ -679,7 +679,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 3:
             return _context6.a(2, {
               token: _response.capture_token,
-              url: "".concat(environment.publicFolders.tmp, "/").concat(encodeURIComponent(_response.file))
+              url: canvasImg
             });
           case 4:
             _context6.p = 4;
@@ -693,7 +693,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             throw new Error('摄像头已断开，请重新连接后继续拍摄。');
           case 6:
             canvas = document.createElement('canvas');
-            source = beautyCanvas && beautyCanvas.style.display !== 'none' && beautyCanvas.width > 0 ? beautyCanvas : previewVideo;
+            source = beautyCanvas && beautyCanvas.style.display !== 'none' && beautyCanvas.width > 0 && window.beautyGl && window.beautyGl.prepareCapture(previewVideo) ? beautyCanvas : previewVideo;
             canvas.width = source.videoWidth || source.width;
             canvas.height = source.videoHeight || source.height;
             ctx = canvas.getContext('2d'); // CSS preview filters are not included by drawImage; bake the same
@@ -736,7 +736,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 11:
             return _context6.a(2, {
               token: response.capture_token,
-              url: canvasImg
+              url: "".concat(environment.publicFolders.tmp, "/").concat(encodeURIComponent(response.file))
             });
         }
       }, _callee6, null, [[7,, 9, 10], [1,, 4, 5]]);

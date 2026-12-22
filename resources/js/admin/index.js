@@ -320,12 +320,15 @@ var shellCommand = function shellCommand($mode) {
   });
 };
 function initDirtyTracking() {
-  var $fields = $('.adminSection').find('input, select, textarea').not('[type="hidden"]');
+  var $fields = $('.adminSection').find('input, select, textarea').not('[type="hidden"], [data-ignore-dirty="true"]');
   $fields.each(function () {
     var $el = $(this);
     $el.data('initial', readFieldValue($el));
   });
   $(document).on('change input', '.adminSection input, .adminSection select, .adminSection textarea', function () {
+    if ($(this).is('[data-ignore-dirty="true"]')) {
+      return;
+    }
     updateDirtyState($(this));
   });
   $(document).on('click', '.adminSettingCard-revert', function (e) {

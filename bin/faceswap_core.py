@@ -147,16 +147,22 @@ class FaceSwapEngine:
             return ["CPUExecutionProvider"]
         available = ort.get_available_providers()
         providers = []
-        if self.device_mode == "directml":
-            if "DmlExecutionProvider" in available:
-                providers.append("DmlExecutionProvider")
-            else:
-                print("[FaceSwapEngine] DirectML requested but DmlExecutionProvider not available. Falling back.", flush=True)
-        elif self.device_mode == "cuda":
+        if self.device_mode == "gpu":
             if "CUDAExecutionProvider" in available:
                 providers.append("CUDAExecutionProvider")
-            else:
-                print("[FaceSwapEngine] CUDA requested but CUDAExecutionProvider not available. Falling back.", flush=True)
+            if "DmlExecutionProvider" in available:
+                providers.append("DmlExecutionProvider")
+            if not providers:
+                raise RuntimeError("纯 GPU 模式不可用：未检测到 CUDAExecutionProvider 或 DmlExecutionProvider")
+            return providers
+        elif self.device_mode == "directml":
+            if "DmlExecutionProvider" in available:
+                return ["DmlExecutionProvider"]
+            raise RuntimeError("DirectML requested but DmlExecutionProvider not available.")
+        elif self.device_mode == "cuda":
+            if "CUDAExecutionProvider" in available:
+                return ["CUDAExecutionProvider"]
+            raise RuntimeError("CUDA requested but CUDAExecutionProvider not available.")
         else: # auto
             if "CUDAExecutionProvider" in available:
                 try:
@@ -195,9 +201,15 @@ class FaceSwapEngine:
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
             if providers[0] == "CPUExecutionProvider":
                 opts.intra_op_num_threads = self.threads
-                opts.inter_op_num_threads = 1
-                opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                if self.threads >= 8:
+                    opts.inter_op_num_threads = 2
+                    opts.execution_mode = ort.ExecutionMode.ORT_PARALLEL
+                else:
+                    opts.inter_op_num_threads = 1
+                    opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
                 opts.add_session_config_entry("session.intra_op.allow_spinning", "1")
+                opts.add_session_config_entry("session.inter_op.allow_spinning", "1")
+                opts.add_session_config_entry("session.set_denormal_as_zero", "1")
         if self.profile_dir:
             os.makedirs(self.profile_dir, exist_ok=True)
             opts.enable_profiling = True
@@ -214,10 +226,12 @@ class FaceSwapEngine:
             session = ort.InferenceSession(model_path, sess_options=opts, providers=session_providers)
             active = session.get_providers()
             # ORT can internally fall back without raising from its constructor.
-            if self.device_mode in ("directml", "cuda") and providers[0] not in active:
-                print(f"[FaceSwapEngine] Notice: {providers[0]} not in active providers {active}", flush=True)
+            if self.device_mode in ("gpu", "directml", "cuda") and not any(p in active for p in ("CUDAExecutionProvider", "DmlExecutionProvider")):
+                raise RuntimeError(f"纯 GPU 模式 ({self.device_mode}) 启动失败，实际 Provider: {active}")
         except Exception as exc:
             diagnostic["error"] = str(exc)
+            if self.device_mode in ("gpu", "directml", "cuda"):
+                raise
             print(f"[FaceSwapEngine] Provider {providers} failed for {model_path}: {exc}. Fallback to CPU.", flush=True)
             session = ort.InferenceSession(model_path, sess_options=opts, providers=["CPUExecutionProvider"])
         diagnostic["active_providers"] = session.get_providers()

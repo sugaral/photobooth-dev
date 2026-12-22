@@ -4,7 +4,7 @@
  * Solid Zero-Blur Block Shadows, Sharp 0px Corners, High Saturation Pop Accents.
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700;900&display=swap');
+/* Use locally installed fonts so the kiosk can boot offline. */
 
 :root {
   --dp-color-ground: #f1f2fa;
@@ -5832,6 +5832,8 @@ body.mode--studio #aiPoseGuide {
 /* Disabled Beauty Section & Sliders in Studio */
 .wb-section--beauty.is-disabled {
   opacity: 0.65;
+  pointer-events: none;
+  user-select: none;
   transition: opacity 0.2s ease;
 }
 

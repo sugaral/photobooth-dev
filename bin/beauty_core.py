@@ -354,7 +354,7 @@ class BeautyEngine:
             [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398],
             [70, 63, 105, 66, 107, 55, 65, 52, 53, 46],
             [336, 296, 334, 293, 300, 276, 283, 282, 295, 285],
-            [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95],
+            [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185],
         ]
 
         for norm_pts in faces_landmarks:
@@ -383,10 +383,10 @@ class BeautyEngine:
                         # CelebAMask-HQ outer head/neck silhouette: face(1), brows(2,3), eyes(4,5), nose(10), neck(14), ears(7,8),
                         # while strictly excluding background(0), glasses(6), cloth(16), hair(17), hat(18) to prevent background/collar halo.
                         skin_512 = np.zeros((512, 512), dtype=np.float32)
-                        skin_512[np.isin(parsed_512, [1, 2, 3, 4, 5, 10])] = 1.0
+                        skin_512[np.isin(parsed_512, [1, 10])] = 1.0
                         skin_512[parsed_512 == 14] = 0.82
                         skin_512[(parsed_512 == 7) | (parsed_512 == 8)] = 0.55
-                        skin_512[np.isin(parsed_512, [11, 12, 13])] = 0.20
+                        skin_512[np.isin(parsed_512, [2, 3, 4, 5, 6, 11, 12, 13])] = 0.0
                         # Erode non-skin boundary slightly so background/hair/clothes never bleed into face skin
                         non_skin = (parsed_512 == 0) | (parsed_512 == 16) | (parsed_512 == 17) | (parsed_512 == 18)
                         non_skin_dil = cv2.dilate(non_skin.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
